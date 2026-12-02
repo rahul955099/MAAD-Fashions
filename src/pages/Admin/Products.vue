@@ -1,95 +1,6 @@
 <template>
   <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
-    <!-- SIDEBAR -->
-    <aside
-      class="fixed inset-y-0 left-0 z-50 w-64 border-r border-[#ead9d8] bg-white transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-    >
-      <div class="flex h-full flex-col">
-        <!-- Logo -->
-        <div class="flex h-[92px] items-center border-b border-[#ead9d8] px-6">
-          <div
-            class="flex h-12 w-12 items-center justify-center rounded-full bg-[#9b4056] text-lg font-bold text-white"
-          >
-            M
-          </div>
-          <div class="ml-3">
-            <h1 class="text-lg font-semibold tracking-[0.18em]">MAAD</h1>
-            <p class="text-[9px] tracking-[0.35em] text-[#9b4056]">FASHIONS</p>
-          </div>
-        </div>
-
-        <!-- Navigation -->
-        <nav class="flex-1 space-y-1 px-4 py-6">
-          <RouterLink
-            to="/admin/dashboard"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>⌂</span>
-            Dashboard
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/products"
-            class="flex items-center gap-3 rounded-xl bg-[#fff1f3] px-4 py-3 text-sm font-medium text-[#9b4056]"
-          >
-            <span>◈</span>
-            Products
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/orders"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>▣</span>
-            Orders
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/customers"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>♙</span>
-            Customers
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/custom-orders"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>✦</span>
-            Custom Orders
-          </RouterLink>
-
-          <RouterLink
-            to="/"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>↗</span>
-            View Store
-          </RouterLink>
-        </nav>
-
-        <!-- Logout -->
-        <div class="border-t border-[#ead9d8] p-4">
-          <button
-            type="button"
-            @click="logout"
-            class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-600 transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>⇥</span>
-            Logout
-          </button>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Mobile overlay -->
-    <div
-      v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-black/30 lg:hidden"
-      @click="sidebarOpen = false"
-    ></div>
+    <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <!-- MAIN -->
     <div class="lg:pl-64">
@@ -1276,12 +1187,11 @@
 </template>
 
 <script setup>
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
+import { RouterLink } from "vue-router";
 import { adminProductsService } from "../../services/adminProducts.js";
 
-const router = useRouter();
 
 /* UI */
 const sidebarOpen = ref(false);
@@ -1892,11 +1802,6 @@ async function deleteStandaloneVideo(id) {
   }
 }
 
-/* LOGOUT */
-function logout() {
-  authService.logout("admin");
-  router.push("/admin");
-}
 
 /* INITIAL LOAD */
 onMounted(async () => {

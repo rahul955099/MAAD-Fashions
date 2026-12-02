@@ -60,14 +60,22 @@ async function main() {
     let action;
     if (user.rowCount > 0) {
       userId = user.rows[0].id;
-      action = user.rows[0].role === 'SUPER_ADMIN' ? 'SUPER_ADMIN_SETUP_LINK_REISSUED' : 'SUPER_ADMIN_BOOTSTRAPPED';
+      const promoting = user.rows[0].role !== 'SUPER_ADMIN';
+      action = promoting ? 'SUPER_ADMIN_BOOTSTRAPPED' : 'SUPER_ADMIN_SETUP_LINK_REISSUED';
+      // Promoting an existing account: its old password must not grant
+      // Super Admin access. Replace it with an unusable random hash so the
+      // one-time setup link is the only way in.
+      const passwordHash = promoting
+        ? await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12)
+        : null;
       await client.query(
         `UPDATE "User"
             SET role = 'SUPER_ADMIN', "isActive" = true, permissions = ARRAY[]::text[],
                 "resetPasswordToken" = $2, "resetPasswordExpires" = $3,
+                "passwordHash" = COALESCE($4, "passwordHash"),
                 "tokenVersion" = "tokenVersion" + 1, "updatedAt" = NOW()
           WHERE id = $1`,
-        [userId, tokenHash, expiresAt],
+        [userId, tokenHash, expiresAt, passwordHash],
       );
     } else {
       action = 'SUPER_ADMIN_BOOTSTRAPPED';

@@ -1,19 +1,22 @@
 import { reactive } from "vue";
 import { api, ApiError, ApiNetworkError } from "./api.js";
+import { canAccess, isStaffRole } from "../admin/access.js";
 
 const SESSION_KEYS = {
   customer: {
     token: "accessToken",
     user: "user",
     extra: ["redirectAfterLogin"],
-    role: "CUSTOMER",
+    acceptsRole: (role) => role === "CUSTOMER",
     loginEndpoint: "/auth/login",
   },
   admin: {
     token: "adminAccessToken",
     user: "adminUser",
     extra: ["adminLoggedIn"],
-    role: "ADMIN",
+    // Every staff role may sign in to the admin area; what each one can open
+    // is decided by its server-issued permissions (and enforced by the API).
+    acceptsRole: isStaffRole,
     loginEndpoint: "/auth/admin-login",
   },
 };
@@ -209,7 +212,7 @@ export function createAuthService(options = {}) {
       typeof user === "object" &&
       Number.isSafeInteger(user.id) &&
       user.id > 0 &&
-      user.role === getConfig(context).role
+      getConfig(context).acceptsRole(user.role)
     );
   }
 
@@ -522,14 +525,22 @@ export async function authorizeRoute(to, service = authService) {
     return true;
   }
 
-  const expectedRole = SESSION_KEYS[context].role;
   const session = await service.restoreSession(context);
   const authorized =
     session.hasToken &&
     session.status === "authenticated" &&
-    session.user?.role === expectedRole;
+    SESSION_KEYS[context].acceptsRole(session.user?.role);
 
   if (authorized) {
+    // Staff routes may also require specific permissions. The user's
+    // permissions were just verified with the server (/auth/me).
+    if (
+      context === "admin" &&
+      to.meta?.permission &&
+      !canAccess(session.user, to.meta.permission)
+    ) {
+      return { name: "AdminForbidden", query: { from: to.fullPath } };
+    }
     return true;
   }
 

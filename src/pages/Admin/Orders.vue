@@ -1,166 +1,6 @@
 <template>
   <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
-    <div
-      v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-[#302525]/30 lg:hidden"
-      @click="sidebarOpen = false"
-    ></div>
-
-    <aside
-      class="fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#ead9d8] bg-white transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-    >
-      <!-- BRAND -->
-      <div class="flex h-24 items-center border-b border-[#ead9d8] px-6">
-        <div>
-          <p class="font-serif text-2xl font-bold tracking-wide text-[#9b4056]">
-            MAAD
-          </p>
-
-          <p class="text-[9px] font-bold tracking-[0.4em] text-[#806d6d]">
-            FASHIONS
-          </p>
-
-          <div class="mt-1 flex items-center gap-2">
-            <span class="h-px w-5 bg-[#b83259]"></span>
-
-            <span
-              class="text-[8px] font-semibold tracking-[0.25em] text-[#b83259]"
-            >
-              ADMIN
-            </span>
-          </div>
-        </div>
-
-        <button
-          @click="sidebarOpen = false"
-          class="ml-auto flex h-9 w-9 items-center justify-center rounded-full text-xl text-[#806d6d] hover:bg-[#fff0f3] lg:hidden"
-        >
-          ×
-        </button>
-      </div>
-
-      <nav class="flex-1 overflow-y-auto px-4 py-7">
-        <p
-          class="mb-3 px-3 text-[10px] font-bold tracking-[0.3em] text-[#a18c90]"
-        >
-          OVERVIEW
-        </p>
-
-        <RouterLink
-          to="/admin/dashboard"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ⌂
-          </span>
-
-          Dashboard
-        </RouterLink>
-
-        <p
-          class="mb-3 mt-8 px-3 text-[10px] font-bold tracking-[0.3em] text-[#a18c90]"
-        >
-          STORE MANAGEMENT
-        </p>
-
-        <RouterLink
-          to="/admin/products"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ◇
-          </span>
-
-          Products
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/orders"
-          class="mb-2 flex items-center gap-3 rounded-xl bg-[#f8e6ea] px-4 py-3 text-sm font-semibold text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#b83259] text-white"
-          >
-            ▣
-          </span>
-
-          Orders
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/customers"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ♙
-          </span>
-
-          Customers
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/custom-orders"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ✦
-          </span>
-
-          Custom Orders
-        </RouterLink>
-
-        <div class="my-7 border-t border-[#ead9d8]"></div>
-
-        <p
-          class="mb-3 px-3 text-[10px] font-bold tracking-[0.3em] text-[#a18c90]"
-        >
-          WEBSITE
-        </p>
-
-        <RouterLink
-          to="/"
-          class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ↗
-          </span>
-
-          View Store
-        </RouterLink>
-      </nav>
-
-      <div class="border-t border-[#ead9d8] p-4">
-        <button
-          @click="logout"
-          class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#806d6d] transition hover:bg-red-50 hover:text-red-600"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            ↪
-          </span>
-
-          Logout
-        </button>
-      </div>
-    </aside>
+    <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <div class="min-h-screen lg:pl-64">
       <header
@@ -860,13 +700,11 @@
 </template>
 
 <script setup>
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
 import { adminPortalService } from "../../services/adminPortal.js";
 import { API_BASE_URL } from "../../services/api.js";
 
-const router = useRouter();
 const API_URL = API_BASE_URL;
 
 const sidebarOpen = ref(false);
@@ -1272,10 +1110,6 @@ function paymentClass(payment) {
 // LOGOUT
 // ============================================================
 
-function logout() {
-  authService.logout("admin");
-  router.push("/admin");
-}
 
 // ============================================================
 // INITIAL LOAD

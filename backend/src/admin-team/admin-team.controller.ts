@@ -93,11 +93,62 @@ export class AdminTeamController {
 export class AuditLogController {
   constructor(private readonly audit: AuditService) {}
 
+  // Read-only: there are deliberately no update or delete routes.
+  @Get('filters')
+  filters() {
+    return this.audit.filterOptions();
+  }
+
   @Get()
   list(
     @Query('page') page?: RawQueryValue,
     @Query('limit') limit?: RawQueryValue,
+    @Query('actorId') actorId?: RawQueryValue,
+    @Query('action') action?: RawQueryValue,
+    @Query('targetType') targetType?: RawQueryValue,
+    @Query('search') search?: RawQueryValue,
+    @Query('from') from?: RawQueryValue,
+    @Query('to') to?: RawQueryValue,
   ) {
-    return this.audit.list({ page, limit });
+    return this.audit.list({
+      page,
+      limit,
+      actorId,
+      action,
+      targetType,
+      search,
+      from,
+      to,
+    });
+  }
+}
+
+// Login history (staff and customers): Super Admin only, read-only.
+@Controller('admin/login-history')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('ADMIN')
+@RequirePermissions(PERMISSIONS.AUDIT_VIEW)
+export class LoginHistoryController {
+  constructor(private readonly audit: AuditService) {}
+
+  @Get()
+  list(
+    @Query('page') page?: RawQueryValue,
+    @Query('limit') limit?: RawQueryValue,
+    @Query('userId') userId?: RawQueryValue,
+    @Query('success') success?: RawQueryValue,
+    @Query('search') search?: RawQueryValue,
+    @Query('from') from?: RawQueryValue,
+    @Query('to') to?: RawQueryValue,
+  ) {
+    return this.audit.listLogins({
+      page,
+      limit,
+      userId,
+      success,
+      search,
+      from,
+      to,
+    });
   }
 }

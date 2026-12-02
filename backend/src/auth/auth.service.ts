@@ -186,6 +186,8 @@ export class AuthService {
         phone: true,
         role: true,
         permissions: true,
+        isActive: true,
+        lastLoginAt: true,
         createdAt: true,
       },
     });
@@ -206,7 +208,11 @@ export class AuthService {
   // member or the bootstrapped Super Admin set their own password.
   // ==========================================
 
-  async completeAccountSetup(token: string, password: string) {
+  async completeAccountSetup(
+    token: string,
+    password: string,
+    meta: { ipAddress?: string } = {},
+  ) {
     const tokenHash = hashSetupToken(token);
     const user = await this.prisma.user.findFirst({
       where: {
@@ -237,6 +243,7 @@ export class AuthService {
         action: 'ACCOUNT_SETUP_COMPLETED',
         targetType: 'User',
         targetId: String(user.id),
+        ipAddress: meta.ipAddress?.slice(0, 64) ?? null,
       },
     });
 

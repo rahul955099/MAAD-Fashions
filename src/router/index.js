@@ -20,18 +20,37 @@ import KidsWear from "../pages/KidsWear.vue";
 
 import ProductDetails from "../components/ProductDetails.vue";
 
-/* ADMIN */
+/* ADMIN (loaded on demand so customers never download admin code) */
 
 import Admin from "../pages/Admin.vue";
-import Dashboard from "../pages/Admin/Dashboard.vue";
-import Products from "../pages/Admin/Products.vue";
-import Orders from "../pages/Admin/Orders.vue";
-import Customers from "../pages/Admin/Customers.vue";
-import CustomOrders from "../pages/Admin/Custom Orders.vue";
-import StyleStories from "../pages/Admin/StyleStories.vue";
-import ContactMessages from "../pages/Admin/ContactMessages.vue";
+const SetupAccount = () => import("../pages/Admin/SetupAccount.vue");
+const Overview = () => import("../pages/Admin/Overview.vue");
+const Storefront = () => import("../pages/Admin/Storefront.vue");
+const Team = () => import("../pages/Admin/Team.vue");
+const Roles = () => import("../pages/Admin/Roles.vue");
+const ActivityLogs = () => import("../pages/Admin/ActivityLogs.vue");
+const LoginHistory = () => import("../pages/Admin/LoginHistory.vue");
+const Profile = () => import("../pages/Admin/Profile.vue");
+const AccessDenied = () => import("../pages/Admin/AccessDenied.vue");
+const Products = () => import("../pages/Admin/Products.vue");
+const Orders = () => import("../pages/Admin/Orders.vue");
+const Customers = () => import("../pages/Admin/Customers.vue");
+const CustomOrders = () => import("../pages/Admin/Custom Orders.vue");
+const StyleStories = () => import("../pages/Admin/StyleStories.vue");
+const ContactMessages = () => import("../pages/Admin/ContactMessages.vue");
 import { authorizeRoute } from "../services/auth.js";
 import { createCustomerOrdersRoute } from "./customerOrdersRoute.js";
+import { PERMISSIONS as P } from "../admin/access.js";
+
+/** Staff route: requires an admin session and (optionally) one permission. */
+function adminRoute(path, name, component, permission) {
+  return {
+    path,
+    name,
+    component,
+    meta: { requiresAdmin: true, permission },
+  };
+}
 
 /* ROUTER */
 
@@ -131,7 +150,7 @@ const router = createRouter({
     },
     createCustomerOrdersRoute(Account),
 
-    /* ADMIN LOGIN */
+    /* ADMIN LOGIN & ACCOUNT SETUP (public) */
 
     {
       path: "/admin",
@@ -139,77 +158,30 @@ const router = createRouter({
       component: Admin,
     },
     {
-      path: "/admin/contact-messages",
-      component: ContactMessages,
-      meta: {
-        requiresAdmin: true,
-      },
+      path: "/admin/setup-account",
+      name: "AdminSetupAccount",
+      component: SetupAccount,
     },
 
-    /* ADMIN DASHBOARD */
+    /* ADMIN (every route is checked again by the backend on each API call) */
 
+    adminRoute("/admin/dashboard", "AdminDashboard", Overview, P.DASHBOARD_VIEW),
+    adminRoute("/admin/products", "AdminProducts", Products, P.PRODUCTS_MANAGE),
+    adminRoute("/admin/orders", "AdminOrders", Orders, P.ORDERS_VIEW),
+    adminRoute("/admin/custom-orders", "AdminCustomOrders", CustomOrders, P.ORDERS_VIEW),
+    adminRoute("/admin/customers", "AdminCustomers", Customers, P.CUSTOMERS_VIEW),
+    adminRoute("/admin/contact-messages", "AdminContactMessages", ContactMessages, P.SUPPORT_MANAGE),
+    adminRoute("/admin/style-stories", "AdminStyleStories", StyleStories, P.CONTENT_MANAGE),
+    adminRoute("/admin/storefront", "AdminStorefront", Storefront, P.CONTENT_MANAGE),
+    adminRoute("/admin/team", "AdminTeam", Team, P.TEAM_MANAGE),
+    adminRoute("/admin/roles", "AdminRoles", Roles, P.TEAM_MANAGE),
+    adminRoute("/admin/activity-logs", "AdminActivityLogs", ActivityLogs, P.AUDIT_VIEW),
+    adminRoute("/admin/login-history", "AdminLoginHistory", LoginHistory, P.AUDIT_VIEW),
+    adminRoute("/admin/profile", "AdminProfile", Profile, null),
+    adminRoute("/admin/forbidden", "AdminForbidden", AccessDenied, null),
     {
-      path: "/admin/dashboard",
-      name: "AdminDashboard",
-      component: Dashboard,
-      meta: {
-        requiresAdmin: true,
-      },
-    },
-
-    /* ADMIN PRODUCTS */
-
-    {
-      path: "/admin/products",
-      name: "AdminProducts",
-      component: Products,
-      meta: {
-        requiresAdmin: true,
-      },
-    },
-
-    /* ADMIN ORDERS */
-
-    {
-      path: "/admin/orders",
-      name: "AdminOrders",
-      component: Orders,
-      meta: {
-        requiresAdmin: true,
-      },
-    },
-
-    /* ADMIN STYLE STORIES */
-
-    {
-      path: "/admin/style-stories",
-      name: "AdminStyleStories",
-      component: StyleStories,
-      meta: {
-        requiresAdmin: true,
-      },
-    },
-
-    /* ADMIN CUSTOMERS */
-
-    {
-      path: "/admin/customers",
-      name: "AdminCustomers",
-      component: Customers,
-      meta: {
-        requiresAdmin: true,
-      },
-    },
-
-    /* ADMIN CUSTOM ORDERS */
-
-    {
-      path: "/admin/custom-orders",
-      name: "AdminCustomOrders",
-      component: CustomOrders,
-      meta: {
-        requiresAdmin: true,
-      },
+      path: "/admin/:pathMatch(.*)*",
+      redirect: { name: "AdminDashboard" },
     },
   ],
 });

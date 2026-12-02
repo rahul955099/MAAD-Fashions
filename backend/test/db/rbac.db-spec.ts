@@ -139,6 +139,7 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
       ['pm', 'PRODUCT_MANAGER'],
       ['om', 'ORDER_MANAGER'],
       ['cs', 'CUSTOMER_SUPPORT'],
+      ['rm', 'REPORTS_MANAGER'],
     ] as const) {
       const email = `${who}-${run}@maad-test.invalid`;
       const invite = await request(server)
@@ -382,5 +383,150 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     const orders = await prisma.order.count();
     expect(JSON.stringify(stats)).toContain(String(products));
     expect(JSON.stringify(stats)).toContain(String(orders));
+  });
+
+  it('13. the overview returns only the sections each role may see', async () => {
+    type Overview = Record<string, unknown> & {
+      orders: { total: number } | null;
+      finance: { deliveredRevenue: number } | null;
+      products: { active: number } | null;
+      series: Record<string, unknown>[] | null;
+    };
+    const get = (who: string) =>
+      request(server).get('/admin/overview?days=7').set(auth(who));
+
+    const superView = (await get('super')).body as Overview;
+    for (const key of [
+      'orders',
+      'finance',
+      'customers',
+      'products',
+      'team',
+      'activity',
+    ]) {
+      expect([key, superView[key]]).not.toEqual([key, null]);
+    }
+    expect(superView.orders?.total).toBe(await prisma.order.count());
+    expect(superView.products?.active).toBe(
+      await prisma.product.count({ where: { isActive: true } }),
+    );
+    expect(superView.series).toHaveLength(7);
+
+    const pm = (await get('pm')).body as Overview;
+    expect(pm.products).not.toBeNull();
+    for (const key of ['orders', 'finance', 'customers', 'team', 'activity']) {
+      expect([key, pm[key]]).toEqual([key, null]);
+    }
+
+    // Customer Support: no revenue without finance.view.
+    const cs = (await get('cs')).body as Overview;
+    expect(cs.finance).toBeNull();
+    expect(cs.orders).not.toBeNull();
+
+    // Reports Manager: revenue, but no customer records or team data.
+    const rm = (await get('rm')).body as Overview;
+    expect(rm.finance).not.toBeNull();
+    expect(rm.customers).toBeNull();
+    expect(rm.team).toBeNull();
+
+    expect(
+      (await request(server).get('/admin/overview?days=12').set(auth('super')))
+        .status,
+    ).toBe(400);
+    expect((await get('customer')).status).toBe(403);
+    expect((await request(server).get('/admin/overview')).status).toBe(401);
+  });
+
+  it('14. login history and audit filters are Super Admin only and leak no secrets', async () => {
+    const history = await request(server)
+      .get('/admin/login-history?limit=100&success=false')
+      .set(auth('super'));
+    expect(history.status).toBe(200);
+    const body = history.body as {
+      items: Record<string, unknown>[];
+      total: number;
+    };
+    expect(body.total).toBeGreaterThan(0);
+    expect(body.items.every((item) => item.success === false)).toBe(true);
+    const text = JSON.stringify(body);
+    for (const secret of [
+      'passwordHash',
+      'password',
+      'resetPasswordToken',
+      'tokenVersion',
+      'accessToken',
+    ]) {
+      expect([secret, text.includes(`"${secret}"`)]).toEqual([secret, false]);
+    }
+    for (const [who, value] of Object.entries(passwords)) {
+      expect([who, text.includes(value)]).toEqual([who, false]);
+    }
+
+    const filtered = await request(server)
+      .get('/admin/audit-logs?action=TEAM_MEMBER_INVITED&limit=50')
+      .set(auth('super'));
+    expect(filtered.status).toBe(200);
+    const entries = (filtered.body as { items: { action: string }[] }).items;
+    expect(entries.length).toBeGreaterThan(0);
+    expect(
+      entries.every((entry) => entry.action === 'TEAM_MEMBER_INVITED'),
+    ).toBe(true);
+
+    const options = await request(server)
+      .get('/admin/audit-logs/filters')
+      .set(auth('super'));
+    expect((options.body as { actions: string[] }).actions).toContain(
+      'TEAM_MEMBER_INVITED',
+    );
+
+    expect(
+      (
+        await request(server)
+          .get('/admin/audit-logs?from=2026-12-09&to=2026-12-01')
+          .set(auth('super'))
+      ).status,
+    ).toBe(400);
+
+    for (const who of ['pm', 'cs', 'rm', 'customer']) {
+      for (const route of [
+        '/admin/login-history',
+        '/admin/audit-logs/filters',
+      ]) {
+        const response = await request(server).get(route).set(auth(who));
+        expect([who, route, response.status]).toEqual([who, route, 403]);
+      }
+    }
+  });
+
+  it('15. audit history cannot be edited or deleted through the API', async () => {
+    const entry = await prisma.adminActivityLog.findFirstOrThrow();
+    for (const method of ['patch', 'put', 'delete'] as const) {
+      const response = await request(server)
+        [method](`/admin/audit-logs/${entry.id}`)
+        .set(auth('super'))
+        .send({ action: 'TAMPERED' });
+      expect([method, response.status]).toEqual([method, 404]);
+    }
+    const unchanged = await prisma.adminActivityLog.findUniqueOrThrow({
+      where: { id: entry.id },
+    });
+    expect(unchanged.action).toBe(entry.action);
+  });
+
+  it('16. a Reports Manager cannot manage admin accounts or escalate', async () => {
+    expect(
+      (await request(server).get('/admin/team').set(auth('rm'))).status,
+    ).toBe(403);
+    const self = await request(server)
+      .patch(`/admin/team/${members.rm.id}`)
+      .set(auth('rm'))
+      .send({ permissions: ['team.manage'] });
+    expect(self.status).toBe(403);
+    const me = await request(server).get('/auth/me').set(auth('rm'));
+    expect((me.body as { role: string }).role).toBe('REPORTS_MANAGER');
+    expect((me.body as { permissions: string[] }).permissions).not.toContain(
+      'team.manage',
+    );
+    expect(me.body).not.toHaveProperty('passwordHash');
   });
 });

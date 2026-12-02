@@ -1,4 +1,4 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 
 import {
   AuthenticatedUserPayload,
@@ -10,11 +10,19 @@ import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
 
 import { AdminService } from './admin.service';
+import {
+  AdminOverviewService,
+  parseOverviewDays,
+} from './admin-overview.service';
+import type { RawQueryValue } from '../common/pagination';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly overviewService: AdminOverviewService,
+  ) {}
 
   // ==========================================
   // ADMIN DASHBOARD
@@ -52,5 +60,22 @@ export class AdminController {
         ? stats
         : { ...stats, totalSales: null },
     };
+  }
+
+  // ==========================================
+  // ADMIN OVERVIEW (permission-scoped sections)
+  // ==========================================
+
+  @Get('overview')
+  @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.DASHBOARD_VIEW)
+  overview(
+    @Req() req: { user: AuthenticatedUserPayload },
+    @Query('days') days?: RawQueryValue,
+  ) {
+    return this.overviewService.getOverview(
+      req.user.permissions,
+      parseOverviewDays(days),
+    );
   }
 }

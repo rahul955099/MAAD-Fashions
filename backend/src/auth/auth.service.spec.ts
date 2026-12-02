@@ -214,6 +214,8 @@ describe('AuthService', () => {
         phone: true,
         role: true,
         permissions: true,
+        isActive: true,
+        lastLoginAt: true,
         createdAt: true,
       },
     });
@@ -297,5 +299,40 @@ describe('AuthService', () => {
     expect(
       await bcrypt.compare('NewStrongPass2', updateCall.data.passwordHash),
     ).toBe(true);
+  });
+
+  it('completes account setup once and records the request IP in the audit log', async () => {
+    const activityModel = { create: jest.fn().mockResolvedValue({}) };
+    (
+      service as unknown as { prisma: { adminActivityLog: unknown } }
+    ).prisma.adminActivityLog = activityModel;
+    userModel.findFirst.mockResolvedValue({
+      id: 9,
+      email: 'pm@example.com',
+      role: 'PRODUCT_MANAGER',
+      isActive: true,
+    });
+    userModel.update.mockResolvedValue({});
+
+    await expect(
+      service.completeAccountSetup('a'.repeat(43), 'NewStrongPass2', {
+        ipAddress: '203.0.113.9',
+      }),
+    ).resolves.toMatchObject({ email: 'pm@example.com' });
+
+    const update = (userModel.update.mock.calls as unknown[][])[0][0] as {
+      data: { resetPasswordToken: null; tokenVersion: unknown };
+    };
+    expect(update.data.resetPasswordToken).toBeNull();
+    expect(update.data.tokenVersion).toEqual({ increment: 1 });
+    expect(activityModel.create).toHaveBeenCalledWith({
+      data: {
+        actorId: 9,
+        action: 'ACCOUNT_SETUP_COMPLETED',
+        targetType: 'User',
+        targetId: '9',
+        ipAddress: '203.0.113.9',
+      },
+    });
   });
 });

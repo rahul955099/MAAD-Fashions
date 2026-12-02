@@ -117,10 +117,14 @@ export function createAdminPortalService({
 
   async function request(method, path, body) {
     const options = await getOptions();
-    if (body === undefined) {
-      return apiClient[method.toLowerCase()](path, options);
+    const verb = method.toLowerCase();
+    // get/delete take (path, options); post/patch take (path, body, options)
+    // even when there is no body, or the auth options would be sent as the
+    // body and the request would go out without a token.
+    if (verb === "get" || verb === "delete") {
+      return apiClient[verb](path, options);
     }
-    return apiClient[method.toLowerCase()](path, body, options);
+    return apiClient[verb](path, body, options);
   }
 
   function mutationOnce(key, operation) {

@@ -70,8 +70,10 @@ export class AuthController {
   // Super Admin (token from the invitation / bootstrap link).
   @Post('complete-setup')
   @UseGuards(ThrottlerGuard)
-  completeSetup(@Body() dto: CompleteSetupDto) {
-    return this.authService.completeAccountSetup(dto.token, dto.password);
+  completeSetup(@Body() dto: CompleteSetupDto, @Req() req: Request) {
+    return this.authService.completeAccountSetup(dto.token, dto.password, {
+      ipAddress: loginMeta(req).ipAddress,
+    });
   }
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
