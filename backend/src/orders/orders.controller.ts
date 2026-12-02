@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
   UnauthorizedException,
   UseGuards,
@@ -14,6 +15,7 @@ import {
 import type { Request } from 'express';
 
 import { OrdersService } from './orders.service';
+import type { OrderListQuery } from './orders.service';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -55,8 +57,8 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Get()
-  async getAllOrders() {
-    return this.ordersService.getAllOrders();
+  async getAllOrders(@Query() query: OrderListQuery) {
+    return this.ordersService.getAllOrders(query);
   }
 
   // ============================================================

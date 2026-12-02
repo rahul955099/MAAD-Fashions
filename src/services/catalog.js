@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
 
 function normalizeProduct(product) {
   if (!product || typeof product !== "object") {
@@ -122,6 +123,17 @@ export function createCatalogService(apiClient = api) {
     );
   }
 
+  function getProductsPage({ page, limit, search, category } = {}) {
+    const query = buildPageQuery({ page, limit, search, category });
+    return requestOnce(`products-page:${query}`, async () =>
+      parsePageResponse(
+        await apiClient.get(`/products${query}`),
+        "Products",
+        normalizeProducts,
+      ),
+    );
+  }
+
   function getProductById(id) {
     const productId = Number(id);
     if (!Number.isSafeInteger(productId) || productId <= 0) {
@@ -139,7 +151,7 @@ export function createCatalogService(apiClient = api) {
     );
   }
 
-  return { getProducts, getProductById, getStandaloneVideos };
+  return { getProducts, getProductsPage, getProductById, getStandaloneVideos };
 }
 
 export const catalogService = createCatalogService();

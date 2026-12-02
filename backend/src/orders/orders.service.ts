@@ -13,6 +13,19 @@ import {
   PaymentStatus,
 } from '../generated/prisma/enums';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { Prisma } from '../generated/prisma/client';
+import {
+  PaginationQuery,
+  RawQueryValue,
+  parsePagination,
+  parseSearchTerm,
+  toPaginatedResult,
+} from '../common/pagination';
+
+export type OrderListQuery = PaginationQuery & {
+  search?: RawQueryValue;
+  status?: RawQueryValue;
+};
 
 const MAX_ORDER_AMOUNT_CENTS = 9_999_999_999;
 
@@ -227,30 +240,52 @@ export class OrdersService {
   // ============================================================
   // GET ALL ORDERS
   // ============================================================
-  async getAllOrders() {
-    const orders = await this.prisma.order.findMany({
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
+  // Without `page`/`limit` this returns the full array (original behaviour).
+  // With either, it returns a paginated envelope.
+  async getAllOrders(query: OrderListQuery = {}) {
+    const pagination = parsePagination(query);
+    const where = this.buildAdminListWhere(query);
+    const include = {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
         },
+      },
 
-        items: {
-          include: {
-            product: {
-              include: {
-                images: true,
-              },
+      items: {
+        include: {
+          product: {
+            include: {
+              images: true,
             },
           },
         },
-
-        payment: true,
       },
+
+      payment: true,
+    };
+
+    if (pagination) {
+      const [total, items] = await Promise.all([
+        this.prisma.order.count({ where }),
+        this.prisma.order.findMany({
+          where,
+          include,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: pagination.skip,
+          take: pagination.take,
+        }),
+      ]);
+
+      return toPaginatedResult(items, total, pagination);
+    }
+
+    const orders = await this.prisma.order.findMany({
+      ...(where ? { where } : {}),
+      include,
 
       orderBy: {
         createdAt: 'desc',
@@ -258,6 +293,45 @@ export class OrdersService {
     });
 
     return orders;
+  }
+
+  private buildAdminListWhere(
+    query: OrderListQuery,
+  ): Prisma.OrderWhereInput | undefined {
+    const search = parseSearchTerm(query.search);
+    const statusFilter = parseSearchTerm(query.status, 'status');
+    const conditions: Prisma.OrderWhereInput[] = [];
+
+    if (statusFilter) {
+      const status = Object.values(OrderStatus).find(
+        (candidate) => candidate === statusFilter.toUpperCase(),
+      );
+
+      if (!status) {
+        throw new BadRequestException(
+          `status must be one of: ${Object.values(OrderStatus).join(', ')}.`,
+        );
+      }
+
+      conditions.push({ status });
+    }
+
+    if (search) {
+      conditions.push({
+        OR: [
+          { orderNumber: { contains: search, mode: 'insensitive' } },
+          { shippingName: { contains: search, mode: 'insensitive' } },
+          { shippingEmail: { contains: search, mode: 'insensitive' } },
+          { shippingPhone: { contains: search } },
+        ],
+      });
+    }
+
+    if (conditions.length === 0) {
+      return undefined;
+    }
+
+    return conditions.length === 1 ? conditions[0] : { AND: conditions };
   }
 
   // ============================================================

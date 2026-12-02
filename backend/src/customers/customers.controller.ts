@@ -3,10 +3,12 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 
 import { CustomersService } from './customers.service';
+import type { CustomerListQuery } from './customers.service';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -24,8 +26,8 @@ export class CustomersController {
   // ============================================================
 
   @Get()
-  async getAllCustomers() {
-    return this.customersService.getAllCustomers();
+  async getAllCustomers(@Query() query: CustomerListQuery) {
+    return this.customersService.getAllCustomers(query);
   }
 
   // ============================================================

@@ -11,6 +11,18 @@ import { CloudinaryService } from './cloudinary.service';
 import { ProductInputDto } from './dto/product-input.dto';
 import { ProductImageDto } from './dto/product-image.dto';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
+import {
+  PaginationQuery,
+  RawQueryValue,
+  parsePagination,
+  parseSearchTerm,
+  toPaginatedResult,
+} from '../common/pagination';
+
+export type ProductListQuery = PaginationQuery & {
+  search?: RawQueryValue;
+  category?: RawQueryValue;
+};
 
 const MAX_PRODUCT_STOCK = 2147483647;
 const MAX_PRODUCT_PRICE = 99999999.99;
@@ -244,23 +256,97 @@ export class ProductsService {
   ) {}
 
   // GET ALL PRODUCTS
-  async findAll(includeInactive = false) {
-    const products = await this.prisma.product.findMany({
-      where: includeInactive ? undefined : { isActive: true },
-      include: {
-        images: {
-          orderBy: {
-            createdAt: 'asc',
-          },
+  // Without `page`/`limit` this returns the full array (original behaviour).
+  // With either, it returns a paginated envelope.
+  async findAll(includeInactive = false, query: ProductListQuery = {}) {
+    const pagination = parsePagination(query);
+    const where = this.buildListWhere(includeInactive, query);
+    const include = {
+      images: {
+        orderBy: {
+          createdAt: 'asc' as const,
         },
-        videos: true,
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+      videos: true,
+    };
 
-    return products;
+    if (!pagination) {
+      const products = await this.prisma.product.findMany({
+        where,
+        include,
+        orderBy: {
+          createdAt: 'desc',
+        },
+      });
+
+      return products;
+    }
+
+    const [total, items] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        include,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+    ]);
+
+    return toPaginatedResult(items, total, pagination);
+  }
+
+  private buildListWhere(
+    includeInactive: boolean,
+    query: ProductListQuery,
+  ): Prisma.ProductWhereInput | undefined {
+    const search = parseSearchTerm(query.search);
+    const category = this.parseCategoryFilter(query.category);
+    const conditions: Prisma.ProductWhereInput[] = [];
+
+    if (!includeInactive) {
+      conditions.push({ isActive: true });
+    }
+
+    if (category) {
+      conditions.push({ category });
+    }
+
+    if (search) {
+      conditions.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { description: { contains: search, mode: 'insensitive' } },
+          { subCategory: { contains: search, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (conditions.length === 0) {
+      return undefined;
+    }
+
+    return conditions.length === 1 ? conditions[0] : { AND: conditions };
+  }
+
+  private parseCategoryFilter(value: RawQueryValue): string | undefined {
+    const category = parseSearchTerm(value, 'category');
+
+    if (!category) {
+      return undefined;
+    }
+
+    const match = PRODUCT_CATEGORIES.find(
+      (candidate) => candidate.toLowerCase() === category.toLowerCase(),
+    );
+
+    if (!match) {
+      throw new BadRequestException(
+        `category must be one of: ${PRODUCT_CATEGORIES.join(', ')}.`,
+      );
+    }
+
+    return match;
   }
 
   // GET SINGLE PRODUCT

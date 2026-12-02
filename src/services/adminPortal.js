@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { authService } from "./auth.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
 
 export const ORDER_STATUSES = [
   "PENDING",
@@ -139,6 +140,17 @@ export function createAdminPortalService({
     return assertArray(await request("GET", "/orders"), "Admin orders");
   }
 
+  async function listOrdersPage({ page, limit, status, search } = {}) {
+    if (status && !ORDER_STATUSES.includes(status)) {
+      throw new Error("Please select a valid order status.");
+    }
+    const query = buildPageQuery({ page, limit, status, search });
+    return parsePageResponse(
+      await request("GET", `/orders${query}`),
+      "Admin orders",
+    );
+  }
+
   async function updateOrderStatus(id, status) {
     const orderId = positiveId(id, "Order");
     if (!ORDER_STATUSES.includes(status)) {
@@ -151,6 +163,14 @@ export function createAdminPortalService({
 
   async function listCustomers() {
     return assertArray(await request("GET", "/customers"), "Customers");
+  }
+
+  async function listCustomersPage({ page, limit, search } = {}) {
+    const query = buildPageQuery({ page, limit, search });
+    return parsePageResponse(
+      await request("GET", `/customers${query}`),
+      "Customers",
+    );
   }
 
   async function getCustomer(id) {
@@ -382,8 +402,10 @@ export function createAdminPortalService({
     request,
     getDashboard,
     listOrders,
+    listOrdersPage,
     updateOrderStatus,
     listCustomers,
+    listCustomersPage,
     getCustomer,
     listContacts,
     getContact,

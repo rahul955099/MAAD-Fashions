@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { authService } from "./auth.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
 
 const PRODUCT_CATEGORIES = ["Dresses", "Sarees", "Kids Wear", "Customised"];
 const SUBCATEGORIES_BY_CATEGORY = {
@@ -251,6 +252,17 @@ export function createAdminProductsService({
     return result.map(validateProductResponse);
   }
 
+  async function listProductsPage({ page, limit, search, category } = {}) {
+    const query = buildPageQuery({ page, limit, search, category });
+    const result = await apiClient.get(
+      `/products/admin${query}`,
+      await getRequestOptions(),
+    );
+    return parsePageResponse(result, "Admin products", (items) =>
+      items.map(validateProductResponse),
+    );
+  }
+
   async function listStandaloneVideos() {
     const result = await apiClient.get(
       "/products/standalone-videos",
@@ -364,6 +376,7 @@ export function createAdminProductsService({
 
   return {
     listProducts,
+    listProductsPage,
     listStandaloneVideos,
     createProduct,
     updateProduct,

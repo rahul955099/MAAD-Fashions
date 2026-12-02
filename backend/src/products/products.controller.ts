@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -15,6 +16,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 
 import { ProductsService } from './products.service';
+import type { ProductListQuery } from './products.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -43,15 +45,15 @@ export class ProductsController {
   // GET ALL PRODUCTS
   // =========================================================
   @Get()
-  async findAll() {
-    return this.productsService.findAll();
+  async findAll(@Query() query: ProductListQuery) {
+    return this.productsService.findAll(false, query);
   }
 
   @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  async findAllForAdmin() {
-    return this.productsService.findAll(true);
+  async findAllForAdmin(@Query() query: ProductListQuery) {
+    return this.productsService.findAll(true, query);
   }
 
   // =========================================================
