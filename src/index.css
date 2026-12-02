@@ -1,5 +1,9 @@
 @import "tailwindcss";
 :root {
+  /* Height of the fixed MAAD navbar; shared by the navbar, its menu overlay
+     and the home hero so they always line up. */
+  --maad-header-h: 64px;
+
   font-family: "Inter", "Segoe UI", Arial, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -13,6 +17,12 @@ body,
   margin: 0;
   min-width: 320px;
   min-height: 100%;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --maad-header-h: 72px;
+  }
 }
 
 /* Space for fixed MAAD navbar on all pages */

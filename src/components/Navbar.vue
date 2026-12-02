@@ -8,31 +8,31 @@
     "
   >
     <nav
-      class="mx-auto flex h-[82px] max-w-[1600px] items-center justify-between px-5 sm:px-8 lg:h-[92px] lg:px-10"
+      class="mx-auto flex h-[var(--maad-header-h)] max-w-[1600px] items-center justify-between px-4 sm:px-7 lg:px-10"
     >
       <!-- =====================================================
            LOGO
       ====================================================== -->
       <RouterLink
         to="/"
-        class="group flex shrink-0 items-center gap-3"
+        class="group flex shrink-0 items-center gap-2.5"
         @click="closeAll"
       >
         <img
           :src="maadLogo"
           alt="MAAD Fashions"
-          class="h-[58px] w-[58px] rounded-full object-cover shadow-sm transition duration-300 group-hover:scale-[1.03] lg:h-[68px] lg:w-[68px]"
+          class="h-11 w-11 rounded-full object-cover shadow-sm transition duration-300 group-hover:scale-[1.03] lg:h-[52px] lg:w-[52px]"
         />
 
         <div class="hidden leading-tight sm:block">
           <h1
-            class="text-2xl font-bold tracking-[0.16em] text-[#302525] lg:text-3xl"
+            class="text-xl font-bold tracking-[0.16em] text-[#302525] lg:text-[1.625rem]"
           >
             MAAD
           </h1>
 
           <p
-            class="text-[10px] font-semibold tracking-[0.35em] text-[#9b4056] lg:text-xs"
+            class="text-[9px] font-semibold tracking-[0.35em] text-[#9b4056] lg:text-[10.5px]"
           >
             FASHIONS
           </p>
@@ -44,7 +44,7 @@
            Minimal — no category links
       ====================================================== -->
       <div class="hidden lg:flex lg:items-center">
-        <span class="text-[11px] font-medium tracking-[0.42em] text-[#8d7975]">
+        <span class="text-[10.5px] font-medium tracking-[0.38em] text-[#8d7975]">
           THE MAAD EDIT
         </span>
       </div>
@@ -52,13 +52,13 @@
       <!-- =====================================================
            RIGHT SIDE
       ====================================================== -->
-      <div class="flex items-center gap-4 sm:gap-5 lg:gap-6">
+      <div class="flex items-center gap-3.5 sm:gap-4 lg:gap-5">
         <!-- LOGIN -->
         <button
           v-if="!isLoggedIn"
           type="button"
           @click="goToLogin"
-          class="hidden text-[13px] font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
+          class="hidden text-xs font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
         >
           SIGN IN
         </button>
@@ -68,7 +68,7 @@
           v-else
           type="button"
           @click="goToAccount"
-          class="hidden text-[13px] font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
+          class="hidden text-xs font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
         >
           MY ACCOUNT
         </button>
@@ -85,7 +85,7 @@
           <svg
             v-if="!searchOpen"
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -98,7 +98,7 @@
           <svg
             v-else
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -119,7 +119,7 @@
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             :class="
               wishlistCount > 0
                 ? 'fill-[#c6284f] text-[#c6284f]'
@@ -153,7 +153,7 @@
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -185,14 +185,14 @@
           :aria-expanded="menuOpen"
         >
           <span
-            class="hidden text-[13px] font-semibold tracking-[0.14em] sm:inline"
+            class="hidden text-xs font-semibold tracking-[0.14em] sm:inline"
           >
             MENU
           </span>
 
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            class="h-7 w-7 transition-transform duration-300"
+            class="h-6 w-6 transition-transform duration-300"
             :class="menuOpen ? 'rotate-90' : ''"
             fill="none"
             viewBox="0 0 24 24"
@@ -376,7 +376,7 @@
     >
       <div
         v-if="menuOpen"
-        class="fixed inset-0 top-[82px] z-[90] overflow-y-auto bg-[#fffaf8] lg:top-[92px]"
+        class="fixed inset-0 top-[var(--maad-header-h)] z-[90] overflow-y-auto bg-[#fffaf8]"
       >
         <div
           class="mx-auto min-h-full max-w-[1500px] px-6 py-8 sm:px-10 lg:px-14 lg:py-12"
