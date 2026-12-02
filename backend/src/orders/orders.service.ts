@@ -29,6 +29,64 @@ export type OrderListQuery = PaginationQuery & {
 
 const MAX_ORDER_AMOUNT_CENTS = 9_999_999_999;
 
+// Customers may cancel their own order only before it is being processed.
+const CUSTOMER_CANCELLABLE_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.PENDING,
+  OrderStatus.CONFIRMED,
+];
+
+type RequestedItem = { id: number; quantity: number; size?: string | null };
+
+/**
+ * Validates item IDs and quantities and totals the quantity per product
+ * (a product may appear on several lines with different sizes).
+ */
+function collectRequestedQuantities(
+  items: readonly RequestedItem[],
+): Map<number, number> {
+  const requestedQuantities = new Map<number, number>();
+
+  for (const item of items) {
+    const productId = item.id;
+    const quantity = item.quantity;
+
+    if (!Number.isSafeInteger(productId) || productId < 1) {
+      throw new BadRequestException('Invalid product ID.');
+    }
+
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) {
+      throw new BadRequestException('Quantity must be between 1 and 99.');
+    }
+
+    const requestedQuantity =
+      (requestedQuantities.get(productId) ?? 0) + quantity;
+
+    if (requestedQuantity > 99) {
+      throw new BadRequestException('Quantity must be between 1 and 99.');
+    }
+
+    requestedQuantities.set(productId, requestedQuantity);
+  }
+
+  return requestedQuantities;
+}
+
+function normalizeSize(size: unknown): string | null {
+  if (typeof size !== 'string') {
+    return null;
+  }
+  const trimmed = size.trim();
+  return trimmed ? trimmed.slice(0, 20) : null;
+}
+
+function toCents(price: unknown): number {
+  const cents = Math.round(Number(price) * 100);
+  if (!Number.isSafeInteger(cents) || cents < 0) {
+    throw new ConflictException('Product price is invalid.');
+  }
+  return cents;
+}
+
 const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   [OrderStatus.PENDING]: [
     OrderStatus.CONFIRMED,
@@ -85,29 +143,7 @@ export class OrdersService {
     // Check products and calculate the real total from database
     // ----------------------------------------------------------
 
-    const requestedQuantities = new Map<number, number>();
-
-    for (const item of data.items) {
-      const productId = item.id;
-      const quantity = item.quantity;
-
-      if (!Number.isSafeInteger(productId) || productId < 1) {
-        throw new BadRequestException('Invalid product ID.');
-      }
-
-      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) {
-        throw new BadRequestException('Quantity must be between 1 and 99.');
-      }
-
-      const requestedQuantity =
-        (requestedQuantities.get(productId) ?? 0) + quantity;
-
-      if (requestedQuantity > 99) {
-        throw new BadRequestException('Quantity must be between 1 and 99.');
-      }
-
-      requestedQuantities.set(productId, requestedQuantity);
-    }
+    const requestedQuantities = collectRequestedQuantities(data.items);
 
     const productIds = [...requestedQuantities.keys()];
     const orderNumber = `MAAD-${randomUUID()
@@ -164,6 +200,7 @@ export class OrdersService {
           productId: product.id,
           quantity: item.quantity,
           price: product.price,
+          size: normalizeSize(item.size),
         };
       });
       const totalAmount = (totalAmountCents / 100).toFixed(2);
@@ -364,9 +401,115 @@ export class OrdersService {
   }
 
   // ============================================================
+  // QUOTE (server-side cart pricing; creates nothing)
+  // ============================================================
+  async quoteOrder(items: readonly RequestedItem[]) {
+    // (Array.isArray would widen a readonly array to any[]; the DTO already
+    // guarantees an array, so only emptiness is checked here.)
+    if (!items?.length) {
+      throw new BadRequestException('Order must contain at least one item.');
+    }
+
+    const requestedQuantities = collectRequestedQuantities(items);
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: [...requestedQuantities.keys()] } },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        stock: true,
+        isActive: true,
+      },
+    });
+    const productsById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+
+    let subtotalCents = 0;
+    const lines = items.map((item) => {
+      const product = productsById.get(item.id);
+      const size = normalizeSize(item.size);
+
+      if (!product || !product.isActive) {
+        return {
+          productId: item.id,
+          name: product?.name ?? null,
+          size,
+          quantity: item.quantity,
+          unitPrice: null,
+          lineTotal: null,
+          stock: 0,
+          available: false,
+          issue: 'This product is no longer available.',
+        };
+      }
+
+      const unitPriceCents = toCents(product.price);
+      const lineTotalCents = unitPriceCents * item.quantity;
+      const totalRequested = requestedQuantities.get(product.id) ?? 0;
+      const available = product.stock >= totalRequested;
+      subtotalCents += lineTotalCents;
+
+      return {
+        productId: product.id,
+        name: product.name,
+        size,
+        quantity: item.quantity,
+        unitPrice: unitPriceCents / 100,
+        lineTotal: lineTotalCents / 100,
+        stock: product.stock,
+        available,
+        issue: available
+          ? null
+          : product.stock === 0
+            ? 'Out of stock.'
+            : `Only ${product.stock} left in stock.`,
+      };
+    });
+
+    if (subtotalCents > MAX_ORDER_AMOUNT_CENTS) {
+      throw new BadRequestException(
+        'Order total exceeds the supported amount.',
+      );
+    }
+
+    return {
+      items: lines,
+      subtotal: subtotalCents / 100,
+      // COD launch: no shipping fees, taxes or discounts are applied yet.
+      total: subtotalCents / 100,
+      currency: 'INR',
+      paymentMethod: PaymentMethod.COD,
+      valid: lines.every((line) => line.available),
+    };
+  }
+
+  // ============================================================
+  // CUSTOMER - CANCEL OWN ORDER
+  // ============================================================
+  async cancelMyOrder(userId: number, id: number) {
+    return this.updateOrderStatus(id, OrderStatus.CANCELLED, {
+      userId,
+      allowedFrom: CUSTOMER_CANCELLABLE_STATUSES,
+      notAllowedMessage:
+        'This order can no longer be cancelled. Please contact MAAD Fashions.',
+    });
+  }
+
+  // ============================================================
   // UPDATE ORDER STATUS
   // ============================================================
-  async updateOrderStatus(id: number, status: string) {
+  async updateOrderStatus(
+    id: number,
+    status: string,
+    constraints: {
+      // Restrict to orders owned by this user (404 otherwise).
+      userId?: number;
+      // Only allow the change from these current statuses.
+      allowedFrom?: readonly OrderStatus[];
+      notAllowedMessage?: string;
+    } = {},
+  ) {
     if (!Number.isSafeInteger(id) || id < 1) {
       throw new BadRequestException('Invalid order ID.');
     }
@@ -393,8 +536,24 @@ export class OrdersService {
         },
       });
 
-      if (!existingOrder) {
+      if (
+        !existingOrder ||
+        (constraints.userId !== undefined &&
+          existingOrder.userId !== constraints.userId)
+      ) {
+        // Other customers' orders are reported as not found, not forbidden,
+        // so order IDs cannot be probed.
         throw new NotFoundException('Order not found.');
+      }
+
+      if (
+        constraints.allowedFrom &&
+        !constraints.allowedFrom.includes(existingOrder.status)
+      ) {
+        throw new BadRequestException(
+          constraints.notAllowedMessage ??
+            'This order status cannot be changed.',
+        );
       }
 
       if (

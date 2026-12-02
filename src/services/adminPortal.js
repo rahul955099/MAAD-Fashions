@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { authService } from "./auth.js";
 import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { isAllowedMediaUrl } from "./mediaUrl.js";
 
 export const ORDER_STATUSES = [
   "PENDING",
@@ -75,6 +76,15 @@ function normalizeHttpsUrl(value, name) {
       throw new Error(`${name} must be a valid HTTPS URL.`);
     }
   } catch {
+    throw new Error(`${name} must be a valid HTTPS URL.`);
+  }
+  return normalized;
+}
+
+function normalizeMediaUrl(value, name) {
+  const normalized = normalizeOptionalString(value, name, 2048);
+  if (!normalized) return "";
+  if (!isAllowedMediaUrl(normalized)) {
     throw new Error(`${name} must be a valid HTTPS URL.`);
   }
   return normalized;
@@ -305,7 +315,7 @@ export function createAdminPortalService({
       throw new Error("Sort order must be a valid non-negative integer.");
     }
     if (id) {
-      const url = normalizeHttpsUrl(form?.url, "Image URL");
+      const url = normalizeMediaUrl(form?.url, "Image URL");
       if (!url) throw new Error("Image URL is required.");
       payload.url = url;
       return mutationOnce(
@@ -363,7 +373,7 @@ export function createAdminPortalService({
     }
     if (payload.link) payload.link = normalizeHttpsUrl(payload.link, "Link");
     if (id) {
-      const url = normalizeHttpsUrl(form?.url, "Image URL");
+      const url = normalizeMediaUrl(form?.url, "Image URL");
       if (url) payload.url = url;
       return mutationOnce(
         `large:${positiveId(id, "Large collection image")}:${JSON.stringify(payload)}`,

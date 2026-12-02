@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -20,7 +21,7 @@ import type { OrderListQuery } from './orders.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateOrderDto, QuoteOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 
 type AuthenticatedRequest = Request & {
@@ -46,6 +47,32 @@ export class OrdersController {
     return this.ordersService.createOrder(
       this.getAuthenticatedUserId(req),
       data,
+    );
+  }
+
+  // ============================================================
+  // PUBLIC - PRICE A CART ON THE SERVER (creates nothing)
+  // Returns database prices, line totals and stock availability so the
+  // cart and checkout never rely on client-side prices.
+  // ============================================================
+  @Post('quote')
+  @HttpCode(200)
+  async quoteOrder(@Body() data: QuoteOrderDto) {
+    return this.ordersService.quoteOrder(data.items);
+  }
+
+  // ============================================================
+  // CUSTOMER - CANCEL OWN ORDER (only while PENDING or CONFIRMED)
+  // ============================================================
+  @UseGuards(JwtAuthGuard)
+  @Patch('my-orders/:id/cancel')
+  async cancelMyOrder(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.ordersService.cancelMyOrder(
+      this.getAuthenticatedUserId(req),
+      id,
     );
   }
 

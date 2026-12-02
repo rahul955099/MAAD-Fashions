@@ -8,7 +8,6 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  IsUrl,
   Max,
   MaxLength,
   Min,
@@ -16,6 +15,7 @@ import {
 } from 'class-validator';
 
 import { ProductImageDto } from './product-image.dto';
+import { IsMediaUrl } from '../../media/media-url';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -86,7 +86,7 @@ export class ProductInputDto {
 
   @Transform(({ value }) => trimString(value))
   @IsOptional()
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   image?: string | null;
 
@@ -97,7 +97,7 @@ export class ProductInputDto {
 
   @Transform(({ value }) => trimString(value))
   @IsOptional()
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   video?: string | null;
 

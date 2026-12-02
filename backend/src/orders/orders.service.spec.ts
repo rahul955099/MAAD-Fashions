@@ -206,7 +206,9 @@ describe('OrdersService', () => {
     service = module.get<OrdersService>(OrdersService);
   });
 
-  function orderPayload(items: Array<{ id: number; quantity: number }>) {
+  function orderPayload(
+    items: Array<{ id: number; quantity: number; size?: string }>,
+  ) {
     return {
       customer: {
         name: 'Customer',
@@ -250,13 +252,37 @@ describe('OrdersService', () => {
     expect(orderCreate.data.status).toBe('PENDING');
     expect(orderCreate.data.totalAmount).toBe('39.98');
     expect(orderCreate.data.items.create).toEqual([
-      { productId: 8, quantity: 2, price: 19.99 },
+      { productId: 8, quantity: 2, price: 19.99, size: null },
     ]);
     expect(orderCreate.data.payment.create).toEqual({
       amount: '39.98',
       method: 'COD',
       status: PaymentStatus.PENDING,
     });
+  });
+
+  it('stores the selected size on each order item', async () => {
+    await service.createOrder(
+      4,
+      orderPayload([
+        { id: 8, quantity: 1, size: ' XL ' },
+        { id: 8, quantity: 1, size: 'M' },
+      ]),
+    );
+
+    const [[createArgs]] = transactions[0].order.create.mock.calls as Array<
+      [{ data: { items: { create: Array<{ size: string | null }> } } }]
+    >;
+    expect(createArgs.data.items.create.map((item) => item.size)).toEqual([
+      'XL',
+      'M',
+    ]);
+    // Two sizes of the same product share one stock deduction of 2.
+    expect(transactions[0].product.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { stock: { decrement: 2 } },
+      }),
+    );
   });
 
   it('rejects duplicate item quantities above the per-product limit', async () => {

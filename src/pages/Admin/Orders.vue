@@ -309,6 +309,7 @@
             >
               <option value="All">All Order Status</option>
               <option value="Pending">Pending</option>
+              <option value="Confirmed">Confirmed</option>
               <option value="Processing">Processing</option>
               <option value="Shipped">Shipped</option>
               <option value="Delivered">Delivered</option>
@@ -463,6 +464,7 @@
                     class="flex-1 rounded-lg border border-[#ead9d8] bg-white px-2 py-2 text-xs font-semibold text-[#65575a] outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option>Pending</option>
+                    <option>Confirmed</option>
                     <option>Processing</option>
                     <option>Shipped</option>
                     <option>Delivered</option>
@@ -592,6 +594,7 @@
                         class="rounded-lg border border-[#ead9d8] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#9b4056] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option>Pending</option>
+                        <option>Confirmed</option>
                         <option>Processing</option>
                         <option>Shipped</option>
                         <option>Delivered</option>
@@ -744,6 +747,9 @@
                     </p>
 
                     <p class="mt-1 text-xs text-[#9a8588]">
+                      <template v-if="item.size">
+                        Size: {{ item.size }} ·
+                      </template>
                       Quantity: {{ item.quantity }}
                     </p>
                   </div>
@@ -833,6 +839,7 @@
               class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm font-semibold outline-none focus:border-[#9b4056] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <option>Pending</option>
+              <option>Confirmed</option>
               <option>Processing</option>
               <option>Shipped</option>
               <option>Delivered</option>
@@ -886,7 +893,7 @@ const updatingOrderId = ref(null);
 function formatStatus(status) {
   const statusMap = {
     PENDING: "Pending",
-    CONFIRMED: "Processing",
+    CONFIRMED: "Confirmed",
     PROCESSING: "Processing",
     SHIPPED: "Shipped",
     DELIVERED: "Delivered",
@@ -905,6 +912,7 @@ function formatStatus(status) {
 function backendStatus(status) {
   const statusMap = {
     Pending: "PENDING",
+    Confirmed: "CONFIRMED",
     Processing: "PROCESSING",
     Shipped: "SHIPPED",
     Delivered: "DELIVERED",
@@ -1008,6 +1016,8 @@ function formatOrder(order) {
     name: item?.product?.name || "Product",
 
     quantity: Number(item?.quantity || 1),
+
+    size: typeof item?.size === "string" ? item.size : "",
 
     price: Number(item?.price || 0),
 
@@ -1211,6 +1221,8 @@ async function updateOrderStatus(order) {
 function orderStatusClass(status) {
   const classes = {
     Pending: "bg-amber-50 text-amber-700",
+
+    Confirmed: "bg-sky-50 text-sky-700",
 
     Processing: "bg-blue-50 text-blue-700",
 

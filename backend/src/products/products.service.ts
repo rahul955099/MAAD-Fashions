@@ -11,6 +11,7 @@ import { CloudinaryService } from './cloudinary.service';
 import { ProductInputDto } from './dto/product-input.dto';
 import { ProductImageDto } from './dto/product-image.dto';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
+import { isAllowedMediaUrl } from '../media/media-url';
 import {
   PaginationQuery,
   RawQueryValue,
@@ -67,17 +68,8 @@ function validateHttpsUrl(value: unknown, fieldName: string): string {
 
   const trimmedValue = value.trim();
 
-  try {
-    const url = new URL(trimmedValue);
-    if (
-      url.protocol !== 'https:' ||
-      !url.hostname ||
-      url.username.length > 0 ||
-      url.password.length > 0
-    ) {
-      throw new Error('Invalid URL');
-    }
-  } catch {
+  // HTTPS media URLs, or local /uploads/ files in development only.
+  if (!isAllowedMediaUrl(trimmedValue)) {
     throw new BadRequestException(`Invalid ${fieldName}.`);
   }
 

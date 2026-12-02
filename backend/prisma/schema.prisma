@@ -146,6 +146,10 @@ model OrderItem {
   quantity Int
   price    Decimal @db.Decimal(10, 2)
 
+  // Size selected by the customer at checkout. Nullable so existing order
+  // items (created before sizes were stored) remain valid.
+  size String?
+
   orderId Int
   order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

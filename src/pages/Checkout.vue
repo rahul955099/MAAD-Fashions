@@ -287,7 +287,7 @@
               {{
                 processing
                   ? "Placing Order..."
-                  : `Place COD Order • ₹${cartTotal.toLocaleString("en-IN")}`
+                  : `Place COD Order • ₹${displayTotal.toLocaleString("en-IN")}`
               }}
             </button>
 
@@ -351,9 +351,15 @@
           <div
             class="mt-5 flex justify-between border-b border-[#eee1de] pb-3.5 sm:mt-6 sm:pb-4"
           >
-            <span class="text-sm text-[#806d6d]">Estimated subtotal</span>
+            <span class="text-sm text-[#806d6d]">
+              {{ serverQuote ? "Subtotal" : "Estimated subtotal" }}
+            </span>
             <span class="text-sm font-medium sm:text-base">
-              ₹{{ cartTotal.toLocaleString("en-IN") }}
+              ₹{{
+                (serverQuote ? Number(serverQuote.subtotal) : cartTotal).toLocaleString(
+                  "en-IN",
+                )
+              }}
             </span>
           </div>
 
@@ -372,11 +378,51 @@
             class="flex items-center justify-between border-t border-[#eee1de] pt-4 sm:pt-5"
           >
             <span class="text-base font-semibold text-[#302525] sm:text-xl">
-              Estimated total
+              {{ serverQuote ? "Total" : "Estimated total" }}
             </span>
             <span class="text-lg font-bold text-[#913c52] sm:text-xl">
-              ₹{{ cartTotal.toLocaleString("en-IN") }}
+              ₹{{ displayTotal.toLocaleString("en-IN") }}
             </span>
+          </div>
+
+          <!-- SERVER QUOTE STATUS -->
+
+          <p
+            v-if="quoteLoading"
+            class="mt-3 text-xs text-[#806d6d]"
+            role="status"
+          >
+            Confirming current prices and stock…
+          </p>
+          <p
+            v-else-if="serverQuote && serverQuote.valid"
+            class="mt-3 text-xs text-[#4f7a55]"
+          >
+            Prices and stock confirmed by MAAD Fashions.
+          </p>
+          <div
+            v-if="quoteIssues.length"
+            class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700"
+            role="alert"
+          >
+            <p class="font-semibold">Please update your cart:</p>
+            <ul class="mt-1 list-disc pl-4">
+              <li v-for="issue in quoteIssues" :key="issue">{{ issue }}</li>
+            </ul>
+          </div>
+          <div
+            v-if="quoteError"
+            class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"
+            role="alert"
+          >
+            {{ quoteError }}
+            <button
+              type="button"
+              class="ml-1 font-semibold underline"
+              @click="refreshQuote"
+            >
+              Retry
+            </button>
           </div>
 
           <!-- DEMO PAYMENT -->
@@ -393,7 +439,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useCart } from "../context/CartContext.js";
 import { authService } from "../services/auth.js";
@@ -432,6 +478,59 @@ const fieldErrors = reactive({
 });
 const processing = ref(false);
 const errorMessage = ref("");
+
+// Server-side quote: prices, totals and stock come from the database, never
+// from the browser. The order endpoint recalculates them again on submit.
+const serverQuote = ref(null);
+const quoteLoading = ref(false);
+const quoteError = ref("");
+let quoteRequestId = 0;
+
+const quoteIssues = computed(() =>
+  (serverQuote.value?.items ?? [])
+    .filter((line) => !line.available)
+    .map(
+      (line) =>
+        `${line.name || "A product"}${line.size ? ` (${line.size})` : ""}: ${line.issue}`,
+    ),
+);
+const displayTotal = computed(() =>
+  serverQuote.value ? Number(serverQuote.value.total) : cartTotal.value,
+);
+
+async function refreshQuote() {
+  const requestId = ++quoteRequestId;
+  if (!cartItems.value.length || cartRecoveryRequired.value) {
+    serverQuote.value = null;
+    quoteError.value = "";
+    quoteLoading.value = false;
+    return;
+  }
+
+  quoteLoading.value = true;
+  quoteError.value = "";
+  try {
+    const quote = await ordersService.quoteCart(cartItems.value);
+    if (requestId === quoteRequestId) serverQuote.value = quote;
+  } catch (error) {
+    if (requestId === quoteRequestId) {
+      serverQuote.value = null;
+      quoteError.value =
+        error?.message || "Current prices could not be confirmed.";
+    }
+  } finally {
+    if (requestId === quoteRequestId) quoteLoading.value = false;
+  }
+}
+
+watch(
+  () =>
+    cartItems.value
+      .map((item) => `${item.id}:${item.quantity}:${item.size || ""}`)
+      .join("|"),
+  refreshQuote,
+  { immediate: true },
+);
 const authMessage = ref("");
 const loginRequired = ref(false);
 
@@ -531,6 +630,12 @@ async function submitOrder() {
     return;
   }
 
+  if (serverQuote.value && !serverQuote.value.valid) {
+    errorMessage.value =
+      "Some items are unavailable in the requested quantity. Update your cart before placing the order.";
+    return;
+  }
+
   processing.value = true;
   try {
     const session = await authService.restoreSession("customer");
@@ -571,6 +676,8 @@ async function submitOrder() {
     } else {
       errorMessage.value =
         error?.message || "Unable to place your COD order. Please try again.";
+      // Stock or prices may have changed; show the current server view.
+      refreshQuote();
     }
   } finally {
     processing.value = false;

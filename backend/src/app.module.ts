@@ -20,6 +20,7 @@ import { StyleStoriesModule } from './style-stories/style-stories.module';
 import { LargeCollectionModule } from './large-collections/large-collection.module';
 
 import { ContactModule } from './contact/contact.module';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ContactModule } from './contact/contact.module';
     StyleStoriesModule,
     LargeCollectionModule,
     ContactModule,
+    HealthModule,
   ],
 
   controllers: [AppController, OrdersController],

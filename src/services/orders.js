@@ -34,6 +34,16 @@ export function buildCreateOrderPayload(customer, items) {
     throw new Error("Enter a valid email address.");
   }
 
+  return {
+    customer: normalizedCustomer,
+    items: normalizeOrderItems(items),
+    paymentMethod: "COD",
+  };
+}
+
+// Validates cart lines for both order creation and the server quote.
+// Only product ID, quantity and size are sent - never prices or totals.
+export function normalizeOrderItems(items) {
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
     throw new Error("Your cart must contain between 1 and 100 products.");
   }
@@ -58,14 +68,32 @@ export function buildCreateOrderPayload(customer, items) {
     }
     quantitiesById.set(id, totalQuantity);
 
-    return { id, quantity };
+    const size = typeof item?.size === "string" ? item.size.trim() : "";
+    if (size.length > 20) {
+      throw new Error("A selected size is too long. Choose the size again.");
+    }
+    return size ? { id, quantity, size } : { id, quantity };
   });
 
-  return {
-    customer: normalizedCustomer,
-    items: normalizedItems,
-    paymentMethod: "COD",
-  };
+  return normalizedItems;
+}
+
+export function buildQuotePayload(items) {
+  return { items: normalizeOrderItems(items) };
+}
+
+function validateQuote(quote) {
+  if (
+    !quote ||
+    typeof quote !== "object" ||
+    !Array.isArray(quote.items) ||
+    typeof quote.valid !== "boolean" ||
+    !Number.isFinite(Number(quote.total)) ||
+    Number(quote.total) < 0
+  ) {
+    throw new TypeError("The backend returned an invalid cart quote.");
+  }
+  return quote;
 }
 
 function validateOrderListItem(order) {
@@ -107,6 +135,26 @@ export function createOrdersService({
 } = {}) {
   let pendingOrder = null;
 
+  async function quoteCart(items) {
+    return validateQuote(
+      await apiClient.post("/orders/quote", buildQuotePayload(items)),
+    );
+  }
+
+  async function cancelMyOrder(id) {
+    const orderId = Number(id);
+    if (!Number.isSafeInteger(orderId) || orderId < 1) {
+      throw new TypeError("Order id must be a positive integer.");
+    }
+    return validateOrderListItem(
+      await apiClient.patch(
+        `/orders/my-orders/${orderId}/cancel`,
+        undefined,
+        await getVerifiedAuthOptions("customer", authentication),
+      ),
+    );
+  }
+
   async function getMyOrders() {
     const result = await apiClient.get(
       "/orders/my-orders",
@@ -143,7 +191,7 @@ export function createOrdersService({
     return trackedRequest;
   }
 
-  return { getMyOrders, createOrder };
+  return { getMyOrders, createOrder, quoteCart, cancelMyOrder };
 }
 
 export const ordersService = createOrdersService();

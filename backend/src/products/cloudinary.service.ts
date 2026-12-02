@@ -4,7 +4,13 @@ import {
   Logger,
 } from '@nestjs/common';
 
-import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
+import { v2 as cloudinary } from 'cloudinary';
+
+import {
+  MediaUploadResult,
+  saveLocalMedia,
+} from '../media/local-media-storage';
+import { isLocalMediaEnabled } from '../media/media-url';
 
 @Injectable()
 export class CloudinaryService {
@@ -23,7 +29,11 @@ export class CloudinaryService {
   uploadImage(file: {
     buffer: Buffer;
     mimetype: string;
-  }): Promise<UploadApiResponse> {
+  }): Promise<MediaUploadResult> {
+    if (isLocalMediaEnabled()) {
+      return this.saveLocally(file, 'products', 'Product image upload');
+    }
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
@@ -49,7 +59,11 @@ export class CloudinaryService {
   uploadVideo(file: {
     buffer: Buffer;
     mimetype: string;
-  }): Promise<UploadApiResponse> {
+  }): Promise<MediaUploadResult> {
+    if (isLocalMediaEnabled()) {
+      return this.saveLocally(file, 'videos', 'Video upload');
+    }
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
@@ -75,7 +89,11 @@ export class CloudinaryService {
   uploadCarouselImage(file: {
     buffer: Buffer;
     mimetype: string;
-  }): Promise<UploadApiResponse> {
+  }): Promise<MediaUploadResult> {
+    if (isLocalMediaEnabled()) {
+      return this.saveLocally(file, 'carousel', 'Carousel image upload');
+    }
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
@@ -101,7 +119,15 @@ export class CloudinaryService {
   uploadLargeCollectionImage(file: {
     buffer: Buffer;
     mimetype: string;
-  }): Promise<UploadApiResponse> {
+  }): Promise<MediaUploadResult> {
+    if (isLocalMediaEnabled()) {
+      return this.saveLocally(
+        file,
+        'large-collections',
+        'Large collection image upload',
+      );
+    }
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
@@ -124,6 +150,21 @@ export class CloudinaryService {
 
       uploadStream.end(file.buffer);
     });
+  }
+
+  // Development only (MEDIA_STORAGE=local): store on local disk instead of
+  // the cloud provider. Production never reaches this path.
+  private async saveLocally(
+    file: { buffer: Buffer; mimetype: string },
+    folder: string,
+    operation: string,
+  ): Promise<MediaUploadResult> {
+    try {
+      return await saveLocalMedia(file, folder);
+    } catch {
+      this.logger.error(`${operation} failed (local storage)`);
+      throw new InternalServerErrorException('Image upload failed');
+    }
   }
 
   private handleUploadError(

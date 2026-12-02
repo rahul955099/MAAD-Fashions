@@ -172,6 +172,78 @@
                 <p class="mt-1 text-sm font-semibold">Customer</p>
               </div>
             </div>
+
+            <!-- EDIT PROFILE (name / phone) -->
+            <div class="mt-6">
+              <p
+                v-if="profileSaveMessage"
+                class="mb-3 text-sm text-[#4f7a55]"
+                role="status"
+              >
+                {{ profileSaveMessage }}
+              </p>
+              <button
+                v-if="!editingProfile"
+                type="button"
+                :disabled="!profileVerified"
+                class="rounded-full border border-[#9b4056] px-5 py-2 text-sm font-semibold text-[#9b4056] transition hover:bg-[#fff0f3] disabled:opacity-50"
+                @click="startProfileEdit"
+              >
+                Edit profile
+              </button>
+              <form
+                v-else
+                novalidate
+                class="grid gap-4 rounded-xl border border-[#ead9d8] bg-white p-4 sm:grid-cols-2"
+                @submit.prevent="saveProfile"
+              >
+                <label class="text-xs font-medium text-[#806d6d]">
+                  Full Name
+                  <input
+                    v-model="profileForm.name"
+                    type="text"
+                    maxlength="100"
+                    autocomplete="name"
+                    required
+                    class="mt-1 w-full rounded-lg border border-[#ead9d8] px-3 py-2 text-sm text-[#302525] outline-none focus:border-[#9b4056]"
+                  />
+                </label>
+                <label class="text-xs font-medium text-[#806d6d]">
+                  Phone
+                  <input
+                    v-model="profileForm.phone"
+                    type="tel"
+                    maxlength="20"
+                    autocomplete="tel"
+                    class="mt-1 w-full rounded-lg border border-[#ead9d8] px-3 py-2 text-sm text-[#302525] outline-none focus:border-[#9b4056]"
+                  />
+                </label>
+                <p
+                  v-if="profileSaveError"
+                  class="text-xs text-red-600 sm:col-span-2"
+                  role="alert"
+                >
+                  {{ profileSaveError }}
+                </p>
+                <div class="flex gap-3 sm:col-span-2">
+                  <button
+                    type="submit"
+                    :disabled="savingProfile"
+                    class="rounded-full bg-[#9b4056] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {{ savingProfile ? "Saving…" : "Save changes" }}
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="savingProfile"
+                    class="rounded-full border border-[#ead9d8] px-5 py-2 text-sm font-semibold text-[#806d6d] disabled:opacity-50"
+                    @click="editingProfile = false"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
 
           <!-- ORDERS -->
@@ -192,9 +264,6 @@
                 <h2 class="mt-1 text-2xl font-bold">My Orders</h2>
                 <p class="mt-2 text-sm text-[#806d6d]">
                   View your recent MAAD Fashions orders.
-                </p>
-                <p class="mt-2 text-xs text-amber-800">
-                  The current order API does not retain selected garment sizes.
                 </p>
               </div>
 
@@ -376,8 +445,11 @@
                         class="flex items-start justify-between gap-3 text-xs"
                       >
                         <span class="min-w-0">
-                          {{ getOrderItemName(item) }} · Qty
-                          {{ item.quantity ?? "—" }}
+                          {{ getOrderItemName(item) }}
+                          <template v-if="item.size">
+                            · Size {{ item.size }}
+                          </template>
+                          · Qty {{ item.quantity ?? "—" }}
                         </span>
                         <span
                           v-if="getOrderItemPrice(item) !== null"
@@ -388,6 +460,35 @@
                       </li>
                     </ul>
                   </div>
+
+                  <!-- CUSTOMER CANCELLATION (PENDING / CONFIRMED only) -->
+                  <div
+                    v-if="isCancellable(order)"
+                    class="mt-4 flex flex-wrap items-center gap-3"
+                  >
+                    <button
+                      type="button"
+                      :disabled="cancellingOrderId !== null"
+                      class="rounded-full border border-[#c2385b] px-4 py-2 text-xs font-semibold text-[#c2385b] transition hover:bg-[#fff0f3] disabled:opacity-50"
+                      @click="cancelOrder(order)"
+                    >
+                      {{
+                        cancellingOrderId === order.id
+                          ? "Cancelling…"
+                          : "Cancel order"
+                      }}
+                    </button>
+                    <span class="text-[11px] text-[#806d6d]">
+                      You can cancel until your order is being processed.
+                    </span>
+                  </div>
+                  <p
+                    v-if="orderActionErrors[order.id]"
+                    class="mt-2 text-xs text-red-600"
+                    role="alert"
+                  >
+                    {{ orderActionErrors[order.id] }}
+                  </p>
 
                   <!-- DELIVERED PRODUCTS -->
                   <div
@@ -963,10 +1064,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { authService } from "../services/auth.js";
 import { ordersService } from "../services/orders.js";
+import { profileService } from "../services/profile.js";
 import { customOrdersService } from "../services/customOrders.js";
 import { styleStoriesService } from "../services/styleStories.js";
 
@@ -981,6 +1083,69 @@ const props = defineProps({
 /* ACCOUNT STATE */
 const activeSection = ref(props.initialSection);
 const orders = ref([]);
+
+/* PROFILE EDIT */
+const editingProfile = ref(false);
+const savingProfile = ref(false);
+const profileSaveError = ref("");
+const profileSaveMessage = ref("");
+const profileForm = reactive({ name: "", phone: "" });
+
+function startProfileEdit() {
+  profileForm.name = user.value?.name || "";
+  profileForm.phone = user.value?.phone || "";
+  profileSaveError.value = "";
+  profileSaveMessage.value = "";
+  editingProfile.value = true;
+}
+
+async function saveProfile() {
+  if (savingProfile.value) return;
+  savingProfile.value = true;
+  profileSaveError.value = "";
+  try {
+    await profileService.updateProfile(profileForm);
+    editingProfile.value = false;
+    profileSaveMessage.value = "Your profile has been updated.";
+  } catch (error) {
+    profileSaveError.value =
+      error?.message || "Your profile could not be updated.";
+  } finally {
+    savingProfile.value = false;
+  }
+}
+
+/* CUSTOMER ORDER CANCELLATION */
+const CANCELLABLE_STATUSES = ["PENDING", "CONFIRMED"];
+const cancellingOrderId = ref(null);
+const orderActionErrors = reactive({});
+
+function isCancellable(order) {
+  return CANCELLABLE_STATUSES.includes(order?.status);
+}
+
+async function cancelOrder(order) {
+  if (cancellingOrderId.value !== null || !isCancellable(order)) return;
+  if (
+    !window.confirm(
+      `Cancel order #${order.orderNumber || order.id}? This cannot be undone.`,
+    )
+  ) {
+    return;
+  }
+
+  cancellingOrderId.value = order.id;
+  delete orderActionErrors[order.id];
+  try {
+    await ordersService.cancelMyOrder(order.id);
+    await fetchMyOrders();
+  } catch (error) {
+    orderActionErrors[order.id] =
+      error?.message || "This order could not be cancelled.";
+  } finally {
+    cancellingOrderId.value = null;
+  }
+}
 const ordersLoading = ref(false);
 const ordersError = ref("");
 const customOrders = ref([]);

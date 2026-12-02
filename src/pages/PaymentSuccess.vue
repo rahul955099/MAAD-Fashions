@@ -201,6 +201,7 @@
               </p>
 
               <p class="mt-1 text-xs text-[#806d6d] sm:text-sm">
+                <template v-if="item.size">Size: {{ item.size }} · </template>
                 Quantity: {{ item.quantity }}
               </p>
             </div>
@@ -271,12 +272,6 @@
         </RouterLink>
       </div>
 
-      <!-- FOOTNOTE -->
-      <p
-        class="mx-auto mt-6 max-w-lg pb-4 text-center text-xs leading-5 text-[#806d6d] sm:mt-8 sm:text-sm"
-      >
-        The current order record does not include selected garment sizes.
-      </p>
     </div>
     <div
       v-else

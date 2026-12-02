@@ -1584,6 +1584,7 @@ export const OrderItemScalarFieldEnum = {
   id: 'id',
   quantity: 'quantity',
   price: 'price',
+  size: 'size',
   orderId: 'orderId',
   productId: 'productId',
   createdAt: 'createdAt'

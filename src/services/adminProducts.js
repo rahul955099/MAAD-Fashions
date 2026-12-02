@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { authService } from "./auth.js";
 import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { isAllowedMediaUrl } from "./mediaUrl.js";
 
 const PRODUCT_CATEGORIES = ["Dresses", "Sarees", "Kids Wear", "Customised"];
 const SUBCATEGORIES_BY_CATEGORY = {
@@ -16,23 +17,6 @@ const SUBCATEGORIES_BY_CATEGORY = {
   ],
 };
 
-function isValidHttpsUrl(value, maxLength) {
-  if (typeof value !== "string" || value.length > maxLength) {
-    return false;
-  }
-
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      Boolean(url.hostname) &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
 
 function positiveId(id, resourceName) {
   const parsedId = Number(id);
@@ -74,7 +58,7 @@ function validateUploadResponse(result, mediaName) {
     !result ||
     typeof result !== "object" ||
     result.success !== true ||
-    !isValidHttpsUrl(result.url, 2048) ||
+    !isAllowedMediaUrl(result.url) ||
     (result.publicId != null && typeof result.publicId !== "string")
   ) {
     throw new TypeError(`The ${mediaName} upload returned an invalid response.`);
@@ -145,7 +129,7 @@ export function buildProductPayload(
 
   const images = formImages.map((image) => {
     const url = typeof image?.url === "string" ? image.url.trim() : "";
-    if (!isValidHttpsUrl(url, 2048)) {
+    if (!isAllowedMediaUrl(url)) {
       throw new Error("Each product image must have a valid HTTPS URL.");
     }
 
@@ -178,7 +162,7 @@ export function buildProductPayload(
       typeof form.videoTitle === "string" ? form.videoTitle.trim() : "";
 
     if (video) {
-      if (!isValidHttpsUrl(video, 2048)) {
+      if (!isAllowedMediaUrl(video)) {
         throw new Error("Product video must have a valid HTTPS URL.");
       }
       if (videoTitle.length > 150) {
@@ -345,7 +329,7 @@ export function createAdminProductsService({
     if (!normalizedTitle || normalizedTitle.length > 150) {
       throw new Error("Video title is required and must be valid.");
     }
-    if (!isValidHttpsUrl(normalizedUrl, 2048)) {
+    if (!isAllowedMediaUrl(normalizedUrl)) {
       throw new Error("Video must have a valid HTTPS URL.");
     }
 

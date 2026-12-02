@@ -193,6 +193,54 @@ export class AuthService {
   }
 
   // ==========================================
+  // UPDATE PROFILE (name / phone only)
+  // ==========================================
+
+  async updateProfile(
+    userId: number,
+    changes: { name?: string; phone?: string },
+  ) {
+    const data: { name?: string; phone?: string | null } = {};
+
+    if (changes.name !== undefined) {
+      const name = changes.name.trim();
+      if (!name || name.length > 100) {
+        throw new BadRequestException('Name must be 1 to 100 characters.');
+      }
+      data.name = name;
+    }
+
+    if (changes.phone !== undefined) {
+      data.phone = changes.phone.trim() || null;
+    }
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('Provide a name or phone to update.');
+    }
+
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new UnauthorizedException('User account is no longer available.');
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  // ==========================================
   // FORGOT PASSWORD
   // ==========================================
 
