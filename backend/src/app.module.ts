@@ -21,6 +21,8 @@ import { LargeCollectionModule } from './large-collections/large-collection.modu
 
 import { ContactModule } from './contact/contact.module';
 import { HealthModule } from './health/health.module';
+import { AuditModule } from './audit/audit.module';
+import { AdminTeamModule } from './admin-team/admin-team.module';
 
 @Module({
   imports: [
@@ -47,6 +49,8 @@ import { HealthModule } from './health/health.module';
     LargeCollectionModule,
     ContactModule,
     HealthModule,
+    AuditModule,
+    AdminTeamModule,
   ],
 
   controllers: [AppController, OrdersController],

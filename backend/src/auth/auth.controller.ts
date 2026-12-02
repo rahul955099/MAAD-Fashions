@@ -20,6 +20,15 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { CompleteSetupDto } from './dto/complete-setup.dto';
+
+function loginMeta(req: Request) {
+  const userAgent = req.headers['user-agent'];
+  return {
+    ipAddress: req.ip,
+    userAgent: typeof userAgent === 'string' ? userAgent : undefined,
+  };
+}
 
 type AuthenticatedRequest = Request & {
   user?: {
@@ -47,14 +56,22 @@ export class AuthController {
 
   @Post('login')
   @UseGuards(ThrottlerGuard)
-  login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  login(@Body() loginDto: LoginDto, @Req() req: Request) {
+    return this.authService.login(loginDto, loginMeta(req));
   }
 
   @Post('admin-login')
   @UseGuards(ThrottlerGuard)
-  adminLogin(@Body() loginDto: LoginDto) {
-    return this.authService.adminLogin(loginDto);
+  adminLogin(@Body() loginDto: LoginDto, @Req() req: Request) {
+    return this.authService.adminLogin(loginDto, loginMeta(req));
+  }
+
+  // One-time account setup for invited team members and the bootstrapped
+  // Super Admin (token from the invitation / bootstrap link).
+  @Post('complete-setup')
+  @UseGuards(ThrottlerGuard)
+  completeSetup(@Body() dto: CompleteSetupDto) {
+    return this.authService.completeAccountSetup(dto.token, dto.password);
   }
   @Post('change-password')
   @UseGuards(JwtAuthGuard)

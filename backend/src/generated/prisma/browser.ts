@@ -87,3 +87,13 @@ export type LargeCollectionImage = Prisma.LargeCollectionImageModel
  * 
  */
 export type ContactMessage = Prisma.ContactMessageModel
+/**
+ * Model AdminActivityLog
+ * 
+ */
+export type AdminActivityLog = Prisma.AdminActivityLogModel
+/**
+ * Model LoginEvent
+ * 
+ */
+export type LoginEvent = Prisma.LoginEventModel

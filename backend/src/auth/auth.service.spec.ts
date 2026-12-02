@@ -19,6 +19,7 @@ describe('AuthService', () => {
     update: jest.Mock;
   };
   let jwtService: { signAsync: jest.Mock };
+  let loginEventModel: { create: jest.Mock };
 
   beforeEach(async () => {
     userModel = {
@@ -28,11 +29,15 @@ describe('AuthService', () => {
       update: jest.fn(),
     };
     jwtService = { signAsync: jest.fn().mockResolvedValue('signed-token') };
+    loginEventModel = { create: jest.fn().mockResolvedValue({}) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
-        { provide: PrismaService, useValue: { user: userModel } },
+        {
+          provide: PrismaService,
+          useValue: { user: userModel, loginEvent: loginEventModel },
+        },
         { provide: JwtService, useValue: jwtService },
       ],
     }).compile();
@@ -62,13 +67,15 @@ describe('AuthService', () => {
       password: 'StrongPass1',
     });
 
-    const createCall = userModel.create.mock.calls[0][0];
+    const createCall = (userModel.create.mock.calls as unknown[][])[0][0] as {
+      data: { email: string; name: string; role: string; passwordHash: string };
+    };
     expect(createCall.data.email).toBe('customer@example.com');
     expect(createCall.data.name).toBe('Customer');
     expect(createCall.data.role).toBe('CUSTOMER');
-    expect(await bcrypt.compare('StrongPass1', createCall.data.passwordHash)).toBe(
-      true,
-    );
+    expect(
+      await bcrypt.compare('StrongPass1', createCall.data.passwordHash),
+    ).toBe(true);
     expect(result.user).toEqual(createdUser);
     expect(result.user).not.toHaveProperty('passwordHash');
   });
@@ -95,6 +102,9 @@ describe('AuthService', () => {
       phone: null,
       role: 'CUSTOMER',
       passwordHash,
+      isActive: true,
+      tokenVersion: 3,
+      permissions: [],
     });
 
     const result = await service.login({
@@ -106,6 +116,10 @@ describe('AuthService', () => {
       sub: 7,
       email: 'customer@example.com',
       role: 'CUSTOMER',
+      tv: 3,
+    });
+    expect(loginEventModel.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 7, success: true }) as unknown,
     });
     expect(result.accessToken).toBe('signed-token');
     expect(result.user).not.toHaveProperty('passwordHash');
@@ -138,6 +152,9 @@ describe('AuthService', () => {
       phone: null,
       role: 'ADMIN',
       passwordHash,
+      isActive: true,
+      tokenVersion: 0,
+      permissions: [],
     });
 
     const result = await service.adminLogin({
@@ -149,6 +166,7 @@ describe('AuthService', () => {
       sub: 8,
       email: 'admin@example.com',
       role: 'ADMIN',
+      tv: 0,
     });
     expect(result.user.role).toBe('ADMIN');
     expect(result.user).not.toHaveProperty('passwordHash');
@@ -183,7 +201,10 @@ describe('AuthService', () => {
     };
     userModel.findUnique.mockResolvedValue(currentUser);
 
-    await expect(service.getCurrentUser(7)).resolves.toEqual(currentUser);
+    await expect(service.getCurrentUser(7)).resolves.toEqual({
+      ...currentUser,
+      permissions: [],
+    });
     expect(userModel.findUnique).toHaveBeenCalledWith({
       where: { id: 7 },
       select: {
@@ -192,18 +213,66 @@ describe('AuthService', () => {
         email: true,
         phone: true,
         role: true,
+        permissions: true,
         createdAt: true,
       },
     });
   });
 
+  it('refuses suspended accounts and records the failed attempt', async () => {
+    const passwordHash = await bcrypt.hash('StrongPass1', 4);
+    userModel.findUnique.mockResolvedValue({
+      id: 9,
+      email: 'staff@example.com',
+      passwordHash,
+      role: 'ORDER_MANAGER',
+      isActive: false,
+      tokenVersion: 0,
+      permissions: [],
+    });
+
+    await expect(
+      service.adminLogin({
+        email: 'staff@example.com',
+        password: 'StrongPass1',
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(jwtService.signAsync).not.toHaveBeenCalled();
+    expect(loginEventModel.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 9,
+        success: false,
+        reason: 'suspended',
+      }) as unknown,
+    });
+  });
+
+  it('lets active team roles use admin login with their permissions', async () => {
+    const passwordHash = await bcrypt.hash('StrongPass1', 4);
+    userModel.findUnique.mockResolvedValue({
+      id: 10,
+      name: 'Orders',
+      email: 'orders@example.com',
+      phone: null,
+      passwordHash,
+      role: 'ORDER_MANAGER',
+      isActive: true,
+      tokenVersion: 1,
+      permissions: [],
+    });
+
+    const result = await service.adminLogin({
+      email: 'orders@example.com',
+      password: 'StrongPass1',
+    });
+    expect(result.user.role).toBe('ORDER_MANAGER');
+    expect(result.user.permissions).toContain('orders.manage');
+    expect(result.user.permissions).not.toContain('team.manage');
+  });
+
   it('keeps forgot and reset password disabled without delivery configuration', () => {
-    expect(() => service.forgotPassword()).toThrow(
-      ServiceUnavailableException,
-    );
-    expect(() => service.resetPassword()).toThrow(
-      ServiceUnavailableException,
-    );
+    expect(() => service.forgotPassword()).toThrow(ServiceUnavailableException);
+    expect(() => service.resetPassword()).toThrow(ServiceUnavailableException);
     expect(userModel.findFirst).not.toHaveBeenCalled();
     expect(userModel.update).not.toHaveBeenCalled();
   });
@@ -220,7 +289,10 @@ describe('AuthService', () => {
       service.changePassword(7, 'CurrentPass1', 'NewStrongPass2'),
     ).resolves.toEqual({ message: 'Password changed successfully' });
 
-    const updateCall = userModel.update.mock.calls[0][0];
+    const updateCall = (userModel.update.mock.calls as unknown[][])[0][0] as {
+      where: { id: number };
+      data: { passwordHash: string };
+    };
     expect(updateCall.where).toEqual({ id: 7 });
     expect(
       await bcrypt.compare('NewStrongPass2', updateCall.data.passwordHash),

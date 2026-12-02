@@ -15,6 +15,8 @@ import { StallsService } from './stalls.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 import { CreateStallDto } from './dto/create-stall.dto';
 import { UpdateStallDto } from './dto/update-stall.dto';
 
@@ -38,6 +40,7 @@ export class StallsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Get()
   async getAllStalls() {
     return this.stallsService.getAllStalls();
@@ -45,6 +48,7 @@ export class StallsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Post()
   async createStall(@Body() body: CreateStallDto) {
     return this.stallsService.createStall(body);
@@ -52,6 +56,7 @@ export class StallsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch(':id')
   async updateStall(
     @Param('id', ParseIntPipe) id: number,
@@ -62,6 +67,7 @@ export class StallsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete(':id')
   async deleteStall(@Param('id', ParseIntPipe) id: number) {
     return this.stallsService.deleteStall(id);

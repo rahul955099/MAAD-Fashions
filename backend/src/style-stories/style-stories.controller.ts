@@ -25,6 +25,8 @@ import { UpdateStyleStoryStatusDto } from './dto/update-style-story-status.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 
 type AuthenticatedRequest = Request & {
   user?: {
@@ -182,6 +184,7 @@ export class StyleStoriesController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Get('admin/all')
   findAllForAdmin() {
     return this.styleStoriesService.findAllForAdmin();
@@ -193,6 +196,7 @@ export class StyleStoriesController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch('admin/:id')
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
@@ -206,6 +210,7 @@ export class StyleStoriesController {
   // =========================================================
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete('admin/:id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.styleStoriesService.remove(id);

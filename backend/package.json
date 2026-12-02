@@ -27,7 +27,8 @@
     "local:migrate:status": "node scripts/local-env.cjs migrate-status",
     "local:seed": "node scripts/local-env.cjs seed",
     "local:start": "node scripts/local-env.cjs start",
-    "local:test:db": "node scripts/local-env.cjs test-db"
+    "local:test:db": "node scripts/local-env.cjs test-db",
+    "local:bootstrap-super-admin": "node scripts/local-env.cjs bootstrap-super-admin"
   },
   "dependencies": {
     "@gradio/client": "^2.6.0",

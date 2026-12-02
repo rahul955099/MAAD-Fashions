@@ -9,7 +9,16 @@ datasource db {
 
 enum UserRole {
   CUSTOMER
+  // Full store administrator (existing accounts). Cannot manage the team,
+  // global settings or the full audit log.
   ADMIN
+  // Exactly one account (enforced by a database trigger). Full control.
+  SUPER_ADMIN
+  PRODUCT_MANAGER
+  ORDER_MANAGER
+  CUSTOMER_SUPPORT
+  MARKETING_MANAGER
+  REPORTS_MANAGER
 }
 
 enum OrderStatus {
@@ -66,9 +75,19 @@ model User {
   resetPasswordToken   String?
   resetPasswordExpires DateTime?
 
+  // Suspended accounts cannot log in and their existing tokens stop working.
+  isActive     Boolean   @default(true)
+  // Extra permissions granted to a team member on top of their role.
+  permissions  String[]  @default([])
+  // Incremented to invalidate every token issued before the change.
+  tokenVersion Int       @default(0)
+  lastLoginAt  DateTime?
+
   orders       Order[]
   customOrders CustomOrder[]
   styleStories StyleStory[]
+  activityLogs AdminActivityLog[]
+  loginEvents  LoginEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -259,16 +278,17 @@ model StyleStory {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
 model LargeCollectionImage {
   id Int @id @default(autoincrement())
 
-  url       String
-  publicId  String?
-  eyebrow   String?
-  title     String
-  subtitle  String?
-  altText   String?
-  link      String?
+  url      String
+  publicId String?
+  eyebrow  String?
+  title    String
+  subtitle String?
+  altText  String?
+  link     String?
 
   sortOrder Int     @default(0)
   isActive  Boolean @default(true)
@@ -295,4 +315,43 @@ model ContactMessage {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Audit trail of sensitive admin actions. Rows are never updated or deleted
+// by the application.
+model AdminActivityLog {
+  id Int @id @default(autoincrement())
+
+  actorId Int?
+  actor   User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  action     String
+  targetType String?
+  targetId   String?
+  details    Json?
+  ipAddress  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+// Login attempts for staff and customers (no passwords or tokens stored).
+model LoginEvent {
+  id Int @id @default(autoincrement())
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  email     String
+  success   Boolean
+  reason    String?
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
 }

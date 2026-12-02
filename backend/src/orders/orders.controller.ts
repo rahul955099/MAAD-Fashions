@@ -21,6 +21,8 @@ import type { OrderListQuery } from './orders.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 import { CreateOrderDto, QuoteOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 
@@ -83,6 +85,7 @@ export class OrdersController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.ORDERS_VIEW)
   @Get()
   async getAllOrders(@Query() query: OrderListQuery) {
     return this.ordersService.getAllOrders(query);
@@ -105,6 +108,7 @@ export class OrdersController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.ORDERS_MANAGE)
   @Patch(':id/status')
   async updateOrderStatus(
     @Param('id', ParseIntPipe) id: number,

@@ -28,7 +28,12 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
   const prisma = {
     product: { findMany: jest.fn(), count: jest.fn() },
     order: { findMany: jest.fn(), count: jest.fn() },
-    user: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
+    user: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      count: jest.fn(),
+      findUnique: jest.fn(),
+    },
   };
 
   beforeAll(async () => {
@@ -70,6 +75,19 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
       model.findMany.mockResolvedValue([{ id: 1 }]);
       model.count.mockResolvedValue(1);
     }
+    // JwtAuthGuard re-reads the account: sub 1 = ADMIN, sub 2 = CUSTOMER.
+    prisma.user.findUnique.mockImplementation(
+      ({ where }: { where: { id: number } }) =>
+        Promise.resolve({
+          id: where.id,
+          email:
+            where.id === 1 ? 'admin@example.test' : 'customer@example.test',
+          role: where.id === 1 ? 'ADMIN' : 'CUSTOMER',
+          isActive: true,
+          tokenVersion: 0,
+          permissions: [],
+        }),
+    );
   });
 
   afterAll(async () => {

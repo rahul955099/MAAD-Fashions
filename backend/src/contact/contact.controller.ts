@@ -16,6 +16,8 @@ import { ContactService } from './contact.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 import { CreateContactMessageDto } from './dto/create-contact-message.dto';
 
 @Controller('contact')
@@ -36,6 +38,7 @@ export class ContactController {
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.SUPPORT_MANAGE)
   async getAllContacts() {
     return this.contactService.getAllContacts();
   }
@@ -44,6 +47,7 @@ export class ContactController {
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.SUPPORT_MANAGE)
   async getContactById(@Param('id', ParseIntPipe) id: number) {
     const contact = await this.contactService.getContactById(id);
 
@@ -58,6 +62,7 @@ export class ContactController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.SUPPORT_MANAGE)
   async deleteContact(@Param('id', ParseIntPipe) id: number) {
     return this.contactService.deleteContact(id);
   }

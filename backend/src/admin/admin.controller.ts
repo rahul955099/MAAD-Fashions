@@ -6,6 +6,8 @@ import {
 } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 
 import { AdminService } from './admin.service';
 
@@ -20,6 +22,7 @@ export class AdminController {
 
   @Get('dashboard')
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.DASHBOARD_VIEW)
   async dashboard(
     @Req()
     req: {
@@ -41,9 +44,13 @@ export class AdminController {
         name,
         email: req.user.email,
         role: req.user.role,
+        permissions: req.user.permissions,
       },
 
-      stats,
+      // Revenue is financial information: only for finance.view holders.
+      stats: req.user.permissions.includes(PERMISSIONS.FINANCE_VIEW)
+        ? stats
+        : { ...stats, totalSales: null },
     };
   }
 }

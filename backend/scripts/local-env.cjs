@@ -212,9 +212,22 @@ async function main() {
       if (!name || !/^[a-z0-9_]+$/.test(name)) {
         throw new Error('Provide a snake_case migration name.');
       }
-      run([prismaCli(), 'migrate', 'dev', '--name', name], env);
+      run(
+        [
+          prismaCli(),
+          'migrate',
+          'dev',
+          '--name',
+          name,
+          ...(rest.includes('--create-only') ? ['--create-only'] : []),
+        ],
+        env,
+      );
       break;
     }
+    case 'bootstrap-super-admin':
+      run([path.join(__dirname, 'bootstrap-super-admin.cjs'), ...rest], env);
+      break;
     case 'seed':
       run([path.join(__dirname, 'seed-local-dev.cjs')], env);
       break;

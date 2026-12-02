@@ -36,6 +36,7 @@ describe('AdminController', () => {
         sub: 8,
         email: 'admin@example.com',
         role: 'ADMIN',
+        permissions: ['dashboard.view', 'finance.view'],
       },
     });
 
@@ -45,6 +46,20 @@ describe('AdminController', () => {
       name: 'Admin',
       email: 'admin@example.com',
       role: 'ADMIN',
+      permissions: ['dashboard.view', 'finance.view'],
     });
+  });
+
+  it('hides revenue from staff without finance.view', async () => {
+    const result = await controller.dashboard({
+      user: {
+        sub: 9,
+        email: 'pm@example.com',
+        role: 'PRODUCT_MANAGER',
+        permissions: ['dashboard.view', 'products.manage'],
+      },
+    });
+
+    expect(result.stats).toHaveProperty('totalSales', null);
   });
 });
