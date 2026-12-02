@@ -73,6 +73,14 @@
               </div>
             </div>
 
+            <div
+              v-if="route.query.authUnavailable === '1'"
+              class="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800 sm:mt-4 sm:px-4 sm:py-3 sm:text-sm"
+            >
+              We couldn't verify your saved session. Check your connection and
+              sign in to continue.
+            </div>
+
             <!-- ERROR -->
 
             <div
@@ -127,9 +135,12 @@
 
 <script setup>
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { ApiError, ApiNetworkError } from "../services/api.js";
+import { authService } from "../services/auth.js";
 
 const router = useRouter();
+const route = useRoute();
 
 /* FORM */
 
@@ -143,17 +154,9 @@ const errorMessage = ref("");
 const successMessage = ref("");
 const showPassword = ref(false);
 
-/* API */
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
-
 /* ADMIN LOGIN */
 
 async function handleLogin() {
-  console.log("ADMIN LOGIN STARTED");
-
   errorMessage.value = "";
   successMessage.value = "";
 
@@ -167,72 +170,10 @@ async function handleLogin() {
   loading.value = true;
 
   try {
-    /* BACKEND LOGIN */
-
-    const response = await fetch(`${API_URL}/auth/admin-login`, {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json",
-      },
-
-      body: JSON.stringify({
-        email: email.value.trim().toLowerCase(),
-        password: password.value,
-      }),
+    await authService.loginAdmin({
+      email: email.value,
+      password: password.value,
     });
-
-    console.log("ADMIN LOGIN STATUS:", response.status);
-
-    /* RESPONSE */
-
-    let data = {};
-
-    try {
-      data = await response.json();
-    } catch {
-      data = {};
-    }
-
-    console.log("ADMIN LOGIN RESPONSE:", data);
-
-    /* BACKEND ERROR */
-
-    if (!response.ok) {
-      throw new Error(
-        Array.isArray(data.message)
-          ? data.message[0]
-          : data.message || "Invalid admin email or password.",
-      );
-    }
-
-    /* CHECK USER */
-
-    if (!data.user) {
-      throw new Error("Admin user information was not received.");
-    }
-
-    /* CHECK ROLE */
-
-    if (data.user.role !== "ADMIN") {
-      throw new Error("This account does not have administrator access.");
-    }
-
-    /* CHECK TOKEN */
-
-    if (!data.accessToken) {
-      throw new Error("Admin access token was not received.");
-    }
-
-    /* SAVE ADMIN SESSION */
-
-    localStorage.setItem("adminLoggedIn", "true");
-    localStorage.setItem("adminAccessToken", data.accessToken);
-    localStorage.setItem("adminUser", JSON.stringify(data.user));
-
-    console.log("ADMIN LOGGED IN:", localStorage.getItem("adminLoggedIn"));
-
-    console.log("TOKEN SAVED:", !!localStorage.getItem("adminAccessToken"));
 
     /* SUCCESS */
 
@@ -242,17 +183,21 @@ async function handleLogin() {
 
     /* NAVIGATE */
 
-    console.log("NAVIGATING TO /admin/dashboard");
-
-    await router.push({
-      name: "AdminDashboard",
-    });
-
-    console.log("CURRENT ROUTE:", router.currentRoute.value.fullPath);
+    const requestedRedirect = route.query.redirect;
+    const redirectPath =
+      typeof requestedRedirect === "string" &&
+      requestedRedirect.startsWith("/admin/") &&
+      !requestedRedirect.startsWith("//")
+        ? requestedRedirect
+        : "/admin/dashboard";
+    await router.push(redirectPath);
   } catch (error) {
-    console.error("ADMIN LOGIN ERROR:", error);
-
-    errorMessage.value = error?.message || "Unable to login. Please try again.";
+    errorMessage.value =
+      error instanceof ApiError
+        ? error.serverMessage
+        : error instanceof ApiNetworkError
+          ? error.message
+          : error?.message || "Unable to login. Please try again.";
   } finally {
     loading.value = false;
   }

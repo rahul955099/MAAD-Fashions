@@ -309,7 +309,19 @@
           v-else-if="homeProducts.length === 0"
           class="flex min-h-[300px] items-center justify-center bg-[#f4efec]"
         >
-          <p class="text-sm text-[#79676a]">New styles are coming soon.</p>
+          <div class="px-6 text-center">
+            <p class="text-sm text-[#79676a]">
+              {{ productsError || "New styles are coming soon." }}
+            </p>
+            <button
+              v-if="productsError"
+              type="button"
+              class="mt-4 rounded-full bg-[#9b4056] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#7f3046]"
+              @click="loadProducts"
+            >
+              Retry
+            </button>
+          </div>
         </div>
 
         <div v-else class="overflow-hidden">
@@ -1315,6 +1327,9 @@ import { RouterLink, useRouter } from "vue-router";
 import StyleStoriesSection from "../components/StyleStoriesSection.vue";
 import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
+import { catalogService } from "../services/catalog.js";
+import { stallsService } from "../services/stalls.js";
+import { API_BASE_URL } from "../services/api.js";
 
 /* ROUTER / CONTEXT */
 const router = useRouter();
@@ -1323,9 +1338,7 @@ const { addToCart } = useCart();
 const { toggleWishlist, isInWishlist } = useWishlist();
 
 /* API */
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+const API_URL = API_BASE_URL;
 
 /* STALL */
 const showStallDetails = ref(false);
@@ -1341,15 +1354,9 @@ const stall = reactive({
 
 async function loadActiveStall() {
   try {
-    const response = await fetch(`${API_URL}/stalls/active`);
+    const data = await stallsService.getActiveStall();
 
-    if (!response.ok) {
-      throw new Error(`Stall API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    if (!data || data.isActive === false) {
+    if (!data) {
       stallPlanned.value = false;
       showStallDetails.value = false;
 
@@ -1370,7 +1377,7 @@ async function loadActiveStall() {
 
     stallPlanned.value = true;
   } catch (error) {
-    console.error("Unable to load active stall:", error);
+    console.error("Unable to load active stall");
 
     stallPlanned.value = false;
     showStallDetails.value = false;
@@ -1465,7 +1472,7 @@ async function loadLargeCollectionImages() {
         subtitle: item.subtitle || "",
       }));
   } catch (error) {
-    console.error("Unable to load large collection images:", error);
+    console.error("Unable to load large collection images");
 
     largeCollectionImages.value = [];
   } finally {
@@ -1476,6 +1483,7 @@ async function loadLargeCollectionImages() {
 /* HOME PRODUCTS */
 const homeProducts = ref([]);
 const productsLoading = ref(true);
+const productsError = ref("");
 
 /* PRODUCT DETAILS */
 const selectedProduct = ref(null);
@@ -1591,21 +1599,10 @@ function categoryMatches(category, words) {
 /* LOAD PRODUCTS */
 async function loadProducts() {
   productsLoading.value = true;
+  productsError.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/products`);
-
-    if (!response.ok) {
-      throw new Error(`Products API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    const products = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.products)
-        ? data.products
-        : [];
+    const products = await catalogService.getProducts();
 
     const activeProducts = products.filter(
       (product) => product?.isActive !== false,
@@ -1696,11 +1693,15 @@ async function loadProducts() {
 
     collectionImages.custom = getProductImage(customProduct);
 
-    console.log("Home products loaded:", homeProducts.value);
   } catch (error) {
-    console.error("Unable to load products for Home page:", error);
+    console.error("Unable to load products for Home page");
 
     homeProducts.value = [];
+    collectionImages.dresses = "";
+    collectionImages.sarees = "";
+    collectionImages.custom = "";
+    productsError.value =
+      error?.message || "Please check your connection and try again.";
   } finally {
     productsLoading.value = false;
   }
@@ -1899,7 +1900,7 @@ function handleWishlist(product) {
 function handleProductImageError(product) {
   product.imageError = true;
 
-  console.error("Unable to load product image:", product.image);
+  console.error("Unable to load product image");
 }
 
 /* SELECTED IMAGE ERROR */

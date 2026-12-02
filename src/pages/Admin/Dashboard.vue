@@ -1802,13 +1802,13 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { authService } from "../../services/auth.js";
+import { adminPortalService } from "../../services/adminPortal.js";
+import { API_BASE_URL } from "../../services/api.js";
 
 const router = useRouter();
-
 /* API */
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+const API_URL = API_BASE_URL;
 
 /* UI STATE */
 const sidebarOpen = ref(false);
@@ -1913,16 +1913,11 @@ const largeCollectionForm = ref(emptyLargeCollectionForm());
 
 /* TOKEN */
 const getToken = () => {
-  return (
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken")
-  );
+  return authService.getToken("admin");
 };
 
 /* HEADERS */
-const getHeaders = () => {
-  const token = getToken();
-
+const getHeaders = (token = getToken()) => {
   return {
     "Content-Type": "application/json",
     ...(token
@@ -1952,38 +1947,29 @@ const formattedSales = computed(() => {
   })}`;
 });
 
-/* CLEAR ADMIN SESSION */
-const clearAdminSession = () => {
-  localStorage.removeItem("adminAccessToken");
-  localStorage.removeItem("adminLoggedIn");
-  localStorage.removeItem("adminUser");
-
-  sessionStorage.removeItem("adminAccessToken");
-  sessionStorage.removeItem("adminLoggedIn");
-  sessionStorage.removeItem("adminUser");
-};
-
 /* FETCH JSON */
 const fetchJson = async (url, options = {}) => {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      ...getHeaders(),
-      ...(options.headers || {}),
-    },
-  });
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const message = Array.isArray(data?.message)
-      ? data.message.join(", ")
-      : data?.message;
-
-    throw new Error(message || `Request failed: ${response.status}`);
+  let path = String(url);
+  try {
+    const resolved = new URL(url, "http://maad.local");
+    path = `${resolved.pathname}${resolved.search}`;
+  } catch {
+    path = String(url);
   }
-
-  return data;
+  const method = String(options.method || "GET").toUpperCase();
+  let body;
+  if (options.body !== undefined) {
+    if (typeof options.body === "string") {
+      try {
+        body = JSON.parse(options.body);
+      } catch {
+        body = options.body;
+      }
+    } else {
+      body = options.body;
+    }
+  }
+  return adminPortalService.request(method, path, body);
 };
 
 /* SCROLL TO SECTION */
@@ -2000,18 +1986,11 @@ const scrollToSection = (id) => {
 
 /* FETCH DASHBOARD */
 const fetchDashboard = async () => {
-  const token = getToken();
-
-  if (!token) {
-    router.replace("/admin");
-    return;
-  }
-
   loading.value = true;
   errorMessage.value = "";
 
   try {
-    const data = await fetchJson(`${API_URL}/admin/dashboard`);
+    const data = await adminPortalService.getDashboard();
 
     if (data?.admin) {
       admin.value = {
@@ -2041,21 +2020,10 @@ const fetchDashboard = async () => {
       };
     }
   } catch (error) {
-    console.error("Dashboard error:", error);
+    console.error("Dashboard error");
 
     errorMessage.value = error?.message || "Unable to load dashboard data.";
 
-    const message = error?.message?.toLowerCase() || "";
-
-    if (
-      message.includes("unauthorized") ||
-      message.includes("forbidden") ||
-      message.includes("invalid or expired token") ||
-      message.includes("authorization token")
-    ) {
-      clearAdminSession();
-      router.replace("/admin");
-    }
   } finally {
     loading.value = false;
   }
@@ -2063,23 +2031,11 @@ const fetchDashboard = async () => {
 
 /* FETCH RECENT ORDERS */
 const fetchRecentOrders = async () => {
-  const token = getToken();
-
-  if (!token) {
-    return;
-  }
-
   ordersLoading.value = true;
   ordersError.value = "";
 
   try {
-    const data = await fetchJson(`${API_URL}/orders`);
-
-    const orderList = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.orders)
-        ? data.orders
-        : [];
+    const orderList = await adminPortalService.listOrders();
 
     recentOrders.value = orderList
       .slice()
@@ -2088,7 +2044,7 @@ const fetchRecentOrders = async () => {
       })
       .slice(0, 4);
   } catch (error) {
-    console.error("Recent orders error:", error);
+    console.error("Recent orders error");
 
     ordersError.value = error?.message || "Unable to load recent orders.";
   } finally {
@@ -2098,25 +2054,13 @@ const fetchRecentOrders = async () => {
 
 /* FETCH STALLS */
 const fetchStalls = async () => {
-  const token = getToken();
-
-  if (!token) {
-    return;
-  }
-
   stallLoading.value = true;
   stallError.value = "";
 
   try {
-    const data = await fetchJson(`${API_URL}/stalls`);
-
-    stalls.value = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.stalls)
-        ? data.stalls
-        : [];
+    stalls.value = await adminPortalService.listStalls();
   } catch (error) {
-    console.error("Stalls error:", error);
+    console.error("Stalls error");
 
     stallError.value = error?.message || "Unable to load stalls.";
   } finally {
@@ -2196,7 +2140,7 @@ const saveStall = async () => {
     closeStallForm();
     await fetchStalls();
   } catch (error) {
-    console.error("Save stall error:", error);
+    console.error("Save stall error");
 
     stallError.value = error?.message || "Unable to save stall.";
   } finally {
@@ -2218,7 +2162,7 @@ const toggleStall = async (stall) => {
 
     await fetchStalls();
   } catch (error) {
-    console.error("Toggle stall error:", error);
+    console.error("Toggle stall error");
 
     stallError.value = error?.message || "Unable to update stall.";
   }
@@ -2239,7 +2183,7 @@ const deleteStall = async (id) => {
 
     await fetchStalls();
   } catch (error) {
-    console.error("Delete stall error:", error);
+    console.error("Delete stall error");
 
     stallError.value = error?.message || "Unable to delete stall.";
   }
@@ -2247,25 +2191,13 @@ const deleteStall = async (id) => {
 
 /* FETCH CAROUSEL */
 const fetchCarouselImages = async () => {
-  const token = getToken();
-
-  if (!token) {
-    return;
-  }
-
   carouselLoading.value = true;
   carouselError.value = "";
 
   try {
-    const data = await fetchJson(`${API_URL}/carousel/admin`);
-
-    carouselImages.value = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.images)
-        ? data.images
-        : [];
+    carouselImages.value = await adminPortalService.listCarousel();
   } catch (error) {
-    console.error("Carousel error:", error);
+    console.error("Carousel error");
 
     carouselError.value = error?.message || "Unable to load carousel images.";
   } finally {
@@ -2421,38 +2353,15 @@ const saveCarouselImage = async () => {
 
     carouselUploading.value = true;
 
-    const formData = new FormData();
-
-    formData.append("file", selectedCarouselFile.value);
-    formData.append("altText", carouselForm.value.altText.trim());
-    formData.append(
-      "sortOrder",
-      String(Number(carouselForm.value.sortOrder ?? 0)),
+    await adminPortalService.uploadCarousel(
+      selectedCarouselFile.value,
+      carouselForm.value,
     );
-    formData.append("isActive", String(Boolean(carouselForm.value.isActive)));
-
-    const response = await fetch(`${API_URL}/carousel/upload`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      body: formData,
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      const message = Array.isArray(data?.message)
-        ? data.message.join(", ")
-        : data?.message;
-
-      throw new Error(message || `Upload failed: ${response.status}`);
-    }
 
     closeCarouselForm();
     await fetchCarouselImages();
   } catch (error) {
-    console.error("Save carousel error:", error);
+    console.error("Save carousel error");
 
     carouselError.value = error?.message || "Unable to save carousel image.";
   } finally {
@@ -2475,7 +2384,7 @@ const toggleCarouselImage = async (image) => {
 
     await fetchCarouselImages();
   } catch (error) {
-    console.error("Toggle carousel error:", error);
+    console.error("Toggle carousel error");
 
     carouselError.value = error?.message || "Unable to update carousel image.";
   }
@@ -2496,7 +2405,7 @@ const deleteCarouselImage = async (id) => {
 
     await fetchCarouselImages();
   } catch (error) {
-    console.error("Delete carousel error:", error);
+    console.error("Delete carousel error");
 
     carouselError.value = error?.message || "Unable to delete carousel image.";
   }
@@ -2504,25 +2413,14 @@ const deleteCarouselImage = async (id) => {
 
 /* FETCH LARGE COLLECTION */
 const fetchLargeCollectionImages = async () => {
-  const token = getToken();
-
-  if (!token) {
-    return;
-  }
-
   largeCollectionLoading.value = true;
   largeCollectionError.value = "";
 
   try {
-    const data = await fetchJson(`${API_URL}/large-collections/admin`);
-
-    largeCollectionImages.value = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.images)
-        ? data.images
-        : [];
+    largeCollectionImages.value =
+      await adminPortalService.listLargeCollections();
   } catch (error) {
-    console.error("Large collection error:", error);
+    console.error("Large collection error");
 
     largeCollectionError.value =
       error?.message || "Unable to load large collection images.";
@@ -2694,45 +2592,15 @@ const saveLargeCollectionImage = async () => {
 
     largeCollectionUploading.value = true;
 
-    const formData = new FormData();
-
-    formData.append("file", selectedLargeCollectionFile.value);
-    formData.append("eyebrow", largeCollectionForm.value.eyebrow.trim());
-    formData.append("title", largeCollectionForm.value.title.trim());
-    formData.append("subtitle", largeCollectionForm.value.subtitle.trim());
-    formData.append("altText", largeCollectionForm.value.altText.trim());
-    formData.append("link", largeCollectionForm.value.link.trim());
-    formData.append(
-      "sortOrder",
-      String(Number(largeCollectionForm.value.sortOrder ?? 0)),
+    await adminPortalService.uploadLargeCollection(
+      selectedLargeCollectionFile.value,
+      largeCollectionForm.value,
     );
-    formData.append(
-      "isActive",
-      String(Boolean(largeCollectionForm.value.isActive)),
-    );
-
-    const response = await fetch(`${API_URL}/large-collections/upload`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      body: formData,
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      const message = Array.isArray(data?.message)
-        ? data.message.join(", ")
-        : data?.message;
-
-      throw new Error(message || `Upload failed: ${response.status}`);
-    }
 
     closeLargeCollectionForm();
     await fetchLargeCollectionImages();
   } catch (error) {
-    console.error("Save large collection error:", error);
+    console.error("Save large collection error");
 
     largeCollectionError.value =
       error?.message || "Unable to save large collection image.";
@@ -2756,7 +2624,7 @@ const toggleLargeCollectionImage = async (image) => {
 
     await fetchLargeCollectionImages();
   } catch (error) {
-    console.error("Toggle large collection error:", error);
+    console.error("Toggle large collection error");
 
     largeCollectionError.value =
       error?.message || "Unable to update large collection image.";
@@ -2778,7 +2646,7 @@ const deleteLargeCollectionImage = async (id) => {
 
     await fetchLargeCollectionImages();
   } catch (error) {
-    console.error("Delete large collection error:", error);
+    console.error("Delete large collection error");
 
     largeCollectionError.value =
       error?.message || "Unable to delete large collection image.";
@@ -2875,7 +2743,7 @@ const getOrderLink = () => {
 
 /* LOGOUT */
 const logout = () => {
-  clearAdminSession();
+  authService.logout("admin");
   router.replace("/admin");
 };
 

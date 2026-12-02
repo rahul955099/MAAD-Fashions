@@ -1,10 +1,33 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from '../generated/prisma/enums';
+import { CreateOrderDto } from './dto/create-order.dto';
+
+const MAX_ORDER_AMOUNT_CENTS = 9_999_999_999;
+
+const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  [OrderStatus.PENDING]: [
+    OrderStatus.CONFIRMED,
+    OrderStatus.PROCESSING,
+    OrderStatus.CANCELLED,
+  ],
+  [OrderStatus.CONFIRMED]: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
+  [OrderStatus.PROCESSING]: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+  [OrderStatus.SHIPPED]: [OrderStatus.DELIVERED],
+  [OrderStatus.DELIVERED]: [],
+  [OrderStatus.CANCELLED]: [],
+};
 
 @Injectable()
 export class OrdersService {
@@ -13,7 +36,7 @@ export class OrdersService {
   // ============================================================
   // CREATE ORDER
   // ============================================================
-  async createOrder(userId: number, data: any) {
+  async createOrder(userId: number, data: CreateOrderDto) {
     if (!data?.customer) {
       throw new BadRequestException('Customer details are required.');
     }
@@ -36,11 +59,12 @@ export class OrdersService {
       throw new BadRequestException('All delivery details are required.');
     }
 
-    const paymentMethod = String(data.paymentMethod || 'cod').toUpperCase();
+    const paymentMethodByName: Record<string, PaymentMethod> = {
+      COD: PaymentMethod.COD,
+    };
+    const paymentMethod = paymentMethodByName[data.paymentMethod];
 
-    const allowedPaymentMethods = ['COD', 'UPI', 'CARD', 'RAZORPAY'];
-
-    if (!allowedPaymentMethods.includes(paymentMethod)) {
+    if (!paymentMethod) {
       throw new BadRequestException('Invalid payment method.');
     }
 
@@ -48,127 +72,156 @@ export class OrdersService {
     // Check products and calculate the real total from database
     // ----------------------------------------------------------
 
-    const productIds = data.items.map((item: any) => Number(item.id));
+    const requestedQuantities = new Map<number, number>();
 
-    const products = await this.prisma.product.findMany({
-      where: {
-        id: {
-          in: productIds,
-        },
-      },
-    });
+    for (const item of data.items) {
+      const productId = item.id;
+      const quantity = item.quantity;
 
-    if (products.length !== productIds.length) {
-      throw new BadRequestException('One or more products could not be found.');
-    }
-
-    let totalAmount = 0;
-
-    const orderItems = data.items.map((item: any) => {
-      const product = products.find((p) => p.id === Number(item.id));
-
-      if (!product) {
-        throw new BadRequestException(`Product ${item.id} not found.`);
+      if (!Number.isSafeInteger(productId) || productId < 1) {
+        throw new BadRequestException('Invalid product ID.');
       }
 
-      const quantity = Number(item.quantity);
-
-      if (!quantity || quantity < 1) {
-        throw new BadRequestException(`Invalid quantity for ${product.name}.`);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) {
+        throw new BadRequestException('Quantity must be between 1 and 99.');
       }
 
-      const price = Number(product.price);
+      const requestedQuantity =
+        (requestedQuantities.get(productId) ?? 0) + quantity;
 
-      totalAmount += price * quantity;
+      if (requestedQuantity > 99) {
+        throw new BadRequestException('Quantity must be between 1 and 99.');
+      }
 
-      return {
-        productId: product.id,
-        quantity,
-        price,
-      };
-    });
-
-    // ----------------------------------------------------------
-    // Generate MAAD order number
-    // ----------------------------------------------------------
-
-    const orderNumber = `MAAD-${Date.now().toString().slice(-6)}`;
-
-    // ----------------------------------------------------------
-    // Payment status
-    //
-    // COD starts as PENDING.
-    // Demo UPI/Card orders are marked PAID for now.
-    // Razorpay can be changed later when real integration is added.
-    // ----------------------------------------------------------
-
-    let paymentStatus = 'PENDING';
-
-    if (paymentMethod === 'UPI' || paymentMethod === 'CARD') {
-      paymentStatus = 'PAID';
+      requestedQuantities.set(productId, requestedQuantity);
     }
 
-    // ----------------------------------------------------------
-    // Create Order + OrderItems + Payment
-    // ----------------------------------------------------------
+    const productIds = [...requestedQuantities.keys()];
+    const orderNumber = `MAAD-${randomUUID()
+      .replace(/-/g, '')
+      .slice(0, 12)
+      .toUpperCase()}`;
 
-    const order = await this.prisma.order.create({
-      data: {
-        orderNumber,
-
-        userId,
-
-        status: 'PENDING',
-
-        totalAmount,
-
-        shippingName: customer.name,
-        shippingPhone: customer.phone,
-        shippingEmail: customer.email,
-
-        address: customer.address,
-        city: customer.city,
-        state: customer.state,
-        postalCode: customer.pincode,
-
-        items: {
-          create: orderItems,
-        },
-
-        payment: {
-          create: {
-            amount: totalAmount,
-            method: paymentMethod as any,
-            status: paymentStatus as any,
+    return this.prisma.$transaction(async (transaction) => {
+      const products = await transaction.product.findMany({
+        where: {
+          id: {
+            in: productIds,
           },
+          isActive: true,
         },
-      },
+      });
 
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
+      if (products.length !== productIds.length) {
+        throw new BadRequestException('One or more products are unavailable.');
+      }
+
+      const productsById = new Map(
+        products.map((product) => [product.id, product]),
+      );
+      let totalAmountCents = 0;
+
+      const orderItems = data.items.map((item) => {
+        const product = productsById.get(item.id);
+        if (!product || !product.isActive) {
+          throw new BadRequestException(
+            'One or more products are unavailable.',
+          );
+        }
+
+        const priceCents = Math.round(Number(product.price) * 100);
+        const lineTotalCents = priceCents * item.quantity;
+
+        if (!Number.isSafeInteger(priceCents) || priceCents < 0) {
+          throw new ConflictException('Product price is invalid.');
+        }
+
+        if (
+          !Number.isSafeInteger(lineTotalCents) ||
+          totalAmountCents + lineTotalCents > MAX_ORDER_AMOUNT_CENTS
+        ) {
+          throw new BadRequestException(
+            'Order total exceeds the supported amount.',
+          );
+        }
+
+        totalAmountCents += lineTotalCents;
+
+        return {
+          productId: product.id,
+          quantity: item.quantity,
+          price: product.price,
+        };
+      });
+      const totalAmount = (totalAmountCents / 100).toFixed(2);
+
+      for (const [productId, quantity] of [...requestedQuantities].sort(
+        ([leftId], [rightId]) => leftId - rightId,
+      )) {
+        const deduction = await transaction.product.updateMany({
+          where: {
+            id: productId,
+            isActive: true,
+            stock: { gte: quantity },
           },
-        },
+          data: {
+            stock: { decrement: quantity },
+          },
+        });
 
-        items: {
-          include: {
-            product: {
-              include: {
-                images: true,
-              },
+        if (deduction.count !== 1) {
+          throw new BadRequestException(
+            'One or more products do not have sufficient stock.',
+          );
+        }
+      }
+
+      return transaction.order.create({
+        data: {
+          orderNumber,
+          userId,
+          status: OrderStatus.PENDING,
+          totalAmount,
+          shippingName: customer.name,
+          shippingPhone: customer.phone,
+          shippingEmail: customer.email,
+          address: customer.address,
+          city: customer.city,
+          state: customer.state,
+          postalCode: customer.pincode,
+          items: {
+            create: orderItems,
+          },
+          payment: {
+            create: {
+              amount: totalAmount,
+              method: paymentMethod,
+              status: PaymentStatus.PENDING,
             },
           },
         },
-
-        payment: true,
-      },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+          items: {
+            include: {
+              product: {
+                include: {
+                  images: true,
+                },
+              },
+            },
+          },
+          payment: true,
+        },
+      });
     });
-
-    return order;
   }
 
   // ============================================================
@@ -240,62 +293,126 @@ export class OrdersService {
   // UPDATE ORDER STATUS
   // ============================================================
   async updateOrderStatus(id: number, status: string) {
-    const allowedStatuses = [
-      'PENDING',
-      'CONFIRMED',
-      'PROCESSING',
-      'SHIPPED',
-      'DELIVERED',
-      'CANCELLED',
-    ];
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Invalid order ID.');
+    }
 
     const normalizedStatus = String(status).toUpperCase();
+    const orderStatus = Object.values(OrderStatus).find(
+      (candidate) => candidate === normalizedStatus,
+    );
 
-    if (!allowedStatuses.includes(normalizedStatus)) {
+    if (!orderStatus) {
       throw new BadRequestException('Invalid order status.');
     }
 
-    const existingOrder = await this.prisma.order.findUnique({
-      where: {
-        id,
-      },
-    });
-
-    if (!existingOrder) {
-      throw new NotFoundException('Order not found.');
-    }
-
-    return this.prisma.order.update({
-      where: {
-        id,
-      },
-
-      data: {
-        status: normalizedStatus as any,
-      },
-
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-
-        items: {
-          include: {
-            product: {
-              include: {
-                images: true,
-              },
+    return this.prisma.$transaction(async (transaction) => {
+      const existingOrder = await transaction.order.findUnique({
+        where: { id },
+        include: {
+          items: {
+            select: {
+              productId: true,
+              quantity: true,
             },
           },
         },
+      });
 
-        payment: true,
-      },
+      if (!existingOrder) {
+        throw new NotFoundException('Order not found.');
+      }
+
+      if (
+        existingOrder.status !== orderStatus &&
+        !ORDER_STATUS_TRANSITIONS[existingOrder.status].includes(orderStatus)
+      ) {
+        throw new BadRequestException(
+          `Order cannot transition from ${existingOrder.status} to ${orderStatus}.`,
+        );
+      }
+
+      if (existingOrder.status !== OrderStatus.CANCELLED) {
+        const statusUpdate = await transaction.order.updateMany({
+          where: {
+            id,
+            status: existingOrder.status,
+          },
+          data: { status: orderStatus },
+        });
+
+        if (statusUpdate.count !== 1) {
+          throw new BadRequestException(
+            'Order status changed while processing. Please retry.',
+          );
+        }
+
+        if (orderStatus === OrderStatus.CANCELLED) {
+          const restoredQuantities = new Map<number, number>();
+          for (const item of existingOrder.items) {
+            if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+              throw new ConflictException(
+                'Stored order quantities prevent safe stock restoration.',
+              );
+            }
+
+            restoredQuantities.set(
+              item.productId,
+              (restoredQuantities.get(item.productId) ?? 0) + item.quantity,
+            );
+          }
+
+          for (const [productId, quantity] of [...restoredQuantities].sort(
+            ([leftId], [rightId]) => leftId - rightId,
+          )) {
+            const restoration = await transaction.product.updateMany({
+              where: {
+                id: productId,
+                stock: { lte: 2147483647 - quantity },
+              },
+              data: {
+                stock: { increment: quantity },
+              },
+            });
+
+            if (restoration.count !== 1) {
+              throw new ConflictException(
+                'Stock could not be restored for the cancelled order.',
+              );
+            }
+          }
+        }
+      }
+
+      const updatedOrder = await transaction.order.findUnique({
+        where: { id },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+          items: {
+            include: {
+              product: {
+                include: {
+                  images: true,
+                },
+              },
+            },
+          },
+          payment: true,
+        },
+      });
+
+      if (!updatedOrder) {
+        throw new NotFoundException('Order not found.');
+      }
+
+      return updatedOrder;
     });
   }
 }

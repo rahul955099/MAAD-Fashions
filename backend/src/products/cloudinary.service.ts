@@ -1,9 +1,15 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 
 @Injectable()
 export class CloudinaryService {
+  private readonly logger = new Logger(CloudinaryService.name);
+
   constructor() {
     cloudinary.config({
       cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -26,11 +32,7 @@ export class CloudinaryService {
         },
         (error, result) => {
           if (error || !result) {
-            reject(
-              new InternalServerErrorException(
-                error?.message || 'Image upload failed',
-              ),
-            );
+            this.handleUploadError('Product image upload', error, reject);
             return;
           }
 
@@ -56,11 +58,7 @@ export class CloudinaryService {
         },
         (error, result) => {
           if (error || !result) {
-            reject(
-              new InternalServerErrorException(
-                error?.message || 'Video upload failed',
-              ),
-            );
+            this.handleUploadError('Video upload', error, reject);
             return;
           }
 
@@ -86,11 +84,7 @@ export class CloudinaryService {
         },
         (error, result) => {
           if (error || !result) {
-            reject(
-              new InternalServerErrorException(
-                error?.message || 'Carousel image upload failed',
-              ),
-            );
+            this.handleUploadError('Carousel image upload', error, reject);
             return;
           }
 
@@ -116,10 +110,10 @@ export class CloudinaryService {
         },
         (error, result) => {
           if (error || !result) {
-            reject(
-              new InternalServerErrorException(
-                error?.message || 'Large collection image upload failed',
-              ),
+            this.handleUploadError(
+              'Large collection image upload',
+              error,
+              reject,
             );
             return;
           }
@@ -130,5 +124,27 @@ export class CloudinaryService {
 
       uploadStream.end(file.buffer);
     });
+  }
+
+  private handleUploadError(
+    operation: string,
+    error: unknown,
+    reject: (reason?: unknown) => void,
+  ) {
+    const statusCode =
+      typeof error === 'object' &&
+      error !== null &&
+      'http_code' in error &&
+      typeof error.http_code === 'number' &&
+      Number.isInteger(error.http_code) &&
+      error.http_code >= 100 &&
+      error.http_code <= 599
+        ? error.http_code
+        : undefined;
+
+    this.logger.error(
+      `${operation} failed${statusCode ? ` (provider HTTP ${statusCode})` : ''}`,
+    );
+    reject(new InternalServerErrorException('Image upload failed'));
   }
 }

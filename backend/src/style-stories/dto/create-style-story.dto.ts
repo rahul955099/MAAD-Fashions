@@ -1,26 +1,59 @@
-import { IsInt, IsOptional, IsString, IsUrl, Max, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { StyleStoryMediaType } from '../../generated/prisma/enums';
+
+function trimString(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
+
+function trimOptionalString(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  return value.trim() || undefined;
+}
 
 export class CreateStyleStoryDto {
+  @Type(() => Number)
   @IsInt()
+  @Min(1)
   productId: number;
 
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(5)
   rating: number;
 
+  @Transform(({ value }) => trimString(value))
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(5000)
   story: string;
 
   @IsOptional()
+  @Transform(({ value }) => trimOptionalString(value))
   @IsString()
+  @MaxLength(100)
   occasion?: string;
 
   @IsOptional()
-  @IsUrl()
+  @Transform(({ value }) => trimOptionalString(value))
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(2048)
   mediaUrl?: string;
 
   @IsOptional()
-  @IsString()
-  mediaType?: 'IMAGE' | 'VIDEO';
+  @IsEnum(StyleStoryMediaType)
+  mediaType?: StyleStoryMediaType;
 }

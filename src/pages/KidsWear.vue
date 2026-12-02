@@ -68,6 +68,23 @@
           ></div>
         </div>
 
+        <!-- ERROR -->
+
+        <section
+          v-else-if="errorMessage"
+          class="mx-auto mt-16 max-w-md text-center"
+        >
+          <h2 class="font-serif text-2xl text-[#302525]">Unable to load kidswear</h2>
+          <p class="mt-2 text-sm text-[#79676a]">{{ errorMessage }}</p>
+          <button
+            type="button"
+            class="mt-5 rounded-full bg-[#9b4056] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#7f3046] sm:text-sm"
+            @click="fetchKidsWear"
+          >
+            Retry
+          </button>
+        </section>
+
         <!-- EMPTY -->
 
         <section
@@ -275,6 +292,10 @@ import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import Navbar from "../components/Navbar.vue";
 import { useWishlist } from "../context/WishlistContext.js";
+import {
+  catalogService,
+  filterCatalogItems,
+} from "../services/catalog.js";
 
 /* ROUTER */
 
@@ -284,15 +305,9 @@ const router = useRouter();
 
 const { toggleWishlist, isInWishlist } = useWishlist();
 
-/* API */
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
-
 /* CATEGORIES */
 
-const categories = ["All", "Dresses", "Party Wear", "Festive"];
+const categories = ["All", "Dresses", "Party Wear", "Festive", "Casual"];
 
 const selectedCategory = ref("All");
 
@@ -300,6 +315,7 @@ const selectedCategory = ref("All");
 
 const products = ref([]);
 const loading = ref(true);
+const errorMessage = ref("");
 
 /* IMAGE */
 
@@ -333,7 +349,7 @@ function formatPrice(price) {
 
 function openProduct(product) {
   if (!product?.id) {
-    console.error("Product ID is missing:", product);
+    console.error("Product ID is missing");
     return;
   }
 
@@ -344,49 +360,22 @@ function openProduct(product) {
 
 async function fetchKidsWear() {
   loading.value = true;
+  errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/products`);
+    const productList = await catalogService.getProducts();
 
-    if (!response.ok) {
-      throw new Error(`Products API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    const productList = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-          ? data.data
-          : [];
-
-    products.value = productList
-      .filter((product) => product?.isActive !== false)
-      .filter((product) => {
-        const category = String(product.category || "")
-          .trim()
-          .toLowerCase();
-
-        return (
-          category === "kids wear" ||
-          category === "kidswear" ||
-          category === "kids"
-        );
-      })
+    products.value = filterCatalogItems(productList, {
+      category: "Kids Wear",
+    })
       .map((product) => ({
-        id: product.id ?? product._id,
+        id: product.id,
         name: product.name || "Kids Wear",
-        description: product.description || "",
-
-        price: Number(product.price || 0),
-
+        description: product.description,
+        price: product.price,
         category: product.category || "Kids Wear",
-
-        subCategory: product.subCategory || product.subcategory || "",
-
-        stock: Number(product.stock ?? 0),
+        subCategory: product.subCategory,
+        stock: product.stock,
 
         image: getProductImage(product, 0),
 
@@ -395,18 +384,14 @@ async function fetchKidsWear() {
         imageError: false,
         hoverImageError: false,
 
-        images: product.images || [],
-
-        videos: product.videos || [],
+        images: product.images,
+        videos: product.videos,
       }));
-
-    console.log("Kids Wear loaded:", products.value);
   } catch (error) {
-    console.error("Error loading Kids Wear:", error);
-
+    console.error("Error loading Kids Wear");
     products.value = [];
-
-    alert("Unable to load Kids Wear from the server.");
+    errorMessage.value =
+      error?.message || "Please check your connection and try again.";
   } finally {
     loading.value = false;
   }
@@ -419,14 +404,8 @@ const filteredProducts = computed(() => {
     return products.value;
   }
 
-  const selected = selectedCategory.value.trim().toLowerCase();
-
-  return products.value.filter((product) => {
-    const subCategory = String(product.subCategory || "")
-      .trim()
-      .toLowerCase();
-
-    return subCategory === selected;
+  return filterCatalogItems(products.value, {
+    subCategory: selectedCategory.value,
   });
 });
 
@@ -435,13 +414,13 @@ const filteredProducts = computed(() => {
 function handleImageError(product) {
   product.imageError = true;
 
-  console.error("Unable to load kidswear image:", product.image);
+  console.error("Unable to load kidswear image");
 }
 
 function handleHoverImageError(product) {
   product.hoverImageError = true;
 
-  console.error("Unable to load kidswear hover image:", product.hoverImage);
+  console.error("Unable to load kidswear hover image");
 }
 
 /* WISHLIST */

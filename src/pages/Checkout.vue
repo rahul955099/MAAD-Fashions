@@ -25,7 +25,17 @@
         <div
           class="rounded-2xl border border-[#eadedb] bg-white p-4 shadow-[0_8px_30px_rgba(80,40,45,0.04)] sm:p-6 lg:col-span-2 lg:p-8"
         >
-          <form @submit.prevent="handlePayment">
+          <form novalidate @submit.prevent="submitOrder">
+            <div
+              v-if="cartItems.length === 0"
+              class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+              role="status"
+            >
+              Your cart is empty.
+              <RouterLink to="/cart" class="font-semibold underline">
+                Return to cart
+              </RouterLink>
+            </div>
             <!-- DELIVERY -->
 
             <div class="mb-5 sm:mb-7">
@@ -35,8 +45,38 @@
                 Delivery Details
               </h2>
               <p class="mt-1 text-xs text-[#806d6d] sm:text-sm">
-                Enter the address where you want your order delivered.
+                Enter the address where you want your COD order delivered.
               </p>
+            </div>
+
+            <div
+              v-if="errorMessage"
+              class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              role="alert"
+            >
+              {{ errorMessage }}
+            </div>
+            <div
+              v-if="authMessage"
+              class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+              role="status"
+            >
+              {{ authMessage }}
+              <RouterLink
+                v-if="loginRequired"
+                :to="{ name: 'Login', query: { redirect: '/checkout' } }"
+                class="ml-1 font-semibold underline underline-offset-2"
+              >
+                Sign in
+              </RouterLink>
+              <button
+                v-else
+                type="button"
+                class="ml-1 font-semibold underline underline-offset-2"
+                @click="refreshCustomerSession(true)"
+              >
+                Retry verification
+              </button>
             </div>
 
             <!-- FULL NAME -->
@@ -51,9 +91,15 @@
                 v-model="customer.name"
                 type="text"
                 autocomplete="name"
+                maxlength="100"
+                required
                 placeholder="Enter your full name"
+                @input="clearFieldError('name')"
                 class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4 sm:py-3"
               />
+              <p v-if="fieldErrors.name" class="mt-1 text-xs text-red-600">
+                {{ fieldErrors.name }}
+              </p>
             </div>
 
             <!-- EMAIL -->
@@ -68,9 +114,15 @@
                 v-model="customer.email"
                 type="email"
                 autocomplete="email"
+                maxlength="254"
+                required
                 placeholder="Enter your email"
+                @input="clearFieldError('email')"
                 class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4 sm:py-3"
               />
+              <p v-if="fieldErrors.email" class="mt-1 text-xs text-red-600">
+                {{ fieldErrors.email }}
+              </p>
             </div>
 
             <!-- PHONE -->
@@ -86,9 +138,15 @@
                 type="tel"
                 inputmode="tel"
                 autocomplete="tel"
+                maxlength="20"
+                required
                 placeholder="Enter your phone number"
+                @input="clearFieldError('phone')"
                 class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4 sm:py-3"
               />
+              <p v-if="fieldErrors.phone" class="mt-1 text-xs text-red-600">
+                {{ fieldErrors.phone }}
+              </p>
             </div>
 
             <!-- ADDRESS -->
@@ -103,9 +161,15 @@
                 v-model="customer.address"
                 rows="3"
                 autocomplete="street-address"
+                maxlength="300"
+                required
                 placeholder="House number, street, area"
+                @input="clearFieldError('address')"
                 class="w-full resize-none rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
               ></textarea>
+              <p v-if="fieldErrors.address" class="mt-1 text-xs text-red-600">
+                {{ fieldErrors.address }}
+              </p>
             </div>
 
             <!-- CITY / STATE / PIN -->
@@ -123,9 +187,15 @@
                   v-model="customer.city"
                   type="text"
                   autocomplete="address-level2"
+                  maxlength="100"
+                  required
                   placeholder="City"
+                  @input="clearFieldError('city')"
                   class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
                 />
+                <p v-if="fieldErrors.city" class="mt-1 text-xs text-red-600">
+                  {{ fieldErrors.city }}
+                </p>
               </div>
 
               <!-- STATE -->
@@ -140,9 +210,15 @@
                   v-model="customer.state"
                   type="text"
                   autocomplete="address-level1"
+                  maxlength="100"
+                  required
                   placeholder="State"
+                  @input="clearFieldError('state')"
                   class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
                 />
+                <p v-if="fieldErrors.state" class="mt-1 text-xs text-red-600">
+                  {{ fieldErrors.state }}
+                </p>
               </div>
 
               <!-- PIN -->
@@ -158,10 +234,15 @@
                   type="text"
                   inputmode="numeric"
                   autocomplete="postal-code"
-                  maxlength="6"
+                  maxlength="20"
+                  required
                   placeholder="PIN Code"
+                  @input="clearFieldError('pincode')"
                   class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-[#b4a3a0] focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
                 />
+                <p v-if="fieldErrors.pincode" class="mt-1 text-xs text-red-600">
+                  {{ fieldErrors.pincode }}
+                </p>
               </div>
             </div>
 
@@ -174,196 +255,39 @@
                 Payment Method
               </h2>
               <p class="mt-1 text-xs text-[#806d6d] sm:text-sm">
-                Choose how you would like to pay.
+                Cash on Delivery is the only payment method for this launch.
               </p>
             </div>
 
-            <div class="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
-              <!-- UPI -->
-
-              <div
-                class="rounded-xl border p-3.5 transition sm:p-4"
-                :class="
-                  paymentMethod === 'upi'
-                    ? 'border-[#9b4056] bg-[#fff7f8]'
-                    : 'border-[#eadedb] hover:border-[#9b4056]'
-                "
-              >
-                <label class="flex cursor-pointer items-start gap-3">
-                  <input
-                    v-model="paymentMethod"
-                    type="radio"
-                    value="upi"
-                    class="mt-1 accent-[#9b4056]"
-                  />
-                  <div class="min-w-0">
-                    <p
-                      class="text-sm font-semibold text-[#302525] sm:text-base"
-                    >
-                      UPI
-                    </p>
-                    <p class="mt-0.5 text-xs text-[#806d6d] sm:text-sm">
-                      Google Pay, PhonePe, Paytm
-                    </p>
-                  </div>
-                </label>
-
-                <!-- UPI DETAILS -->
-
-                <div v-if="paymentMethod === 'upi'" class="mt-3.5">
-                  <label
-                    class="mb-1.5 block text-xs font-medium text-[#493838] sm:text-sm"
-                  >
-                    UPI ID
-                  </label>
-                  <input
-                    v-model="paymentDetails.upiId"
-                    type="text"
-                    autocomplete="off"
-                    placeholder="example@upi"
-                    class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056]"
-                  />
-                </div>
-              </div>
-
-              <!-- CARD -->
-
-              <div
-                class="rounded-xl border p-3.5 transition sm:p-4"
-                :class="
-                  paymentMethod === 'card'
-                    ? 'border-[#9b4056] bg-[#fff7f8]'
-                    : 'border-[#eadedb] hover:border-[#9b4056]'
-                "
-              >
-                <label class="flex cursor-pointer items-start gap-3">
-                  <input
-                    v-model="paymentMethod"
-                    type="radio"
-                    value="card"
-                    class="mt-1 accent-[#9b4056]"
-                  />
-                  <div class="min-w-0">
-                    <p
-                      class="text-sm font-semibold text-[#302525] sm:text-base"
-                    >
-                      Credit / Debit Card
-                    </p>
-                    <p class="mt-0.5 text-xs text-[#806d6d] sm:text-sm">
-                      Visa, Mastercard, RuPay
-                    </p>
-                  </div>
-                </label>
-
-                <!-- CARD DETAILS -->
-
-                <div
-                  v-if="paymentMethod === 'card'"
-                  class="mt-3.5 space-y-3 sm:space-y-4"
-                >
-                  <!-- CARD NUMBER -->
-
-                  <div>
-                    <label
-                      class="mb-1.5 block text-xs font-medium text-[#493838] sm:text-sm"
-                    >
-                      Card Number
-                    </label>
-                    <input
-                      v-model="paymentDetails.cardNumber"
-                      type="text"
-                      inputmode="numeric"
-                      autocomplete="cc-number"
-                      placeholder="1234 5678 9012 3456"
-                      maxlength="19"
-                      class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
-                    />
-                  </div>
-
-                  <!-- EXPIRY + CVV -->
-
-                  <div class="grid grid-cols-2 gap-3 sm:gap-4">
-                    <div>
-                      <label
-                        class="mb-1.5 block text-xs font-medium text-[#493838] sm:text-sm"
-                      >
-                        Expiry Date
-                      </label>
-                      <input
-                        v-model="paymentDetails.expiry"
-                        type="text"
-                        inputmode="numeric"
-                        autocomplete="cc-exp"
-                        placeholder="MM/YY"
-                        maxlength="5"
-                        class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        class="mb-1.5 block text-xs font-medium text-[#493838] sm:text-sm"
-                      >
-                        CVV
-                      </label>
-                      <input
-                        v-model="paymentDetails.cvv"
-                        type="password"
-                        inputmode="numeric"
-                        autocomplete="cc-csc"
-                        placeholder="123"
-                        maxlength="3"
-                        class="w-full rounded-xl border border-[#dfceca] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#9b4056] focus:ring-1 focus:ring-[#9b4056] sm:px-4"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- COD -->
-
-              <div
-                class="rounded-xl border p-3.5 transition sm:p-4"
-                :class="
-                  paymentMethod === 'cod'
-                    ? 'border-[#9b4056] bg-[#fff7f8]'
-                    : 'border-[#eadedb] hover:border-[#9b4056]'
-                "
-              >
-                <label class="flex cursor-pointer items-start gap-3">
-                  <input
-                    v-model="paymentMethod"
-                    type="radio"
-                    value="cod"
-                    class="mt-1 accent-[#9b4056]"
-                  />
-                  <div class="min-w-0">
-                    <p
-                      class="text-sm font-semibold text-[#302525] sm:text-base"
-                    >
-                      Cash on Delivery
-                    </p>
-                    <p class="mt-0.5 text-xs text-[#806d6d] sm:text-sm">
-                      Pay when your order arrives
-                    </p>
-                  </div>
-                </label>
-              </div>
+            <div
+              class="mt-4 rounded-xl border border-[#9b4056] bg-[#fff7f8] p-4"
+            >
+              <p class="text-sm font-semibold text-[#302525]">
+                Cash on Delivery
+              </p>
+              <p class="mt-1 text-xs text-[#806d6d] sm:text-sm">
+                Your order remains unpaid until delivery.
+              </p>
             </div>
+            <p
+              class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900"
+              role="note"
+            >
+              The current order API does not save selected garment sizes.
+              Selected sizes will not be included in the order record yet.
+            </p>
 
             <!-- SUBMIT -->
 
             <button
               type="submit"
-              :disabled="processing"
+              :disabled="processing || cartItems.length === 0 || cartRecoveryRequired"
               class="mt-6 w-full rounded-full bg-[#9b4056] py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(155,64,86,0.16)] transition hover:bg-[#84354a] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:mt-8 sm:py-4 sm:text-lg"
             >
               {{
                 processing
-                  ? "Processing Payment..."
-                  : paymentMethod === "cod"
-                    ? `Place Order • ₹${cartTotal.toLocaleString("en-IN")}`
-                    : `Pay ₹${cartTotal.toLocaleString("en-IN")}`
+                  ? "Placing Order..."
+                  : `Place COD Order • ₹${cartTotal.toLocaleString("en-IN")}`
               }}
             </button>
 
@@ -427,7 +351,7 @@
           <div
             class="mt-5 flex justify-between border-b border-[#eee1de] pb-3.5 sm:mt-6 sm:pb-4"
           >
-            <span class="text-sm text-[#806d6d]">Subtotal</span>
+            <span class="text-sm text-[#806d6d]">Estimated subtotal</span>
             <span class="text-sm font-medium sm:text-base">
               ₹{{ cartTotal.toLocaleString("en-IN") }}
             </span>
@@ -436,8 +360,10 @@
           <!-- DELIVERY -->
 
           <div class="flex justify-between py-3.5 sm:py-4">
-            <span class="text-sm text-[#806d6d]">Delivery</span>
-            <span class="text-sm font-semibold text-green-600">FREE</span>
+            <span class="text-sm text-[#806d6d]">Delivery charges</span>
+            <span class="text-right text-xs font-medium text-[#806d6d]">
+              Not specified by the current API
+            </span>
           </div>
 
           <!-- TOTAL -->
@@ -446,7 +372,7 @@
             class="flex items-center justify-between border-t border-[#eee1de] pt-4 sm:pt-5"
           >
             <span class="text-base font-semibold text-[#302525] sm:text-xl">
-              Total
+              Estimated total
             </span>
             <span class="text-lg font-bold text-[#913c52] sm:text-xl">
               ₹{{ cartTotal.toLocaleString("en-IN") }}
@@ -458,7 +384,7 @@
           <div
             class="mt-5 rounded-xl bg-[#fff4e6] p-3 text-center text-[11px] leading-5 text-[#8a6237] sm:mt-6 sm:text-sm"
           >
-            Demo payment — no real money will be charged.
+            Online payments are not enabled.             The backend rechecks product availability and calculates the actual total. COD orders remain unpaid until delivery.
           </div>
         </div>
       </div>
@@ -467,14 +393,24 @@
 </template>
 
 <script setup>
-import { reactive, ref, unref } from "vue";
+import { onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useCart } from "../context/CartContext.js";
+import { authService } from "../services/auth.js";
+import { createCheckoutCoordinator } from "../services/checkout.js";
+import { ordersService } from "../services/orders.js";
 
 const router = useRouter();
-const { cartItems, cartTotal } = useCart();
-
-/* CUSTOMER */
+const {
+  cartItems,
+  cartTotal,
+  clearCart,
+  cartRecoveryRequired,
+} = useCart();
+const checkoutCoordinator = createCheckoutCoordinator({
+  orderClient: ordersService,
+  clearCart,
+});
 
 const customer = reactive({
   name: "",
@@ -485,232 +421,161 @@ const customer = reactive({
   state: "",
   pincode: "",
 });
-
-/* PAYMENT METHOD */
-
-const paymentMethod = ref("upi");
-
-/* PAYMENT DETAILS */
-
-const paymentDetails = reactive({
-  upiId: "",
-  cardNumber: "",
-  expiry: "",
-  cvv: "",
+const fieldErrors = reactive({
+  name: "",
+  email: "",
+  phone: "",
+  address: "",
+  city: "",
+  state: "",
+  pincode: "",
 });
-
-/* PROCESSING */
-
 const processing = ref(false);
+const errorMessage = ref("");
+const authMessage = ref("");
+const loginRequired = ref(false);
 
-/* ACCESS TOKEN */
-
-function getAccessToken() {
-  return (
-    localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken")
-  );
+function clearFieldError(field) {
+  fieldErrors[field] = "";
+  errorMessage.value = "";
 }
 
-/* SAVE CHECKOUT */
+function validateCustomer() {
+  const limits = {
+    name: 100,
+    email: 254,
+    phone: 20,
+    address: 300,
+    city: 100,
+    state: 100,
+    pincode: 20,
+  };
+  let valid = true;
 
-function saveCheckoutDetails() {
-  sessionStorage.setItem(
-    "checkoutDetails",
-    JSON.stringify({
-      name: customer.name,
-      email: customer.email,
-      phone: customer.phone,
-      address: customer.address,
-      city: customer.city,
-      state: customer.state,
-      pincode: customer.pincode,
-    }),
-  );
-}
-
-/* HANDLE PAYMENT */
-
-async function handlePayment() {
-  if (processing.value) {
-    return;
+  for (const [field, maxLength] of Object.entries(limits)) {
+    const value = String(customer[field] || "").trim();
+    if (!value) {
+      fieldErrors[field] = "This field is required.";
+      valid = false;
+    } else if (value.length > maxLength) {
+      fieldErrors[field] = `Use ${maxLength} characters or fewer.`;
+      valid = false;
+    } else {
+      fieldErrors[field] = "";
+    }
   }
-
-  /* DELIVERY VALIDATION */
-
-  const { name, email, phone, address, city, state, pincode } = customer;
-
-  if (!name || !email || !phone || !address || !city || !state || !pincode) {
-    alert("Please fill in all delivery details.");
-    return;
-  }
-
-  /* UPI VALIDATION */
-
-  if (paymentMethod.value === "upi" && !paymentDetails.upiId.trim()) {
-    alert("Please enter your UPI ID.");
-    return;
-  }
-
-  /* CARD VALIDATION */
 
   if (
-    paymentMethod.value === "card" &&
-    (!paymentDetails.cardNumber.trim() ||
-      !paymentDetails.expiry.trim() ||
-      !paymentDetails.cvv.trim())
+    customer.email.trim() &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim())
   ) {
-    alert("Please enter all card details.");
-    return;
+    fieldErrors.email = "Enter a valid email address.";
+    valid = false;
   }
 
-  /* CHECK LOGIN */
+  return valid;
+}
 
-  const accessToken = getAccessToken();
+async function refreshCustomerSession(force = false) {
+  authMessage.value = "";
+  loginRequired.value = false;
 
-  if (!accessToken) {
-    alert("Please login to place your order.");
-    localStorage.setItem("redirectAfterLogin", "/checkout");
-    saveCheckoutDetails();
-    router.push("/login");
+  try {
+    const session = await authService.restoreSession("customer", { force });
+    if (
+      session.status === "authenticated" &&
+      authService.isAuthenticated("customer")
+    ) {
+      const profile = authService.state.customer.user;
+      if (!customer.name) customer.name = profile?.name || "";
+      if (!customer.email) customer.email = profile?.email || "";
+      if (!customer.phone) customer.phone = profile?.phone || "";
+      return;
+    }
+
+    if (session.status === "unavailable") {
+      authMessage.value =
+        "Your cached profile is not verified right now. Restore your connection and retry before placing an order.";
+      return;
+    }
+
+    loginRequired.value = true;
+    authMessage.value = "Sign in with a customer account before placing an order.";
+  } catch (error) {
+    authMessage.value =
+      error?.message || "Your customer session could not be verified.";
+  }
+}
+
+async function submitOrder() {
+  if (processing.value) return;
+  errorMessage.value = "";
+  authMessage.value = "";
+  loginRequired.value = false;
+
+  if (cartRecoveryRequired.value) {
+    errorMessage.value = "Recover the unreadable saved cart before checkout.";
     return;
   }
-
-  /* CHECK CART */
-
-  const items = unref(cartItems);
-
-  if (!items || items.length === 0) {
-    alert("Your cart is empty.");
-    router.push("/cart");
+  if (!cartItems.value.length) {
+    errorMessage.value = "Your cart is empty.";
+    return;
+  }
+  if (!validateCustomer()) {
+    errorMessage.value = "Review the delivery details highlighted above.";
+    return;
+  }
+  if (cartItems.value.some((item) => !item?.size)) {
+    errorMessage.value =
+      "Select a size for every cart item before placing your COD order.";
     return;
   }
 
   processing.value = true;
-
   try {
-    /* ORDER DATA */
-
-    const orderData = {
-      customer: {
-        name: customer.name.trim(),
-        email: customer.email.trim().toLowerCase(),
-        phone: customer.phone.trim(),
-        address: customer.address.trim(),
-        city: customer.city.trim(),
-        state: customer.state.trim(),
-        pincode: customer.pincode.trim(),
-      },
-      items: items.map((item) => ({
-        id: Number(item.id),
-        quantity: Number(item.quantity),
-      })),
-      paymentMethod: paymentMethod.value,
-    };
-
-    console.log("Sending order to backend:", orderData);
-
-    /* CREATE ORDER */
-
-    const API_URL = (
-      import.meta.env.VITE_API_URL || "http://localhost:3000"
-    ).replace(/\/$/, "");
-
-    const response = await fetch(`${API_URL}/orders`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify(orderData),
-    });
-
-    let data = {};
-
-    try {
-      data = await response.json();
-    } catch {
-      data = {};
-    }
-
-    /* BACKEND ERROR */
-
-    if (!response.ok) {
-      throw new Error(
-        Array.isArray(data.message)
-          ? data.message[0]
-          : data.message || "Unable to create order.",
-      );
-    }
-
-    console.log("Order created successfully:", data);
-
-    /* SUCCESS DATA */
-
-    const successOrder = {
-      orderId: data.orderNumber,
-      customer: {
-        name: data.shippingName,
-        email: data.shippingEmail,
-        phone: data.shippingPhone,
-        address: data.address,
-        city: data.city,
-        state: data.state,
-        pincode: data.postalCode,
-      },
-      items: (data.items || []).map((item) => ({
-        id: item.productId,
-        name: item.product?.name || "Product",
-        price: Number(item.price),
-        quantity: Number(item.quantity),
-      })),
-      paymentMethod: paymentMethod.value,
-      amount: Number(data.totalAmount),
-      orderDate: data.createdAt,
-      cartCleared: false,
-    };
-
-    /* SAVE ORDER */
-
-    sessionStorage.setItem("maadOrder", JSON.stringify(successOrder));
-
-    /* SUCCESS AUDIO */
-
-    try {
-      const audio = new Audio("/sounds/order-success.mp3");
-      audio.volume = 0.8;
-      audio.preload = "auto";
-      audio.play().catch((error) => {
-        console.warn("MAAD Fashions sound could not play:", error);
-      });
-      window.__maadOrderSound = audio;
-    } catch (error) {
-      console.warn("Order success sound failed:", error);
-    }
-
-    /* PAYMENT SUCCESS */
-
-    setTimeout(async () => {
-      try {
-        await router.push({
-          path: "/payment-success",
-          state: {
-            usr: successOrder,
-          },
-        });
-      } catch (error) {
-        console.error("Payment success navigation failed:", error);
-        window.location.href = "/payment-success";
-      } finally {
-        processing.value = false;
+    const session = await authService.restoreSession("customer");
+    if (
+      session.status !== "authenticated" ||
+      !authService.isAuthenticated("customer")
+    ) {
+      if (session.status === "unavailable") {
+        authMessage.value =
+          "Your session could not be verified. Your cart is preserved; retry when online.";
+      } else {
+        loginRequired.value = true;
+        authMessage.value =
+          "Sign in with a customer account before placing an order.";
       }
-    }, 1000);
-  } catch (error) {
-    console.error("Order creation error:", error);
-    processing.value = false;
-    alert(
-      error.message ||
-        "Something went wrong while creating your order. Please try again.",
+      return;
+    }
+
+    const order = await checkoutCoordinator.placeOrder(
+      { ...customer },
+      cartItems.value,
     );
+
+    try {
+      await router.push({
+        name: "OrderConfirmation",
+        state: { usr: order },
+      });
+    } catch {
+      errorMessage.value =
+        `Order ${order.orderNumber} was confirmed, but the confirmation page could not open. View it in your account order history.`;
+    }
+  } catch (error) {
+    if (error?.status === 401) {
+      loginRequired.value = true;
+      authMessage.value =
+        "Your customer session expired. Sign in again to continue.";
+    } else {
+      errorMessage.value =
+        error?.message || "Unable to place your COD order. Please try again.";
+    }
+  } finally {
+    processing.value = false;
   }
 }
+
+onMounted(() => refreshCustomerSession());
 </script>

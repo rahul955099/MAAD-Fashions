@@ -22,11 +22,25 @@
         MAAD FASHIONS
       </p>
 
-      <h1 class="mt-3 font-serif text-3xl">Product not found</h1>
+      <h1 class="mt-3 font-serif text-3xl">
+        {{ error ? "Unable to load product" : "Product not found" }}
+      </h1>
 
       <p class="mt-3 text-sm text-[#79676a]">
-        This product may no longer be available.
+        {{
+          error ||
+          "This product may no longer be available."
+        }}
       </p>
+
+      <button
+        v-if="error"
+        type="button"
+        class="mt-5 rounded-full bg-[#9b4056] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#7f3046]"
+        @click="loadProduct()"
+      >
+        Retry
+      </button>
 
       <RouterLink
         :to="categoryPath"
@@ -98,6 +112,28 @@
             >
               MAAD
             </div>
+          </div>
+
+          <div
+            v-if="productVideos.length"
+            class="mt-5 grid gap-4 sm:grid-cols-2"
+          >
+            <figure
+              v-for="(video, index) in productVideos"
+              :key="video.id || video.url"
+              class="overflow-hidden bg-[#f8efed]"
+            >
+              <video
+                :src="video.url"
+                controls
+                preload="metadata"
+                playsinline
+                class="aspect-video w-full"
+              ></video>
+              <figcaption class="px-3 py-2 text-xs text-[#79676a]">
+                {{ video.title || `${product.name} video ${index + 1}` }}
+              </figcaption>
+            </figure>
           </div>
         </div>
 
@@ -383,10 +419,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
+import { catalogService } from "../services/catalog.js";
+import { API_BASE_URL } from "../services/api.js";
 
 /* ROUTER */
 
@@ -400,15 +438,14 @@ const { toggleWishlist, isInWishlist } = useWishlist();
 
 /* API */
 
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+const API_URL = API_BASE_URL;
 
 /* STATE */
 
 const product = ref(null);
 const loading = ref(true);
-const error = ref(false);
+const error = ref("");
+let loadRevision = 0;
 
 const activeImage = ref(0);
 const selectedSize = ref("");
@@ -603,51 +640,35 @@ const productImages = computed(() => {
   return getProductImages(product.value);
 });
 
+const productVideos = computed(() => {
+  if (!Array.isArray(product.value?.videos)) return [];
+
+  return product.value.videos.filter(
+    (video) => typeof video?.url === "string" && video.url,
+  );
+});
+
 /* LOAD PRODUCT */
 
-async function loadProduct() {
+async function loadProduct(id = route.params.id) {
+  const revision = ++loadRevision;
   loading.value = true;
-  error.value = false;
+  error.value = "";
+  product.value = null;
+  activeImage.value = 0;
 
   try {
-    const response = await fetch(`${API_URL}/products`);
-
-    if (!response.ok) {
-      throw new Error(`Products API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    const products = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.products)
-        ? data.products
-        : [];
-
-    const foundProduct = products.find(
-      (item) => String(item.id) === String(route.params.id),
-    );
-
-    if (!foundProduct) {
-      error.value = true;
-      product.value = null;
-      return;
-    }
-
-    product.value = {
-      ...foundProduct,
-      price: Number(foundProduct.price || 0),
-      stock: Number(foundProduct.stock || 0),
-    };
-
-    activeImage.value = 0;
+    const result = await catalogService.getProductById(id);
+    if (revision !== loadRevision) return;
+    product.value = result;
   } catch (err) {
-    console.error("Unable to load product:", err);
-
-    error.value = true;
-    product.value = null;
+    if (revision !== loadRevision) return;
+    error.value =
+      err?.message || "Please check your connection and try again.";
   } finally {
-    loading.value = false;
+    if (revision === loadRevision) {
+      loading.value = false;
+    }
   }
 }
 
@@ -728,13 +749,17 @@ function checkDelivery() {
 /* IMAGE ERROR */
 
 function handleImageError(index) {
-  console.error("Unable to load product image:", productImages.value[index]);
+  console.error("Unable to load product image");
 }
 
-/* LOAD */
+watch(
+  () => route.params.id,
+  (id) => loadProduct(id),
+  { immediate: true },
+);
 
-onMounted(() => {
-  loadProduct();
+onBeforeUnmount(() => {
+  loadRevision += 1;
 });
 </script>
 ```

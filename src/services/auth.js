@@ -1,0 +1,549 @@
+import { reactive } from "vue";
+import { api, ApiError, ApiNetworkError } from "./api.js";
+
+const SESSION_KEYS = {
+  customer: {
+    token: "accessToken",
+    user: "user",
+    extra: ["redirectAfterLogin"],
+    role: "CUSTOMER",
+    loginEndpoint: "/auth/login",
+  },
+  admin: {
+    token: "adminAccessToken",
+    user: "adminUser",
+    extra: ["adminLoggedIn"],
+    role: "ADMIN",
+    loginEndpoint: "/auth/admin-login",
+  },
+};
+const SESSION_REVALIDATION_INTERVAL_MS = 60_000;
+
+function getBrowserStorage(name) {
+  return typeof window === "undefined" ? null : window[name];
+}
+
+function parseUser(value) {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function createSessionState() {
+  return {
+    token: null,
+    user: null,
+    status: "anonymous",
+    loading: false,
+    verifiedAt: null,
+  };
+}
+
+export function createAuthService(options = {}) {
+  const apiClient = options.apiClient ?? api;
+  const localStorage = Object.prototype.hasOwnProperty.call(
+    options,
+    "localStorage",
+  )
+    ? options.localStorage
+    : getBrowserStorage("localStorage");
+  const sessionStorage = Object.prototype.hasOwnProperty.call(
+    options,
+    "sessionStorage",
+  )
+    ? options.sessionStorage
+    : getBrowserStorage("sessionStorage");
+  const eventTarget = Object.prototype.hasOwnProperty.call(
+    options,
+    "eventTarget",
+  )
+    ? options.eventTarget
+    : typeof window === "undefined"
+      ? null
+      : window;
+  const now = typeof options.now === "function" ? options.now : Date.now;
+  const storageByName = { localStorage, sessionStorage };
+  const state = reactive({
+    customer: createSessionState(),
+    admin: createSessionState(),
+  });
+  const sourceByContext = { customer: null, admin: null };
+  const pendingByContext = { customer: null, admin: null };
+  const pendingTokenByContext = { customer: null, admin: null };
+  const revisionByContext = { customer: 0, admin: 0 };
+
+  function getConfig(context) {
+    const config = SESSION_KEYS[context];
+    if (!config) {
+      throw new TypeError('Authentication context must be "customer" or "admin".');
+    }
+    return config;
+  }
+
+  function findStoredSession(context) {
+    const config = getConfig(context);
+
+    for (const storageName of ["localStorage", "sessionStorage"]) {
+      const storage = storageByName[storageName];
+      const token = storage?.getItem(config.token);
+
+      if (token) {
+        return {
+          token,
+          user: parseUser(storage.getItem(config.user)),
+          storageName,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  function sessionSnapshot(context) {
+    const session = state[context];
+    return {
+      status: session.status,
+      user: session.user,
+      hasToken: Boolean(session.token),
+    };
+  }
+
+  function isVerificationFresh(session) {
+    return (
+      Number.isFinite(session.verifiedAt) &&
+      now() >= session.verifiedAt &&
+      now() - session.verifiedAt < SESSION_REVALIDATION_INTERVAL_MS
+    );
+  }
+
+  function refreshFromStorage(context) {
+    getConfig(context);
+    const stored = findStoredSession(context);
+    const session = state[context];
+    const storedToken = stored?.token ?? null;
+
+    if (session.token !== storedToken) {
+      revisionByContext[context] += 1;
+      pendingByContext[context] = null;
+      pendingTokenByContext[context] = null;
+      session.loading = false;
+      session.verifiedAt = null;
+    }
+
+    if (!stored) {
+      session.token = null;
+      session.user = null;
+      session.status = "anonymous";
+      sourceByContext[context] = null;
+      return sessionSnapshot(context);
+    }
+
+    sourceByContext[context] = stored.storageName;
+    if (session.token !== stored.token) {
+      session.token = stored.token;
+      session.user = stored.user;
+      session.status = "cached";
+    } else if (session.status === "anonymous") {
+      session.user = stored.user;
+      session.status = "cached";
+    } else if (!session.user && stored.user) {
+      session.user = stored.user;
+    }
+
+    return sessionSnapshot(context);
+  }
+
+  function notifyAuthChanged() {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("auth-changed"));
+    }
+  }
+
+  function persistSession(context, token, user, rememberMe) {
+    const config = getConfig(context);
+    const destinationName = rememberMe ? "localStorage" : "sessionStorage";
+    const otherName = rememberMe ? "sessionStorage" : "localStorage";
+    const destination = storageByName[destinationName];
+    const other = storageByName[otherName];
+
+    if (!destination) {
+      throw new Error("Browser storage is unavailable for this session.");
+    }
+
+    destination.setItem(config.token, token);
+    destination.setItem(config.user, JSON.stringify(user));
+    if (context === "admin") {
+      destination.setItem("adminLoggedIn", "true");
+    }
+
+    if (other) {
+      other.removeItem(config.token);
+      other.removeItem(config.user);
+      for (const key of config.extra) {
+        if (key !== "redirectAfterLogin") {
+          other.removeItem(key);
+        }
+      }
+    }
+
+    sourceByContext[context] = destinationName;
+    Object.assign(state[context], {
+      token,
+      user,
+      status: "authenticated",
+      loading: false,
+      verifiedAt: now(),
+    });
+    notifyAuthChanged();
+  }
+
+  function isProfileForContext(user, context) {
+    return (
+      Boolean(user) &&
+      typeof user === "object" &&
+      Number.isSafeInteger(user.id) &&
+      user.id > 0 &&
+      user.role === getConfig(context).role
+    );
+  }
+
+  async function login(context, credentials, rememberMe = true) {
+    const config = getConfig(context);
+    const revision = ++revisionByContext[context];
+    pendingByContext[context] = null;
+    pendingTokenByContext[context] = null;
+    state[context].loading = false;
+
+    const result = await apiClient.post(config.loginEndpoint, {
+      email: credentials.email.trim().toLowerCase(),
+      password: credentials.password,
+    });
+
+    if (revision !== revisionByContext[context]) {
+      throw new Error("The login request was cancelled.");
+    }
+
+    if (
+      !result ||
+      typeof result.accessToken !== "string" ||
+      !result.accessToken ||
+      !isProfileForContext(result.user, context)
+    ) {
+      throw new Error(
+        context === "admin"
+          ? "The backend did not return a valid administrator session."
+          : "The backend did not return a valid customer session.",
+      );
+    }
+
+    persistSession(context, result.accessToken, result.user, rememberMe);
+    return result.user;
+  }
+
+  async function registerCustomer(details) {
+    const result = await apiClient.post("/auth/register", {
+      name: details.name.trim(),
+      email: details.email.trim().toLowerCase(),
+      phone: details.phone.trim(),
+      password: details.password,
+    });
+
+    if (!result || !isProfileForContext(result.user, "customer")) {
+      throw new Error("The backend did not return a valid customer profile.");
+    }
+
+    return result;
+  }
+
+  async function restoreSession(context, { force = false } = {}) {
+    const config = getConfig(context);
+    const stored = refreshFromStorage(context);
+    const session = state[context];
+
+    if (!stored.hasToken) {
+      return sessionSnapshot(context);
+    }
+
+    if (
+      !force &&
+      (session.status === "invalid" || session.status === "forbidden")
+    ) {
+      return sessionSnapshot(context);
+    }
+
+    if (
+      !force &&
+      session.status === "authenticated" &&
+      isVerificationFresh(session)
+    ) {
+      return sessionSnapshot(context);
+    }
+
+    if (
+      pendingByContext[context] &&
+      pendingTokenByContext[context] === session.token
+    ) {
+      return pendingByContext[context];
+    }
+
+    const token = session.token;
+    const revision = ++revisionByContext[context];
+    const cachedUser = session.user;
+    const previousStatus = session.status;
+    session.loading = true;
+
+    const task = (async () => {
+      try {
+        let profile;
+        try {
+          profile = await apiClient.get("/auth/me", {
+            auth: { context, token },
+          });
+        } catch (error) {
+          if (
+            !(error instanceof ApiError) &&
+            !(error instanceof ApiNetworkError)
+          ) {
+            throw error;
+          }
+
+          refreshFromStorage(context);
+          if (
+            revision !== revisionByContext[context] ||
+            session.token !== token
+          ) {
+            return sessionSnapshot(context);
+          }
+
+          if (error instanceof ApiError && error.status === 401) {
+            invalidate(context, token);
+          } else {
+            session.user = cachedUser;
+            session.status =
+              previousStatus === "invalid"
+                ? "invalid"
+                : error instanceof ApiError && error.status === 403
+                  ? "forbidden"
+                  : "unavailable";
+            session.verifiedAt = null;
+          }
+          return sessionSnapshot(context);
+        }
+
+        refreshFromStorage(context);
+        if (
+          revision !== revisionByContext[context] ||
+          session.token !== token
+        ) {
+          return sessionSnapshot(context);
+        }
+
+        if (!isProfileForContext(profile, context)) {
+          session.status = "invalid";
+          session.user = cachedUser;
+          session.verifiedAt = null;
+          return sessionSnapshot(context);
+        }
+
+        session.user = profile;
+        session.status = "authenticated";
+        session.verifiedAt = now();
+        const storageName = sourceByContext[context];
+        if (storageName) {
+          storageByName[storageName]?.setItem(
+            config.user,
+            JSON.stringify(profile),
+          );
+        }
+        notifyAuthChanged();
+        return sessionSnapshot(context);
+      } finally {
+        if (revision === revisionByContext[context]) {
+          session.loading = false;
+        }
+      }
+    })();
+
+    const trackedTask = task.finally(() => {
+      if (pendingByContext[context] === trackedTask) {
+        pendingByContext[context] = null;
+        pendingTokenByContext[context] = null;
+      }
+    });
+    pendingByContext[context] = trackedTask;
+    pendingTokenByContext[context] = token;
+
+    return trackedTask;
+  }
+
+  function getToken(context) {
+    refreshFromStorage(context);
+    return state[context].status === "invalid" ? null : state[context].token;
+  }
+
+  function isAuthenticated(context) {
+    refreshFromStorage(context);
+    const session = state[context];
+
+    return Boolean(
+      session.token &&
+        session.status === "authenticated" &&
+        isVerificationFresh(session) &&
+        isProfileForContext(session.user, context),
+    );
+  }
+
+  function invalidate(context, token) {
+    getConfig(context);
+    refreshFromStorage(context);
+    const session = state[context];
+
+    if (!session.token || (token && session.token !== token)) {
+      return false;
+    }
+
+    if (session.status === "invalid") {
+      return true;
+    }
+
+    revisionByContext[context] += 1;
+    pendingByContext[context] = null;
+    pendingTokenByContext[context] = null;
+    session.status = "invalid";
+    session.verifiedAt = null;
+    session.loading = false;
+    notifyAuthChanged();
+    return true;
+  }
+
+  function logout(context) {
+    const config = getConfig(context);
+
+    for (const storage of [localStorage, sessionStorage]) {
+      if (!storage) {
+        continue;
+      }
+      storage.removeItem(config.token);
+      storage.removeItem(config.user);
+      for (const key of config.extra) {
+        storage.removeItem(key);
+      }
+    }
+
+    revisionByContext[context] += 1;
+    pendingByContext[context] = null;
+    pendingTokenByContext[context] = null;
+    sourceByContext[context] = null;
+    Object.assign(state[context], createSessionState());
+    notifyAuthChanged();
+  }
+
+  function handleStorageChange(event) {
+    for (const context of ["customer", "admin"]) {
+      const config = getConfig(context);
+      const keys = [config.token, config.user, ...config.extra];
+      if (event.key === null || keys.includes(event.key)) {
+        const session = state[context];
+        revisionByContext[context] += 1;
+        pendingByContext[context] = null;
+        pendingTokenByContext[context] = null;
+        session.loading = false;
+        if (session.status === "authenticated") {
+          session.status = "cached";
+          session.verifiedAt = null;
+        }
+
+        if (event.key === config.user) {
+          const stored = findStoredSession(context);
+          if (stored?.token === session.token) {
+            session.user = stored.user;
+          }
+        }
+
+        refreshFromStorage(context);
+        notifyAuthChanged();
+      }
+    }
+  }
+
+  eventTarget?.addEventListener("storage", handleStorageChange);
+  apiClient.onUnauthorized?.((context, token) => invalidate(context, token));
+
+  return {
+    state,
+    getToken,
+    isAuthenticated,
+    refreshFromStorage,
+    loginCustomer: (credentials, rememberMe = true) =>
+      login("customer", credentials, rememberMe),
+    loginAdmin: (credentials) => login("admin", credentials, true),
+    registerCustomer,
+    restoreSession,
+    invalidate,
+    logout,
+  };
+}
+
+export const authService = createAuthService();
+
+export async function fetchWithAuthContext(
+  context,
+  input,
+  init = {},
+  { fetchImpl = globalThis.fetch, service = authService } = {},
+) {
+  const response = await fetchImpl(input, init);
+
+  if (response.status === 401) {
+    const authorization = new Headers(init.headers).get("Authorization");
+    const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+    if (token) {
+      service.invalidate(context, token);
+    }
+  }
+
+  return response;
+}
+
+export async function authorizeRoute(to, service = authService) {
+  const context = to.meta?.requiresAdmin
+    ? "admin"
+    : to.meta?.requiresCustomer
+      ? "customer"
+      : null;
+
+  if (!context) {
+    return true;
+  }
+
+  const expectedRole = SESSION_KEYS[context].role;
+  const session = await service.restoreSession(context);
+  const authorized =
+    session.hasToken &&
+    session.status === "authenticated" &&
+    session.user?.role === expectedRole;
+
+  if (authorized) {
+    return true;
+  }
+
+  const query = { redirect: to.fullPath };
+  if (session.status === "unavailable") {
+    query.authUnavailable = "1";
+  }
+
+  if (context === "admin") {
+    return { name: "AdminLogin", query };
+  }
+
+  return {
+    name: "Login",
+    query,
+  };
+}

@@ -5,26 +5,22 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import serverless from 'serverless-http';
 import express from 'express';
 import { AppModule } from '../../src/app.module';
+import { getAllowedOrigins } from '../../src/security/cors-origins';
+import { createSecurityHeadersMiddleware } from '../../src/security/security-headers';
 
 let cachedHandler: any;
 
 async function createHandler() {
   const expressApp = express();
+  expressApp.use(createSecurityHeadersMiddleware());
 
   const nestApp = await NestFactory.create(
     AppModule,
     new ExpressAdapter(expressApp),
   );
 
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://localhost:5175',
-    process.env.FRONTEND_URL,
-  ].filter(Boolean);
-
   nestApp.enableCors({
-    origin: allowedOrigins,
+    origin: getAllowedOrigins(),
     credentials: true,
   });
 

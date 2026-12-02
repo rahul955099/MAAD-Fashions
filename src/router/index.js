@@ -11,7 +11,7 @@ import About from "../pages/About.vue";
 import Contact from "../pages/Contact.vue";
 import Cart from "../pages/Cart.vue";
 import Checkout from "../pages/Checkout.vue";
-import PaymentSuccess from "../pages/PaymentSuccess.vue";
+import OrderConfirmation from "../pages/PaymentSuccess.vue";
 import Wishlist from "../pages/Wishlist.vue";
 import Account from "../pages/Account.vue";
 import KidsWear from "../pages/KidsWear.vue";
@@ -30,6 +30,8 @@ import Customers from "../pages/Admin/Customers.vue";
 import CustomOrders from "../pages/Admin/Custom Orders.vue";
 import StyleStories from "../pages/Admin/StyleStories.vue";
 import ContactMessages from "../pages/Admin/ContactMessages.vue";
+import { authorizeRoute } from "../services/auth.js";
+import { createCustomerOrdersRoute } from "./customerOrdersRoute.js";
 
 /* ROUTER */
 
@@ -108,9 +110,9 @@ const router = createRouter({
     },
 
     {
-      path: "/payment-success",
-      name: "PaymentSuccess",
-      component: PaymentSuccess,
+      path: "/order-confirmation",
+      name: "OrderConfirmation",
+      component: OrderConfirmation,
     },
 
     {
@@ -123,7 +125,11 @@ const router = createRouter({
       path: "/account",
       name: "Account",
       component: Account,
+      meta: {
+        requiresCustomer: true,
+      },
     },
+    createCustomerOrdersRoute(Account),
 
     /* ADMIN LOGIN */
 
@@ -179,6 +185,9 @@ const router = createRouter({
       path: "/admin/style-stories",
       name: "AdminStyleStories",
       component: StyleStories,
+      meta: {
+        requiresAdmin: true,
+      },
     },
 
     /* ADMIN CUSTOMERS */
@@ -205,81 +214,6 @@ const router = createRouter({
   ],
 });
 
-/* JWT PAYLOAD */
-
-function getAdminTokenPayload() {
-  const token =
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken");
-
-  if (!token) {
-    return null;
-  }
-
-  try {
-    const parts = token.split(".");
-
-    if (parts.length !== 3) {
-      return null;
-    }
-
-    const payload = parts[1];
-
-    const decodedPayload = JSON.parse(
-      decodeURIComponent(
-        atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-          .split("")
-          .map(
-            (char) => "%" + ("00" + char.charCodeAt(0).toString(16)).slice(-2),
-          )
-          .join(""),
-      ),
-    );
-
-    return decodedPayload;
-  } catch (error) {
-    console.error("Unable to read admin token:", error);
-
-    return null;
-  }
-}
-
-/* ADMIN GUARD */
-
-router.beforeEach((to) => {
-  const token =
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken");
-
-  const loggedIn =
-    localStorage.getItem("adminLoggedIn") === "true" ||
-    sessionStorage.getItem("adminLoggedIn") === "true";
-
-  if (to.meta.requiresAdmin) {
-    if (!token || !loggedIn) {
-      return {
-        name: "AdminLogin",
-      };
-    }
-
-    const payload = getAdminTokenPayload();
-
-    if (!payload || payload.role !== "ADMIN") {
-      localStorage.removeItem("adminAccessToken");
-
-      sessionStorage.removeItem("adminAccessToken");
-
-      localStorage.removeItem("adminLoggedIn");
-
-      sessionStorage.removeItem("adminLoggedIn");
-
-      return {
-        name: "AdminLogin",
-      };
-    }
-  }
-
-  return true;
-});
+router.beforeEach((to) => authorizeRoute(to));
 
 export default router;

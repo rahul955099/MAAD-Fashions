@@ -16,6 +16,15 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 
 import { CarouselService } from './carousel.service';
+import {
+  CreateCarouselImageDto,
+  CarouselImageFieldsDto,
+  UpdateCarouselImageDto,
+} from './dto/carousel-image.dto';
+import {
+  isContentImageMimeType,
+  MAX_CONTENT_IMAGE_SIZE,
+} from '../content-validation';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -58,30 +67,31 @@ export class CarouselController {
   @Post('upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_CONTENT_IMAGE_SIZE },
+      fileFilter: (_req, file, callback) => {
+        if (!isContentImageMimeType(file.mimetype)) {
+          return callback(
+            new BadRequestException(
+              'Upload a JPG, PNG or WEBP image no larger than 5 MB.',
+            ),
+            false,
+          );
+        }
+        callback(null, true);
+      },
+    }),
+  )
   async uploadImage(
-    @UploadedFile() file: Express.Multer.File,
-
-    @Body()
-    body: {
-      altText?: string;
-      sortOrder?: string | number;
-      isActive?: string | boolean;
-    },
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: CarouselImageFieldsDto,
   ) {
     if (!file) {
-      throw new BadRequestException('Carousel image is required');
+      throw new BadRequestException('Carousel image is required.');
     }
 
-    if (!file.mimetype.startsWith('image/')) {
-      throw new BadRequestException('Only image files are allowed');
-    }
-
-    return this.carouselService.uploadImage(file, {
-      altText: body.altText,
-      sortOrder: body.sortOrder,
-      isActive: body.isActive,
-    });
+    return this.carouselService.uploadImage(file, body);
   }
 
   // ==========================================
@@ -94,15 +104,7 @@ export class CarouselController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  async createImage(
-    @Body()
-    body: {
-      url: string;
-      altText?: string;
-      sortOrder?: number;
-      isActive?: boolean;
-    },
-  ) {
+  async createImage(@Body() body: CreateCarouselImageDto) {
     return this.carouselService.createImage(body);
   }
 
@@ -116,14 +118,7 @@ export class CarouselController {
   @Roles('ADMIN')
   async updateImage(
     @Param('id', ParseIntPipe) id: number,
-
-    @Body()
-    body: {
-      url?: string;
-      altText?: string;
-      sortOrder?: number;
-      isActive?: boolean;
-    },
+    @Body() body: UpdateCarouselImageDto,
   ) {
     return this.carouselService.updateImage(id, body);
   }

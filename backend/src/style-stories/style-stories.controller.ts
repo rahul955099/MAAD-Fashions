@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -9,6 +10,7 @@ import {
   Post,
   Req,
   UploadedFile,
+  UnauthorizedException,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -23,6 +25,12 @@ import { UpdateStyleStoryStatusDto } from './dto/update-style-story-status.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+
+type AuthenticatedRequest = Request & {
+  user?: {
+    sub?: number;
+  };
+};
 
 @Controller('style-stories')
 export class StyleStoriesController {
@@ -77,7 +85,9 @@ export class StyleStoriesController {
 
         if (!allowedTypes.includes(file.mimetype)) {
           return callback(
-            new Error('Only JPG, PNG and WEBP images are allowed.'),
+            new BadRequestException(
+              'Only JPG, PNG and WEBP images are allowed.',
+            ),
             false,
           );
         }
@@ -86,12 +96,9 @@ export class StyleStoriesController {
       },
     }),
   )
-  async uploadImage(@UploadedFile() file: Express.Multer.File) {
+  async uploadImage(@UploadedFile() file: Express.Multer.File | undefined) {
     if (!file) {
-      return {
-        success: false,
-        message: 'Image file is required.',
-      };
+      throw new BadRequestException('Image file is required.');
     }
 
     return this.styleStoriesService.uploadImage({
@@ -122,7 +129,9 @@ export class StyleStoriesController {
 
         if (!allowedTypes.includes(file.mimetype)) {
           return callback(
-            new Error('Only MP4, WEBM, MOV and AVI videos are allowed.'),
+            new BadRequestException(
+              'Only MP4, WEBM, MOV and AVI videos are allowed.',
+            ),
             false,
           );
         }
@@ -131,12 +140,9 @@ export class StyleStoriesController {
       },
     }),
   )
-  async uploadVideo(@UploadedFile() file: Express.Multer.File) {
+  async uploadVideo(@UploadedFile() file: Express.Multer.File | undefined) {
     if (!file) {
-      return {
-        success: false,
-        message: 'Video file is required.',
-      };
+      throw new BadRequestException('Video file is required.');
     }
 
     return this.styleStoriesService.uploadVideo({
@@ -151,18 +157,11 @@ export class StyleStoriesController {
 
   @UseGuards(JwtAuthGuard)
   @Post()
-  create(
-    @Req()
-    req: Request & {
-      user?: {
-        sub?: number;
-      };
-    },
-    @Body() dto: CreateStyleStoryDto,
-  ) {
-    const userId = Number(req.user?.sub);
-
-    return this.styleStoriesService.create(userId, dto);
+  create(@Req() req: AuthenticatedRequest, @Body() dto: CreateStyleStoryDto) {
+    return this.styleStoriesService.create(
+      this.getAuthenticatedUserId(req),
+      dto,
+    );
   }
 
   // =========================================================
@@ -171,17 +170,10 @@ export class StyleStoriesController {
 
   @UseGuards(JwtAuthGuard)
   @Get('my-stories')
-  findMyStories(
-    @Req()
-    req: Request & {
-      user?: {
-        sub?: number;
-      };
-    },
-  ) {
-    const userId = Number(req.user?.sub);
-
-    return this.styleStoriesService.findMyStories(userId);
+  findMyStories(@Req() req: AuthenticatedRequest) {
+    return this.styleStoriesService.findMyStories(
+      this.getAuthenticatedUserId(req),
+    );
   }
 
   // =========================================================
@@ -212,10 +204,24 @@ export class StyleStoriesController {
   // =========================================================
   // ADMIN - DELETE STORY
   // =========================================================
-
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Delete('admin/:id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.styleStoriesService.remove(id);
+  }
+
+  private getAuthenticatedUserId(req: AuthenticatedRequest): number {
+    const userId = req.user?.sub;
+
+    if (
+      typeof userId !== 'number' ||
+      !Number.isSafeInteger(userId) ||
+      userId < 1
+    ) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    return userId;
   }
 }

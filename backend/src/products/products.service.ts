@@ -1,11 +1,240 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from './cloudinary.service';
+import { ProductInputDto } from './dto/product-input.dto';
+import { ProductImageDto } from './dto/product-image.dto';
+import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
+
+const MAX_PRODUCT_STOCK = 2147483647;
+const MAX_PRODUCT_PRICE = 99999999.99;
+const MAX_PRODUCT_IMAGES = 12;
+const MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024;
+const PRODUCT_CATEGORIES = ['Dresses', 'Sarees', 'Kids Wear', 'Customised'];
+const SUBCATEGORIES_BY_CATEGORY: Record<string, string[]> = {
+  'Kids Wear': ['Dresses', 'Party Wear', 'Festive', 'Casual'],
+  Customised: [
+    'Frock',
+    'Croptop',
+    'Party Wear',
+    'Blouse',
+    'Fabric',
+    'Kids',
+    'Cord Set',
+  ],
+};
+
+interface NormalizedProductInput {
+  name: string;
+  description: string | null;
+  price: number;
+  category: string;
+  subCategory: string | null;
+  stock: number;
+  isActive: boolean;
+  images: Array<{
+    url: string;
+    publicId: string | null;
+    altText: string;
+  }>;
+  imagesProvided: boolean;
+  videoUrl: string | null;
+  videoTitle: string | null;
+}
+
+function validateHttpsUrl(value: unknown, fieldName: string): string {
+  if (typeof value !== 'string' || value.length > 2048) {
+    throw new BadRequestException(`Invalid ${fieldName}.`);
+  }
+
+  const trimmedValue = value.trim();
+
+  try {
+    const url = new URL(trimmedValue);
+    if (
+      url.protocol !== 'https:' ||
+      !url.hostname ||
+      url.username.length > 0 ||
+      url.password.length > 0
+    ) {
+      throw new Error('Invalid URL');
+    }
+  } catch {
+    throw new BadRequestException(`Invalid ${fieldName}.`);
+  }
+
+  return trimmedValue;
+}
+
+function normalizeProductInput(
+  data: ProductInputDto,
+  currentStock = 0,
+  requireImage = false,
+): NormalizedProductInput {
+  const name = typeof data.name === 'string' ? data.name.trim() : '';
+  if (!name || name.length > 120) {
+    throw new BadRequestException('Product name is required and must be valid.');
+  }
+
+  if (data.description != null && typeof data.description !== 'string') {
+    throw new BadRequestException('Invalid product description.');
+  }
+  const description =
+    data.description == null || data.description.trim().length === 0
+      ? null
+      : data.description.trim();
+  if (description && description.length > 5000) {
+    throw new BadRequestException('Product description is too long.');
+  }
+
+  if (
+    typeof data.price !== 'number' ||
+    !Number.isFinite(data.price) ||
+    data.price < 0 ||
+    data.price > MAX_PRODUCT_PRICE ||
+    Number(data.price.toFixed(2)) !== data.price
+  ) {
+    throw new BadRequestException(
+      'Product price must be a non-negative amount with up to two decimal places.',
+    );
+  }
+
+  const category = typeof data.category === 'string' ? data.category.trim() : '';
+  if (!PRODUCT_CATEGORIES.includes(category)) {
+    throw new BadRequestException('Invalid product category.');
+  }
+
+  let subCategory: string | null = null;
+  const allowedSubcategories = SUBCATEGORIES_BY_CATEGORY[category];
+  if (allowedSubcategories) {
+    const candidate =
+      typeof data.subCategory === 'string' ? data.subCategory.trim() : '';
+    if (!allowedSubcategories.includes(candidate)) {
+      throw new BadRequestException('A valid product subcategory is required.');
+    }
+    subCategory = candidate;
+  }
+
+  const stock = data.stock ?? currentStock;
+  if (
+    !Number.isSafeInteger(stock) ||
+    stock < 0 ||
+    stock > MAX_PRODUCT_STOCK
+  ) {
+    throw new BadRequestException('Product stock must be a non-negative integer.');
+  }
+
+  const status = data.status ?? 'Active';
+  if (status !== 'Active' && status !== 'Draft') {
+    throw new BadRequestException('Invalid product status.');
+  }
+
+  if (data.images != null && !Array.isArray(data.images)) {
+    throw new BadRequestException('Product images must be an array.');
+  }
+  if (data.image != null && typeof data.image !== 'string') {
+    throw new BadRequestException('Invalid product image URL.');
+  }
+  if (data.video != null && typeof data.video !== 'string') {
+    throw new BadRequestException('Invalid product video URL.');
+  }
+  if (data.videoTitle != null && typeof data.videoTitle !== 'string') {
+    throw new BadRequestException('Invalid product video title.');
+  }
+
+  const imagesProvided = Array.isArray(data.images) || Boolean(data.image);
+  const imageInputs: ProductImageDto[] = Array.isArray(data.images)
+    ? data.images
+    : data.image
+      ? [{ url: data.image, publicId: data.publicId }]
+      : [];
+
+  if (
+    imageInputs.length > MAX_PRODUCT_IMAGES ||
+    (imagesProvided && imageInputs.length === 0) ||
+    (requireImage && imageInputs.length === 0)
+  ) {
+    throw new BadRequestException(
+      `At least one and no more than ${MAX_PRODUCT_IMAGES} product images are required.`,
+    );
+  }
+
+  const images = imageInputs.map((image) => {
+    if (!image || typeof image !== 'object') {
+      throw new BadRequestException('Invalid product image.');
+    }
+
+    return {
+      url: validateHttpsUrl(image.url, 'product image URL'),
+      publicId:
+        typeof image.publicId === 'string' && image.publicId.trim()
+          ? image.publicId.trim()
+          : null,
+      altText: name,
+    };
+  });
+
+  const videoUrl =
+    data.video == null || data.video.trim().length === 0
+      ? null
+      : validateHttpsUrl(data.video, 'product video URL');
+  const videoTitle =
+    data.videoTitle == null || data.videoTitle.trim().length === 0
+      ? null
+      : data.videoTitle.trim();
+
+  if (videoTitle && videoTitle.length > 150) {
+    throw new BadRequestException('Product video title is too long.');
+  }
+
+  return {
+    name,
+    description,
+    price: data.price,
+    category,
+    subCategory,
+    stock,
+    isActive: status !== 'Draft',
+    images,
+    imagesProvided,
+    videoUrl,
+    videoTitle,
+  };
+}
+
+function hasExpectedImageSignature(
+  buffer: Buffer,
+  mimetype: string,
+): boolean {
+  switch (mimetype) {
+    case 'image/jpeg':
+    case 'image/jpg':
+      return (
+        buffer.length >= 3 &&
+        buffer[0] === 0xff &&
+        buffer[1] === 0xd8 &&
+        buffer[2] === 0xff
+      );
+    case 'image/png':
+      return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).equals(
+        buffer.subarray(0, 8),
+      );
+    case 'image/webp':
+      return (
+        buffer.length >= 12 &&
+        buffer.toString('ascii', 0, 4) === 'RIFF' &&
+        buffer.toString('ascii', 8, 12) === 'WEBP'
+      );
+    default:
+      return false;
+  }
+}
 
 @Injectable()
 export class ProductsService {
@@ -15,8 +244,9 @@ export class ProductsService {
   ) {}
 
   // GET ALL PRODUCTS
-  async findAll() {
+  async findAll(includeInactive = false) {
     const products = await this.prisma.product.findMany({
+      where: includeInactive ? undefined : { isActive: true },
       include: {
         images: {
           orderBy: {
@@ -47,7 +277,7 @@ export class ProductsService {
       },
     });
 
-    if (!product) {
+    if (!product || !product.isActive) {
       throw new NotFoundException('Product not found');
     }
 
@@ -66,121 +296,47 @@ export class ProductsService {
     });
   }
 
-  // CREATE PRODUCT
-  async create(data: any) {
-    if (!data.name || !String(data.name).trim()) {
-      throw new BadRequestException('Product name is required.');
-    }
-
-    if (!data.category || !String(data.category).trim()) {
-      throw new BadRequestException('Product category is required.');
-    }
-
-    const price = Number(data.price);
-    const stock = Number(data.stock ?? 0);
-
-    if (!Number.isFinite(price) || price < 0) {
-      throw new BadRequestException('Invalid product price.');
-    }
-
-    if (!Number.isInteger(stock) || stock < 0) {
-      throw new BadRequestException('Invalid product stock.');
-    }
-
-    const category = String(data.category).trim();
-
-    // KIDS / CUSTOM SUBCATEGORY
-    const subCategory =
-      (category === 'Kids Wear' || category === 'Customised') &&
-      data.subCategory &&
-      String(data.subCategory).trim()
-        ? String(data.subCategory).trim()
-        : null;
-
-    // IMAGES
-    let images: Array<{
-      url: string;
-      publicId: string | null;
-      altText: string;
-    }> = [];
-
-    if (Array.isArray(data.images)) {
-      images = data.images
-        .filter((image) => image?.url && String(image.url).trim())
-        .map((image) => ({
-          url: String(image.url).trim(),
-          publicId:
-            image.publicId && String(image.publicId).trim()
-              ? String(image.publicId).trim()
-              : null,
-          altText: String(data.name).trim(),
-        }));
-    }
-
-    // BACKWARD COMPATIBILITY
-    if (images.length === 0 && data.image && String(data.image).trim()) {
-      images = [
-        {
-          url: String(data.image).trim(),
-          publicId:
-            data.publicId && String(data.publicId).trim()
-              ? String(data.publicId).trim()
-              : null,
-          altText: String(data.name).trim(),
+  private findProductById(id: number) {
+    return this.prisma.product.findUnique({
+      where: { id },
+      include: {
+        images: {
+          orderBy: {
+            createdAt: 'asc',
+          },
         },
-      ];
-    }
+        videos: true,
+      },
+    });
+  }
 
-    // VIDEO
-    const videoUrl =
-      data.video && String(data.video).trim()
-        ? String(data.video).trim()
-        : null;
+  // CREATE PRODUCT
+  async create(data: ProductInputDto) {
+    const input = normalizeProductInput(data, 0, true);
 
-    const videoTitle =
-      data.videoTitle && String(data.videoTitle).trim()
-        ? String(data.videoTitle).trim()
-        : null;
-
-    // CREATE
-    const product = await this.prisma.product.create({
+    return this.prisma.product.create({
       data: {
-        name: String(data.name).trim(),
-
-        description:
-          data.description && String(data.description).trim()
-            ? String(data.description).trim()
-            : null,
-
-        price,
-
-        category,
-
-        subCategory,
-
-        stock,
-
-        isActive: data.status !== 'Draft',
-
-        images:
-          images.length > 0
-            ? {
-                create: images,
-              }
-            : undefined,
-
-        videos: videoUrl
+        name: input.name,
+        description: input.description,
+        price: input.price,
+        category: input.category,
+        subCategory: input.subCategory,
+        stock: input.stock,
+        isActive: input.isActive,
+        images: {
+          create: input.images,
+        },
+        videos: input.videoUrl
           ? {
               create: [
                 {
-                  url: videoUrl,
-                  title: videoTitle,
+                  url: input.videoUrl,
+                  title: input.videoTitle,
                 },
               ],
             }
           : undefined,
       },
-
       include: {
         images: {
           orderBy: {
@@ -190,191 +346,118 @@ export class ProductsService {
         videos: true,
       },
     });
-
-    return product;
   }
 
   // UPDATE PRODUCT
-  async update(id: number, data: any) {
-    const existingProduct = await this.prisma.product.findUnique({
-      where: { id },
-      include: {
-        images: {
-          orderBy: {
-            createdAt: 'asc',
-          },
-        },
-        videos: true,
-      },
-    });
-
+  async update(id: number, data: ProductInputDto) {
+    const existingProduct = await this.findProductById(id);
     if (!existingProduct) {
       throw new NotFoundException('Product not found');
     }
 
-    if (!data.name || !String(data.name).trim()) {
-      throw new BadRequestException('Product name is required.');
-    }
+    const input = normalizeProductInput(data, existingProduct.stock);
 
-    if (!data.category || !String(data.category).trim()) {
-      throw new BadRequestException('Product category is required.');
-    }
-
-    const price = Number(data.price);
-    const stock = Number(data.stock ?? 0);
-
-    if (!Number.isFinite(price) || price < 0) {
-      throw new BadRequestException('Invalid product price.');
-    }
-
-    if (!Number.isInteger(stock) || stock < 0) {
-      throw new BadRequestException('Invalid product stock.');
-    }
-
-    const category = String(data.category).trim();
-
-    // KIDS / CUSTOM SUBCATEGORY
-    const subCategory =
-      (category === 'Kids Wear' || category === 'Customised') &&
-      data.subCategory &&
-      String(data.subCategory).trim()
-        ? String(data.subCategory).trim()
-        : null;
-
-    // UPDATE BASIC PRODUCT INFORMATION
     await this.prisma.product.update({
       where: { id },
-
       data: {
-        name: String(data.name).trim(),
-
-        description:
-          data.description && String(data.description).trim()
-            ? String(data.description).trim()
-            : null,
-
-        price,
-
-        category,
-
-        subCategory,
-
-        stock,
-
-        isActive: data.status !== 'Draft',
+        name: input.name,
+        description: input.description,
+        price: input.price,
+        category: input.category,
+        subCategory: input.subCategory,
+        stock: input.stock,
+        isActive: input.isActive,
       },
     });
 
-    // UPDATE IMAGES
-    //
-    // When images is supplied, it represents the complete
-    // image collection for this product.
-    //
-    // The first image becomes the cover image because
-    // findAll/findOne return images ordered by createdAt.
-
     if (Array.isArray(data.images)) {
-      const images = data.images
-        .filter((image) => image?.url && String(image.url).trim())
-        .map((image) => ({
-          url: String(image.url).trim(),
-
-          publicId:
-            image.publicId && String(image.publicId).trim()
-              ? String(image.publicId).trim()
-              : null,
-
-          altText: String(data.name).trim(),
-
-          productId: id,
-        }));
-
       await this.prisma.productImage.deleteMany({
-        where: {
-          productId: id,
-        },
+        where: { productId: id },
       });
 
-      if (images.length > 0) {
-        await this.prisma.productImage.createMany({
-          data: images,
-        });
-      }
-    } else if (data.image && String(data.image).trim()) {
-      // BACKWARD COMPATIBILITY
-
-      const imageUrl = String(data.image).trim();
-
-      const publicId =
-        data.publicId && String(data.publicId).trim()
-          ? String(data.publicId).trim()
-          : null;
-
+      await this.prisma.productImage.createMany({
+        data: input.images.map((image) => ({
+          ...image,
+          productId: id,
+        })),
+      });
+    } else if (input.imagesProvided) {
+      const image = input.images[0];
       if (existingProduct.images.length > 0) {
         await this.prisma.productImage.update({
-          where: {
-            id: existingProduct.images[0].id,
-          },
-
-          data: {
-            url: imageUrl,
-            publicId,
-            altText: String(data.name).trim(),
-          },
+          where: { id: existingProduct.images[0].id },
+          data: image,
         });
       } else {
         await this.prisma.productImage.create({
           data: {
-            url: imageUrl,
-            publicId,
-            altText: String(data.name).trim(),
+            ...image,
             productId: id,
           },
         });
       }
     }
 
-    // UPDATE PRODUCT VIDEO
-
-    if (data.video && String(data.video).trim()) {
-      const videoUrl = String(data.video).trim();
-
-      const videoTitle =
-        data.videoTitle && String(data.videoTitle).trim()
-          ? String(data.videoTitle).trim()
-          : null;
-
+    if (input.videoUrl) {
       await this.prisma.productVideo.deleteMany({
-        where: {
-          productId: id,
-        },
+        where: { productId: id },
       });
 
       await this.prisma.productVideo.create({
         data: {
-          url: videoUrl,
-          title: videoTitle,
+          url: input.videoUrl,
+          title: input.videoTitle,
           productId: id,
         },
       });
     }
 
-    return this.findOne(id);
+    const updatedProduct = await this.findProductById(id);
+    if (!updatedProduct) {
+      throw new NotFoundException('Product not found');
+    }
+    return updatedProduct;
   }
 
   // DELETE PRODUCT
   async remove(id: number) {
     const product = await this.prisma.product.findUnique({
       where: { id },
+      include: {
+        _count: {
+          select: {
+            orderItems: true,
+          },
+        },
+      },
     });
 
     if (!product) {
       throw new NotFoundException('Product not found');
     }
 
-    await this.prisma.product.delete({
-      where: { id },
-    });
+    if (product._count.orderItems > 0) {
+      throw new ConflictException(
+        'Products referenced by orders cannot be deleted. Set the product status to Draft instead.',
+      );
+    }
+
+    try {
+      await this.prisma.product.delete({
+        where: { id },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new ConflictException(
+          'Products referenced by orders cannot be deleted. Set the product status to Draft instead.',
+        );
+      }
+
+      throw error;
+    }
 
     return {
       success: true,
@@ -384,6 +467,17 @@ export class ProductsService {
 
   // UPLOAD IMAGE TO CLOUDINARY
   async uploadImage(file: { buffer: Buffer; mimetype: string }) {
+    if (
+      !Buffer.isBuffer(file.buffer) ||
+      file.buffer.length === 0 ||
+      file.buffer.length > MAX_PRODUCT_IMAGE_SIZE ||
+      !hasExpectedImageSignature(file.buffer, file.mimetype)
+    ) {
+      throw new BadRequestException(
+        'Upload a valid JPG, PNG or WEBP image no larger than 5 MB.',
+      );
+    }
+
     const result = await this.cloudinaryService.uploadImage(file);
 
     return {
@@ -405,19 +499,19 @@ export class ProductsService {
   }
 
   // CREATE STANDALONE VIDEO
-  async createStandaloneVideo(data: any) {
-    if (!data.title || !String(data.title).trim()) {
+  async createStandaloneVideo(data: CreateStandaloneVideoDto) {
+    if (
+      typeof data.title !== 'string' ||
+      !data.title.trim() ||
+      data.title.trim().length > 150
+    ) {
       throw new BadRequestException('Video title is required.');
-    }
-
-    if (!data.url || !String(data.url).trim()) {
-      throw new BadRequestException('Video URL is required.');
     }
 
     const video = await this.prisma.productVideo.create({
       data: {
-        title: String(data.title).trim(),
-        url: String(data.url).trim(),
+        title: data.title.trim(),
+        url: validateHttpsUrl(data.url, 'video URL'),
         productId: null,
       },
     });

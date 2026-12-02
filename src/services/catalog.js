@@ -1,0 +1,145 @@
+import { api } from "./api.js";
+
+function normalizeProduct(product) {
+  if (!product || typeof product !== "object") {
+    throw new TypeError("Invalid product response.");
+  }
+
+  const id = Number(product.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new TypeError("Product response must include a numeric id.");
+  }
+
+  const price = Number(product.price ?? 0);
+  const stock = Number(product.stock ?? 0);
+
+  return {
+    ...product,
+    id,
+    name: typeof product.name === "string" ? product.name : "",
+    description:
+      typeof product.description === "string" ? product.description : "",
+    price: Number.isFinite(price) ? price : 0,
+    category: typeof product.category === "string" ? product.category : "",
+    subCategory:
+      typeof product.subCategory === "string" ? product.subCategory : "",
+    stock: Number.isFinite(stock) ? stock : 0,
+    images: Array.isArray(product.images) ? product.images : [],
+    videos: Array.isArray(product.videos) ? product.videos : [],
+  };
+}
+
+function normalizeProducts(response) {
+  if (!Array.isArray(response)) {
+    throw new TypeError("The products endpoint did not return a product list.");
+  }
+
+  return response.map(normalizeProduct);
+}
+
+function normalizeVideos(response) {
+  if (!Array.isArray(response)) {
+    throw new TypeError("The standalone videos endpoint did not return a list.");
+  }
+
+  return response
+    .filter((video) => video && typeof video === "object")
+    .map((video) => ({
+      ...video,
+      url: typeof video.url === "string" ? video.url : "",
+      title: typeof video.title === "string" ? video.title : "",
+    }))
+    .filter((video) => video.url);
+}
+
+function normalizeFilter(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+export function filterCatalogItems(
+  items,
+  { category = "", subCategory = "", search = "" } = {},
+) {
+  const selectedCategory = normalizeFilter(category);
+  const selectedSubCategory = normalizeFilter(subCategory);
+  const searchTerm = normalizeFilter(search);
+
+  return items.filter((item) => {
+    if (
+      selectedCategory &&
+      normalizeFilter(item?.category) !== selectedCategory
+    ) {
+      return false;
+    }
+
+    if (
+      selectedSubCategory &&
+      normalizeFilter(item?.subCategory) !== selectedSubCategory
+    ) {
+      return false;
+    }
+
+    if (!searchTerm) {
+      return true;
+    }
+
+    return [
+      item?.name,
+      item?.category,
+      item?.subCategory,
+      item?.description,
+    ].some((value) => normalizeFilter(value).includes(searchTerm));
+  });
+}
+
+export function createCatalogService(apiClient = api) {
+  const pendingRequests = new Map();
+
+  function requestOnce(key, request) {
+    const pending = pendingRequests.get(key);
+    if (pending) {
+      return pending;
+    }
+
+    const requestPromise = Promise.resolve().then(request);
+    const trackedRequest = requestPromise.finally(() => {
+      if (pendingRequests.get(key) === trackedRequest) {
+        pendingRequests.delete(key);
+      }
+    });
+
+    pendingRequests.set(key, trackedRequest);
+    return trackedRequest;
+  }
+
+  function getProducts() {
+    return requestOnce("products", async () =>
+      normalizeProducts(await apiClient.get("/products")),
+    );
+  }
+
+  function getProductById(id) {
+    const productId = Number(id);
+    if (!Number.isSafeInteger(productId) || productId <= 0) {
+      throw new TypeError("Product id must be a positive integer.");
+    }
+
+    return requestOnce(`product:${productId}`, async () =>
+      normalizeProduct(await apiClient.get(`/products/${productId}`)),
+    );
+  }
+
+  function getStandaloneVideos() {
+    return requestOnce("standalone-videos", async () =>
+      normalizeVideos(await apiClient.get("/products/standalone-videos")),
+    );
+  }
+
+  return { getProducts, getProductById, getStandaloneVideos };
+}
+
+export const catalogService = createCatalogService();

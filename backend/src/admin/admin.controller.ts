@@ -1,6 +1,9 @@
 import { Controller, Get, Req, UseGuards } from '@nestjs/common';
 
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  AuthenticatedUserPayload,
+  JwtAuthGuard,
+} from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 
@@ -17,8 +20,16 @@ export class AdminController {
 
   @Get('dashboard')
   @Roles('ADMIN')
-  async dashboard(@Req() req: any) {
-    const stats = await this.adminService.getDashboardStats();
+  async dashboard(
+    @Req()
+    req: {
+      user: AuthenticatedUserPayload;
+    },
+  ) {
+    const [name, stats] = await Promise.all([
+      this.adminService.getAdminName(req.user.sub),
+      this.adminService.getDashboardStats(),
+    ]);
 
     return {
       success: true,
@@ -26,8 +37,8 @@ export class AdminController {
       message: 'Welcome to the MAAD Fashions admin dashboard',
 
       admin: {
-        id: req.user.id,
-        name: req.user.name,
+        id: req.user.sub,
+        name,
         email: req.user.email,
         role: req.user.role,
       },

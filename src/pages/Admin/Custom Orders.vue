@@ -1007,17 +1007,10 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import { authService } from "../../services/auth.js";
+import { adminPortalService } from "../../services/adminPortal.js";
 
 const router = useRouter();
-
-// =====================================================
-// API
-// =====================================================
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
-
 // =====================================================
 // PAGE STATE
 // =====================================================
@@ -1056,15 +1049,10 @@ const newOrder = ref({
 // =====================================================
 
 function getToken() {
-  return (
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken")
-  );
+  return authService.getToken("admin");
 }
 
-function getHeaders() {
-  const token = getToken();
-
+function getHeaders(token = getToken()) {
   return {
     "Content-Type": "application/json",
 
@@ -1080,41 +1068,30 @@ function getHeaders() {
 // CLEAR ADMIN SESSION
 // =====================================================
 
-function clearAdminSession() {
-  localStorage.removeItem("adminAccessToken");
-  localStorage.removeItem("adminLoggedIn");
-  localStorage.removeItem("adminUser");
-
-  sessionStorage.removeItem("adminAccessToken");
-  sessionStorage.removeItem("adminLoggedIn");
-  sessionStorage.removeItem("adminUser");
-}
-
 // =====================================================
 // API REQUEST HELPER
 // =====================================================
 
 async function request(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-
-    headers: {
-      ...getHeaders(),
-      ...(options.headers || {}),
-    },
-  });
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const message = Array.isArray(data?.message)
-      ? data.message.join(", ")
-      : data?.message;
-
-    throw new Error(message || `Request failed with status ${response.status}`);
+  let path = String(url);
+  try {
+    const resolved = new URL(url, "http://maad.local");
+    path = `${resolved.pathname}${resolved.search}`;
+  } catch {
+    path = String(url);
   }
-
-  return data;
+  const method = String(options.method || "GET").toUpperCase();
+  let body;
+  if (typeof options.body === "string") {
+    try {
+      body = JSON.parse(options.body);
+    } catch {
+      body = options.body;
+    }
+  } else {
+    body = options.body;
+  }
+  return adminPortalService.request(method, path, body);
 }
 
 // =====================================================
@@ -1228,41 +1205,17 @@ function normalizeOrder(order) {
 // =====================================================
 
 async function fetchCustomOrders() {
-  const token = getToken();
-
-  if (!token) {
-    router.replace("/admin");
-    return;
-  }
-
   loading.value = true;
   errorMessage.value = "";
 
   try {
-    const data = await request(`${API_URL}/custom-orders`);
-
-    const list = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.orders)
-        ? data.orders
-        : [];
-
-    orders.value = list.map(normalizeOrder);
+    const data = await adminPortalService.listCustomOrders();
+    orders.value = data.map(normalizeOrder);
   } catch (error) {
-    console.error("Custom orders error:", error);
+    console.error("Custom orders error");
 
     errorMessage.value = error?.message || "Unable to load custom orders.";
 
-    const message = error?.message?.toLowerCase() || "";
-
-    if (
-      message.includes("unauthorized") ||
-      message.includes("forbidden") ||
-      message.includes("invalid or expired token")
-    ) {
-      clearAdminSession();
-      router.replace("/admin");
-    }
   } finally {
     loading.value = false;
   }
@@ -1314,8 +1267,19 @@ const completedCount = computed(() => {
 // VIEW ORDER
 // =====================================================
 
-function viewOrder(order) {
-  selectedOrder.value = order;
+async function viewOrder(order) {
+  if (!order?.databaseId) {
+    selectedOrder.value = order;
+    return;
+  }
+  try {
+    selectedOrder.value = normalizeOrder(
+      await adminPortalService.getCustomOrder(order.databaseId),
+    );
+  } catch (error) {
+    errorMessage.value =
+      error?.message || "Unable to load custom order details.";
+  }
 }
 
 // =====================================================
@@ -1356,15 +1320,9 @@ async function changeStatus(order, status) {
   successMessage.value = "";
 
   try {
-    const updated = await request(
-      `${API_URL}/custom-orders/${order.databaseId}/status`,
-      {
-        method: "PATCH",
-
-        body: JSON.stringify({
-          status: databaseStatus(status),
-        }),
-      },
+    const updated = await adminPortalService.updateCustomOrderStatus(
+      order.databaseId,
+      databaseStatus(status),
     );
 
     const updatedOrder = normalizeOrder(updated);
@@ -1387,7 +1345,7 @@ async function changeStatus(order, status) {
       successMessage.value = "";
     }, 2500);
   } catch (error) {
-    console.error("Status update error:", error);
+    console.error("Status update error");
 
     order.status = previousStatus;
 
@@ -1435,7 +1393,7 @@ async function addCustomOrder() {
       "Admin-created custom orders need a customer account. Please create the customer first, then the customer can submit the custom request.",
     );
   } catch (error) {
-    console.error("Create custom order:", error);
+    console.error("Create custom order");
 
     errorMessage.value = error?.message || "Unable to create custom order.";
   } finally {
@@ -1448,7 +1406,7 @@ async function addCustomOrder() {
 // =====================================================
 
 function logout() {
-  clearAdminSession();
+  authService.logout("admin");
   router.replace("/admin");
 }
 

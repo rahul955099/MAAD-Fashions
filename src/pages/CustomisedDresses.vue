@@ -442,9 +442,19 @@
           </button>
         </div>
 
+        <div
+          v-if="catalogLoading"
+          class="flex min-h-[300px] items-center justify-center"
+          role="status"
+        >
+          <div
+            class="h-8 w-8 animate-spin rounded-full border-2 border-[#ead9d5] border-t-[#9b4056]"
+          ></div>
+        </div>
+
         <!-- EMPTY -->
         <div
-          v-if="filteredItems.length === 0"
+          v-else-if="filteredItems.length === 0"
           class="border-y border-[#e9e0dc] bg-white px-6 py-24 text-center"
         >
           <div
@@ -459,19 +469,23 @@
             Nothing here yet
           </p>
 
-          <h3 class="mt-3 font-serif text-3xl sm:text-4xl">No designs found</h3>
+          <h3 class="mt-3 font-serif text-3xl sm:text-4xl">
+            {{ catalogError ? "Unable to load collection" : "No designs found" }}
+          </h3>
 
           <p class="mx-auto mt-3 max-w-md text-sm leading-6 text-[#8a7778]">
-            Try another category or clear your filters to see the complete
-            customised collection.
+            {{
+              catalogError ||
+              "Try another category or clear your filters to see the complete customised collection."
+            }}
           </p>
 
           <button
             type="button"
             class="mt-7 bg-[#302525] px-7 py-3.5 text-[9px] font-semibold uppercase tracking-[0.17em] text-white transition hover:bg-[#9b4056]"
-            @click="clearFilters"
+            @click="catalogError ? loadCatalog() : clearFilters()"
           >
-            Clear Filters
+            {{ catalogError ? "Retry" : "Clear Filters" }}
           </button>
         </div>
 
@@ -480,6 +494,21 @@
           v-else
           class="grid grid-cols-2 gap-x-3 gap-y-12 sm:gap-x-6 sm:gap-y-16 lg:grid-cols-4 lg:gap-x-7 lg:gap-y-20"
         >
+          <div
+            v-if="catalogError"
+            class="col-span-full flex flex-wrap items-center justify-between gap-3 border border-[#d8b7bc] bg-[#fff8f6] px-4 py-3 text-sm text-[#79676a]"
+            role="alert"
+          >
+            <span>{{ catalogError }}</span>
+            <button
+              type="button"
+              class="font-semibold text-[#9b4056] underline underline-offset-4"
+              @click="loadCatalog"
+            >
+              Retry
+            </button>
+          </div>
+
           <article
             v-for="(item, index) in filteredItems"
             :key="item.id"
@@ -936,6 +965,11 @@
               ></textarea>
             </div>
 
+            <p class="text-[11px] leading-5 text-[#806d6d]">
+              Reference-image attachments are not supported for custom orders yet.
+              The separate virtual try-on photo is not attached to this request.
+            </p>
+
             <!-- SUBMIT -->
             <button
               type="submit"
@@ -1122,16 +1156,24 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
 import Navbar from "../components/Navbar.vue";
+import {
+  catalogService,
+  filterCatalogItems,
+} from "../services/catalog.js";
+import { customOrdersService } from "../services/customOrders.js";
+import { API_BASE_URL } from "../services/api.js";
 
 /* API */
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+const API_URL = API_BASE_URL;
+const router = useRouter();
 
 /* STATE */
 const products = ref([]);
 const videos = ref([]);
+const catalogLoading = ref(true);
+const catalogError = ref("");
 
 const search = ref("");
 const selectedCategory = ref("All");
@@ -1305,110 +1347,69 @@ function getProductCategory(product) {
   return product?.subCategory || product?.category || "Custom";
 }
 
-/* CUSTOM PRODUCT */
-function isCustomProduct(product) {
-  const category = normalize(product?.category);
-  const subCategory = normalize(product?.subCategory);
+/* CATALOG */
+async function loadCatalog() {
+  catalogLoading.value = true;
+  catalogError.value = "";
 
-  const customCategories = ["customised", "customized", "custom", "bespoke"];
-
-  const allowedCategories = categories.map(normalize);
-
-  return (
-    customCategories.includes(category) ||
-    allowedCategories.includes(subCategory)
-  );
-}
-
-/* PRODUCTS */
-async function fetchCustomisedProducts() {
   try {
-    const response = await fetch(`${API_URL}/products`);
+    const [productsResult, videosResult] = await Promise.allSettled([
+      catalogService.getProducts(),
+      catalogService.getStandaloneVideos(),
+    ]);
+    const errors = [];
 
-    if (!response.ok) {
-      throw new Error(`Products API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    const source = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-          ? data.data
-          : [];
-
-    products.value = source
-      .filter((product) => product?.isActive !== false)
-      .filter((product) => isCustomProduct(product))
-      .map((product) => {
+    if (productsResult.status === "fulfilled") {
+      products.value = filterCatalogItems(productsResult.value, {
+        category: "Customised",
+      }).map((product) => {
         const images = getProductImages(product);
-
         const productVideo =
-          product?.videos?.[0]?.url ||
-          product?.videos?.[0] ||
-          product?.videoUrl ||
-          product?.video ||
-          "";
+          product.videos.find((video) => typeof video?.url === "string" && video.url)
+            ?.url || "";
 
         return {
-          id: product.id ?? product._id,
-
+          id: product.id,
           name: product.name || "Custom Design",
-
-          price: Number(product.price || 0),
-
-          stock:
-            product.stock === undefined || product.stock === null
-              ? undefined
-              : Number(product.stock),
-
+          price: product.price,
+          stock: product.stock,
           category: getProductCategory(product),
-
-          subCategory: product.subCategory || "",
-
-          description: product.description || "",
-
-          image: images[0] || product.image || product.imageUrl || "",
-
-          hoverImage:
-            images[1] || images[0] || product.image || product.imageUrl || "",
-
-          fabric:
-            product.fabric || product.fabricType || product.material || "",
-
-          color: product.color || product.colour || "",
-
+          subCategory: product.subCategory,
+          description: product.description,
+          image: images[0] || "",
+          hoverImage: images[1] || images[0] || "",
+          fabric: "",
+          color: "",
           imageError: false,
           hoverImageError: false,
-
           video: productVideo,
-
           raw: product,
         };
       });
-  } catch (error) {
-    console.error("Customised products error:", error);
-    products.value = [];
-  }
-}
-
-/* VIDEOS */
-async function fetchStandaloneVideos() {
-  try {
-    const response = await fetch(`${API_URL}/products/standalone-videos`);
-
-    if (!response.ok) {
-      return;
+    } else {
+      products.value = [];
+      errors.push(
+        productsResult.reason?.message || "Products could not be loaded.",
+      );
     }
 
-    const data = await response.json();
+    if (videosResult.status === "fulfilled") {
+      videos.value = videosResult.value;
+    } else {
+      videos.value = [];
+      errors.push(
+        videosResult.reason?.message || "Videos could not be loaded.",
+      );
+    }
 
-    videos.value = Array.isArray(data) ? data : [];
+    catalogError.value = errors.join(" ");
   } catch (error) {
-    console.error("Standalone videos error:", error);
+    products.value = [];
     videos.value = [];
+    catalogError.value =
+      error?.message || "The catalog could not be loaded.";
+  } finally {
+    catalogLoading.value = false;
   }
 }
 
@@ -1450,30 +1451,18 @@ const filteredItems = computed(() => {
 
   if (selectedCategory.value === "Videos") {
     result = result.filter((item) => item.type === "video");
-  } else if (selectedCategory.value !== "All") {
-    result = result.filter(
-      (item) => normalize(item.category) === normalize(selectedCategory.value),
-    );
   }
 
-  if (selectedStyle.value !== "All") {
-    result = result.filter(
-      (item) => normalize(item.subCategory) === normalize(selectedStyle.value),
-    );
+  const selectedCatalogCategory =
+    selectedCategory.value === "Crop Top" ? "Croptop" : selectedCategory.value;
+  if (selectedCategory.value !== "All" && selectedCategory.value !== "Videos") {
+    result = filterCatalogItems(result, { category: selectedCatalogCategory });
   }
 
-  const searchTerm = normalize(search.value);
-
-  if (searchTerm) {
-    result = result.filter((item) => {
-      return (
-        normalize(item.name).includes(searchTerm) ||
-        normalize(item.category).includes(searchTerm) ||
-        normalize(item.subCategory).includes(searchTerm) ||
-        normalize(item.description).includes(searchTerm)
-      );
-    });
-  }
+  result = filterCatalogItems(result, {
+    subCategory: selectedStyle.value === "All" ? "" : selectedStyle.value,
+    search: search.value,
+  });
 
   if (sortBy.value === "price-low") {
     result.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
@@ -1608,7 +1597,7 @@ async function toggleCamera() {
       videoElement.value.srcObject = cameraStream.value;
     }
   } catch (error) {
-    console.error("Camera error:", error);
+    console.error("Camera error");
 
     tryOnError.value =
       "Unable to access your camera. Please allow camera permission or upload a photo.";
@@ -1676,7 +1665,7 @@ async function generateTryOn() {
       throw new Error("The try-on service did not return an image.");
     }
   } catch (error) {
-    console.error("Virtual try-on error:", error);
+    console.error("Virtual try-on error");
 
     tryOnError.value =
       error?.message || "Virtual try-on failed. Please try again.";
@@ -1702,6 +1691,8 @@ function closeVideo() {
 
 /* CUSTOM ORDER */
 async function submitRequest() {
+  if (submitting.value) return;
+
   requestMessage.value = "";
   requestSuccess.value = false;
 
@@ -1735,72 +1726,27 @@ async function submitRequest() {
     return;
   }
 
-  const token =
-    localStorage.getItem("token") || localStorage.getItem("accessToken");
-
-  if (!token) {
-    requestMessage.value = "Please login before submitting a custom request.";
-
-    return;
-  }
-
   try {
     submitting.value = true;
-
-    const selectedDetails = form.productId
-      ? [
-          `Selected design: ${form.productName}.`,
-          `Product ID: ${form.productId}.`,
-          `Price: ₹${Number(form.productPrice || 0).toLocaleString("en-IN")}.`,
-        ].join(" ")
-      : "";
-
-    const colourDetails = form.color ? `Preferred colour: ${form.color}.` : "";
-
-    const description = [
-      selectedDetails,
-      `Fabric: ${form.fabric}.`,
-      colourDetails,
-      form.requirements.trim(),
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    const response = await fetch(`${API_URL}/custom-orders`, {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-
-      body: JSON.stringify({
-        description,
-        dressType: form.dressType,
-        fabric: form.fabric,
-        productId: form.productId || undefined,
-        productName: form.productName || undefined,
-        productPrice: form.productPrice || undefined,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data?.message || "Unable to submit your request.");
-    }
+    const data = await customOrdersService.createCustomOrder(form);
 
     requestSuccess.value = true;
-
-    requestMessage.value =
-      "Your custom request has been submitted successfully!";
+    requestMessage.value = data.orderNumber
+      ? `Custom request ${data.orderNumber} was submitted successfully.`
+      : "Your custom request was submitted successfully.";
 
     resetForm();
   } catch (error) {
-    console.error("Custom order error:", error);
+    console.error("Custom order error");
 
     requestMessage.value =
       error?.message || "Unable to submit your request. Please try again.";
+    if (error?.status === 401) {
+      router.push({
+        name: "Login",
+        query: { redirect: "/customised-dresses" },
+      });
+    }
   } finally {
     submitting.value = false;
   }
@@ -1835,9 +1781,7 @@ function handleHoverImageError(item) {
 }
 
 /* LIFECYCLE */
-onMounted(async () => {
-  await Promise.all([fetchCustomisedProducts(), fetchStandaloneVideos()]);
-});
+onMounted(loadCatalog);
 
 onBeforeUnmount(() => {
   stopCamera();

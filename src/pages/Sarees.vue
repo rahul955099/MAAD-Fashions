@@ -45,6 +45,23 @@
           ></div>
         </div>
 
+        <!-- ERROR -->
+
+        <section
+          v-else-if="errorMessage"
+          class="mx-auto mt-16 max-w-md text-center"
+        >
+          <h2 class="font-serif text-2xl text-[#302525]">Unable to load sarees</h2>
+          <p class="mt-2 text-sm text-[#79676a]">{{ errorMessage }}</p>
+          <button
+            type="button"
+            class="mt-5 rounded-full bg-[#9b4056] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#7f3046] sm:text-sm"
+            @click="fetchSarees"
+          >
+            Retry
+          </button>
+        </section>
+
         <!-- EMPTY -->
 
         <section
@@ -230,6 +247,10 @@ import { ref, onMounted } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import Navbar from "../components/Navbar.vue";
 import { useWishlist } from "../context/WishlistContext.js";
+import {
+  catalogService,
+  filterCatalogItems,
+} from "../services/catalog.js";
 
 /* ROUTER */
 
@@ -239,16 +260,11 @@ const router = useRouter();
 
 const { toggleWishlist, isInWishlist } = useWishlist();
 
-/* API */
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
-
 /* STATE */
 
 const sarees = ref([]);
 const loading = ref(true);
+const errorMessage = ref("");
 
 /* IMAGE */
 
@@ -282,7 +298,7 @@ function formatPrice(price) {
 
 function openSaree(saree) {
   if (!saree?.id) {
-    console.error("Product ID is missing:", saree);
+    console.error("Product ID is missing");
     return;
   }
 
@@ -300,58 +316,32 @@ function handleWishlist(saree) {
 function handleImageError(saree) {
   saree.imageError = true;
 
-  console.error("Unable to load saree image:", saree.image);
+  console.error("Unable to load saree image");
 }
 
 function handleHoverImageError(saree) {
   saree.hoverImageError = true;
 
-  console.error("Unable to load saree hover image:", saree.hoverImage);
+  console.error("Unable to load saree hover image");
 }
 
 /* FETCH PRODUCTS */
 
 async function fetchSarees() {
   loading.value = true;
+  errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/products`);
+    const products = await catalogService.getProducts();
 
-    if (!response.ok) {
-      throw new Error(`Products API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    const products = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-          ? data.data
-          : [];
-
-    sarees.value = products
-      .filter((product) => product?.isActive !== false)
-      .filter((product) => {
-        const category = String(product.category || "")
-          .toLowerCase()
-          .trim();
-
-        return (
-          category === "saree" ||
-          category === "sarees" ||
-          category.includes("saree")
-        );
-      })
+    sarees.value = filterCatalogItems(products, { category: "Sarees" })
       .map((product) => ({
-        id: product.id ?? product._id,
+        id: product.id,
         name: product.name || "Saree",
-        description: product.description || "",
-        price: Number(product.price || 0),
+        description: product.description,
+        price: product.price,
         category: product.category || "Sarees",
-
-        stock: Number(product.stock ?? 0),
+        stock: product.stock,
 
         image: getProductImage(product, 0),
 
@@ -360,17 +350,14 @@ async function fetchSarees() {
         imageError: false,
         hoverImageError: false,
 
-        images: product.images || [],
-        videos: product.videos || [],
+        images: product.images,
+        videos: product.videos,
       }));
-
-    console.log("Sarees loaded:", sarees.value);
   } catch (error) {
-    console.error("Error loading sarees:", error);
-
+    console.error("Error loading sarees");
     sarees.value = [];
-
-    alert("Unable to load sarees from the server.");
+    errorMessage.value =
+      error?.message || "Please check your connection and try again.";
   } finally {
     loading.value = false;
   }

@@ -144,31 +144,20 @@
 
 <script setup>
 import { onMounted, ref } from "vue";
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+import { adminPortalService } from "../../services/adminPortal.js";
 
 const messages = ref([]);
 const loading = ref(false);
 const errorMessage = ref("");
-
 const fetchMessages = async () => {
   loading.value = true;
   errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/contact`);
-
-    const data = await response.json().catch(() => []);
-
-    if (!response.ok) {
-      throw new Error(data?.message || "Unable to load contact messages.");
-    }
-
+    const data = await adminPortalService.listContacts();
     messages.value = Array.isArray(data) ? data : [];
   } catch (error) {
-    console.error("Contact messages error:", error);
+    console.error("Contact messages error");
 
     errorMessage.value = error?.message || "Unable to load contact messages.";
   } finally {
@@ -186,19 +175,10 @@ const deleteMessage = async (id) => {
   }
 
   try {
-    const response = await fetch(`${API_URL}/contact/${id}`, {
-      method: "DELETE",
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(data?.message || "Unable to delete this message.");
-    }
-
+    await adminPortalService.deleteContact(id);
     messages.value = messages.value.filter((message) => message.id !== id);
   } catch (error) {
-    console.error("Delete contact message error:", error);
+    console.error("Delete contact message error");
 
     errorMessage.value = error?.message || "Unable to delete the message.";
   }

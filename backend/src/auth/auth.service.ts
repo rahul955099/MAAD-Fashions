@@ -1,16 +1,18 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
-import { randomBytes } from 'crypto';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { Prisma } from '../generated/prisma/client';
 
 @Injectable()
 export class AuthService {
@@ -25,9 +27,10 @@ export class AuthService {
 
   async register(registerDto: RegisterDto) {
     const { name, email, password, phone } = registerDto;
+    const normalizedEmail = email.trim().toLowerCase();
 
     const existingUser = await this.prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
+      where: { email: normalizedEmail },
     });
 
     if (existingUser) {
@@ -36,23 +39,34 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(password, 12);
 
-    const user = await this.prisma.user.create({
-      data: {
-        name,
-        email: email.trim().toLowerCase(),
-        phone,
-        passwordHash,
-        role: 'CUSTOMER',
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        role: true,
-        createdAt: true,
-      },
-    });
+    const user = await this.prisma.user
+      .create({
+        data: {
+          name: name.trim(),
+          email: normalizedEmail,
+          phone: phone?.trim() || null,
+          passwordHash,
+          role: 'CUSTOMER',
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          role: true,
+          createdAt: true,
+        },
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          throw new ConflictException('Email is already registered');
+        }
+
+        throw error;
+      });
 
     return {
       message: 'Customer registered successfully',
@@ -158,98 +172,60 @@ export class AuthService {
     };
   }
 
-  // ==========================================
-  // FORGOT PASSWORD
-  // ==========================================
-
-  async forgotPassword(email: string) {
+  async getCurrentUser(userId: number) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        email: email.trim().toLowerCase(),
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        createdAt: true,
       },
     });
 
     if (!user) {
-      return {
-        message:
-          'If an account exists with this email, password reset instructions have been sent.',
-      };
+      throw new UnauthorizedException('User account is no longer available.');
     }
 
-    const resetToken = randomBytes(32).toString('hex');
+    return user;
+  }
 
-    const resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
+  // ==========================================
+  // FORGOT PASSWORD
+  // ==========================================
 
-    await this.prisma.user.update({
-      where: {
-        id: user.id,
-      },
-      data: {
-        resetPasswordToken: resetToken,
-        resetPasswordExpires,
-      },
-    });
-
-    return {
-      message: 'Password reset request created successfully.',
-      resetToken,
-    };
+  forgotPassword() {
+    throw new ServiceUnavailableException(
+      'Password reset delivery is not configured.',
+    );
   }
 
   // ==========================================
   // RESET PASSWORD
   // ==========================================
 
-  async resetPassword(token: string, newPassword: string) {
-    const user = await this.prisma.user.findFirst({
-      where: {
-        resetPasswordToken: token,
-        resetPasswordExpires: {
-          gt: new Date(),
-        },
-      },
-    });
-
-    if (!user) {
-      throw new UnauthorizedException(
-        'Invalid or expired password reset token',
-      );
-    }
-
-    const passwordHash = await bcrypt.hash(newPassword, 12);
-
-    await this.prisma.user.update({
-      where: {
-        id: user.id,
-      },
-      data: {
-        passwordHash,
-        resetPasswordToken: null,
-        resetPasswordExpires: null,
-      },
-    });
-
-    return {
-      message: 'Password has been reset successfully.',
-    };
+  resetPassword() {
+    throw new ServiceUnavailableException(
+      'Password reset delivery is not configured.',
+    );
   }
   // ==========================================
   // CHANGE PASSWORD
   // ==========================================
 
   async changePassword(
-    email: string,
+    userId: number,
     currentPassword: string,
     newPassword: string,
   ) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        email: email.trim().toLowerCase(),
-      },
+      where: { id: userId },
     });
 
     if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('User account is no longer available.');
     }
 
     const passwordMatches = await bcrypt.compare(
@@ -261,9 +237,14 @@ export class AuthService {
       throw new UnauthorizedException('Current password is incorrect');
     }
 
-    if (!newPassword || newPassword.length < 6) {
-      throw new UnauthorizedException(
-        'New password must be at least 6 characters',
+    if (
+      !newPassword ||
+      newPassword.length < 8 ||
+      newPassword.length > 72 ||
+      !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(newPassword)
+    ) {
+      throw new BadRequestException(
+        'New password must be 8 to 72 characters and include uppercase, lowercase, and numeric characters.',
       );
     }
 
@@ -280,36 +261,6 @@ export class AuthService {
 
     return {
       message: 'Password changed successfully',
-    };
-  }
-  async resetAdminPassword(email: string, newPassword: string) {
-    const user = await this.prisma.user.findUnique({
-      where: {
-        email: email.trim().toLowerCase(),
-      },
-    });
-
-    if (!user) {
-      throw new UnauthorizedException('Admin account not found');
-    }
-
-    if (user.role !== 'ADMIN') {
-      throw new UnauthorizedException('This account is not an admin');
-    }
-
-    const passwordHash = await bcrypt.hash(newPassword, 12);
-
-    await this.prisma.user.update({
-      where: {
-        id: user.id,
-      },
-      data: {
-        passwordHash,
-      },
-    });
-
-    return {
-      message: 'Admin password reset successfully',
     };
   }
 }

@@ -855,12 +855,12 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { authService } from "../../services/auth.js";
+import { adminPortalService } from "../../services/adminPortal.js";
+import { API_BASE_URL } from "../../services/api.js";
 
 const router = useRouter();
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+const API_URL = API_BASE_URL;
 
 const sidebarOpen = ref(false);
 
@@ -880,15 +880,10 @@ const updatingOrderId = ref(null);
 // ============================================================
 
 function getToken() {
-  return (
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken")
-  );
+  return authService.getToken("admin");
 }
 
-function getHeaders() {
-  const token = getToken();
-
+function getHeaders(token = getToken()) {
   return {
     "Content-Type": "application/json",
     ...(token
@@ -1094,36 +1089,10 @@ async function fetchOrders() {
   errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/orders`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-
-    if (response.status === 401 || response.status === 403) {
-      throw new Error(
-        "You are not authorized to view orders. Please login again.",
-      );
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-
-      const message = Array.isArray(errorData?.message)
-        ? errorData.message.join(", ")
-        : errorData?.message;
-
-      throw new Error(message || "Failed to load orders.");
-    }
-
-    const data = await response.json();
-
-    if (!Array.isArray(data)) {
-      throw new Error("Invalid orders response from server.");
-    }
-
+    const data = await adminPortalService.listOrders();
     orders.value = data.map(formatOrder);
   } catch (error) {
-    console.error("Orders fetch error:", error);
+    console.error("Orders fetch error");
 
     errorMessage.value =
       error?.message ||
@@ -1195,7 +1164,8 @@ async function updateOrderStatus(order) {
   }
 
   if (!order.databaseId) {
-    console.error("Order database ID is missing.", order);
+    errorMessage.value =
+      "Unable to update order status because its database ID is missing.";
 
     return;
   }
@@ -1205,32 +1175,10 @@ async function updateOrderStatus(order) {
   updatingOrderId.value = order.databaseId;
 
   try {
-    const response = await fetch(
-      `${API_URL}/orders/${order.databaseId}/status`,
-      {
-        method: "PATCH",
-        headers: getHeaders(),
-        body: JSON.stringify({
-          status: newStatus,
-        }),
-      },
+    const updatedOrder = await adminPortalService.updateOrderStatus(
+      order.databaseId,
+      newStatus,
     );
-
-    if (response.status === 401 || response.status === 403) {
-      throw new Error("You are not authorized to update orders.");
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-
-      const message = Array.isArray(errorData?.message)
-        ? errorData.message.join(", ")
-        : errorData?.message;
-
-      throw new Error(message || "Failed to update order status.");
-    }
-
-    const updatedOrder = await response.json();
 
     const formattedOrder = formatOrder(updatedOrder);
 
@@ -1251,7 +1199,7 @@ async function updateOrderStatus(order) {
       selectedOrder.value = formattedOrder;
     }
   } catch (error) {
-    console.error("Order status update error:", error);
+    console.error("Order status update error");
 
     alert(error?.message || "Unable to update order status.");
 
@@ -1328,14 +1276,7 @@ function paymentClass(payment) {
 // ============================================================
 
 function logout() {
-  localStorage.removeItem("adminAccessToken");
-
-  sessionStorage.removeItem("adminAccessToken");
-
-  localStorage.removeItem("adminLoggedIn");
-
-  sessionStorage.removeItem("adminLoggedIn");
-
+  authService.logout("admin");
   router.push("/admin");
 }
 

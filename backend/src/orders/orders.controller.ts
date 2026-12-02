@@ -18,6 +18,14 @@ import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+
+type AuthenticatedRequest = Request & {
+  user?: {
+    sub?: number;
+  };
+};
 
 @Controller('orders')
 export class OrdersController {
@@ -29,19 +37,14 @@ export class OrdersController {
 
   @UseGuards(JwtAuthGuard)
   @Post()
-  async createOrder(@Req() req: Request, @Body() data: any) {
-    const user = req.user as {
-      id?: number;
-      sub?: number;
-    };
-
-    const userId = user?.id ?? user?.sub;
-
-    if (!userId) {
-      throw new UnauthorizedException('Please login first.');
-    }
-
-    return this.ordersService.createOrder(Number(userId), data);
+  async createOrder(
+    @Req() req: AuthenticatedRequest,
+    @Body() data: CreateOrderDto,
+  ) {
+    return this.ordersService.createOrder(
+      this.getAuthenticatedUserId(req),
+      data,
+    );
   }
 
   // ============================================================
@@ -62,19 +65,8 @@ export class OrdersController {
 
   @UseGuards(JwtAuthGuard)
   @Get('my-orders')
-  async getMyOrders(@Req() req: Request) {
-    const user = req.user as {
-      id?: number;
-      sub?: number;
-    };
-
-    const userId = user?.id ?? user?.sub;
-
-    if (!userId) {
-      throw new UnauthorizedException('Please login first.');
-    }
-
-    return this.ordersService.getMyOrders(Number(userId));
+  async getMyOrders(@Req() req: AuthenticatedRequest) {
+    return this.ordersService.getMyOrders(this.getAuthenticatedUserId(req));
   }
 
   // ============================================================
@@ -87,8 +79,22 @@ export class OrdersController {
   @Patch(':id/status')
   async updateOrderStatus(
     @Param('id', ParseIntPipe) id: number,
-    @Body('status') status: string,
+    @Body() body: UpdateOrderStatusDto,
   ) {
-    return this.ordersService.updateOrderStatus(id, status);
+    return this.ordersService.updateOrderStatus(id, body.status);
+  }
+
+  private getAuthenticatedUserId(req: AuthenticatedRequest): number {
+    const userId = req.user?.sub;
+
+    if (
+      typeof userId !== 'number' ||
+      !Number.isSafeInteger(userId) ||
+      userId < 1
+    ) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    return userId;
   }
 }

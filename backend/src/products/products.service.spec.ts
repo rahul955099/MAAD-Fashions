@@ -1,18 +1,264 @@
+import {
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+
+import { PrismaService } from '../prisma/prisma.service';
+import { CloudinaryService } from './cloudinary.service';
+import { ProductInputDto } from './dto/product-input.dto';
 import { ProductsService } from './products.service';
 
 describe('ProductsService', () => {
   let service: ProductsService;
+  let prisma: {
+    product: {
+      findMany: jest.Mock;
+      findUnique: jest.Mock;
+      create: jest.Mock;
+      update: jest.Mock;
+      delete: jest.Mock;
+    };
+    productImage: {
+      deleteMany: jest.Mock;
+      createMany: jest.Mock;
+      update: jest.Mock;
+      create: jest.Mock;
+    };
+    productVideo: {
+      findMany: jest.Mock;
+      create: jest.Mock;
+      deleteMany: jest.Mock;
+      findUnique: jest.Mock;
+      delete: jest.Mock;
+    };
+  };
+  let cloudinary: {
+    uploadImage: jest.Mock;
+    uploadVideo: jest.Mock;
+  };
 
   beforeEach(async () => {
+    prisma = {
+      product: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
+      productImage: {
+        deleteMany: jest.fn(),
+        createMany: jest.fn(),
+        update: jest.fn(),
+        create: jest.fn(),
+      },
+      productVideo: {
+        findMany: jest.fn(),
+        create: jest.fn(),
+        deleteMany: jest.fn(),
+        findUnique: jest.fn(),
+        delete: jest.fn(),
+      },
+    };
+    cloudinary = {
+      uploadImage: jest.fn(),
+      uploadVideo: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ProductsService],
+      providers: [
+        ProductsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: CloudinaryService, useValue: cloudinary },
+      ],
     }).compile();
 
     service = module.get<ProductsService>(ProductsService);
   });
 
+  const validProduct = (): ProductInputDto =>
+    ({
+      name: 'Silk Dress',
+      description: 'Hand-finished dress',
+      price: 1299.5,
+      category: 'Dresses',
+      stock: 4,
+      status: 'Active',
+      images: [
+        {
+          url: 'https://res.cloudinary.com/example/image/upload/dress.jpg',
+          publicId: 'dress',
+        },
+      ],
+    });
+
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('lists only active products for public retrieval', async () => {
+    prisma.product.findMany.mockResolvedValue([]);
+
+    await service.findAll();
+
+    expect(prisma.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { isActive: true } }),
+    );
+  });
+
+  it('creates a normalized product with validated image URLs', async () => {
+    const createdProduct = { id: 1, name: 'Silk Dress', isActive: true };
+    prisma.product.create.mockResolvedValue(createdProduct);
+
+    await expect(service.create(validProduct())).resolves.toEqual(
+      createdProduct,
+    );
+
+    const createCall = prisma.product.create.mock.calls[0][0];
+    expect(createCall.data).toMatchObject({
+      name: 'Silk Dress',
+      price: 1299.5,
+      category: 'Dresses',
+      stock: 4,
+      isActive: true,
+      images: {
+        create: [
+          {
+            url: 'https://res.cloudinary.com/example/image/upload/dress.jpg',
+            publicId: 'dress',
+            altText: 'Silk Dress',
+          },
+        ],
+      },
+    });
+  });
+
+  it('rejects invalid price, stock, category, subcategory, or image URL before writing', async () => {
+    await expect(
+      service.create({ ...validProduct(), price: -1 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create({ ...validProduct(), stock: -1 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create({ ...validProduct(), category: 'Unknown' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create({
+        ...validProduct(),
+        category: 'Kids Wear',
+        subCategory: 'Fabric',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create({
+        ...validProduct(),
+        images: [{ url: 'http://example.com/image.jpg' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.product.create).not.toHaveBeenCalled();
+  });
+
+  it('preserves stock when an update omits it and returns a product saved as draft', async () => {
+    const existingProduct = {
+      id: 1,
+      name: 'Silk Dress',
+      price: 1299.5,
+      category: 'Dresses',
+      stock: 7,
+      isActive: true,
+      images: [],
+      videos: [],
+    };
+    const updatedProduct = { ...existingProduct, isActive: false };
+    prisma.product.findUnique
+      .mockResolvedValueOnce(existingProduct)
+      .mockResolvedValueOnce(updatedProduct);
+    prisma.product.update.mockResolvedValue(updatedProduct);
+
+    await expect(
+      service.update(1, {
+        ...validProduct(),
+        stock: undefined,
+        images: undefined,
+        status: 'Draft',
+      }),
+    ).resolves.toEqual(updatedProduct);
+
+    expect(prisma.product.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ stock: 7, isActive: false }),
+      }),
+    );
+  });
+
+  it('does not physically delete products referenced by existing orders', async () => {
+    prisma.product.findUnique.mockResolvedValue({
+      id: 1,
+      _count: { orderItems: 2 },
+    });
+
+    await expect(service.remove(1)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.product.delete).not.toHaveBeenCalled();
+  });
+
+  it('deletes products that are not referenced by orders', async () => {
+    prisma.product.findUnique.mockResolvedValue({
+      id: 1,
+      _count: { orderItems: 0 },
+    });
+    prisma.product.delete.mockResolvedValue({});
+
+    await expect(service.remove(1)).resolves.toMatchObject({ success: true });
+    expect(prisma.product.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+  });
+
+  it('rejects a MIME-spoofed image before calling the media provider', async () => {
+    await expect(
+      service.uploadImage({
+        buffer: Buffer.from('not-an-image'),
+        mimetype: 'image/png',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(cloudinary.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('accepts a PNG signature and forwards it to the mocked media provider', async () => {
+    const buffer = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    cloudinary.uploadImage.mockResolvedValue({
+      secure_url: 'https://res.cloudinary.com/example/image/upload/test.png',
+      public_id: 'test',
+    });
+
+    await expect(
+      service.uploadImage({ buffer, mimetype: 'image/png' }),
+    ).resolves.toMatchObject({
+      success: true,
+      url: 'https://res.cloudinary.com/example/image/upload/test.png',
+    });
+    expect(cloudinary.uploadImage).toHaveBeenCalledWith({
+      buffer,
+      mimetype: 'image/png',
+    });
+  });
+
+  it('rejects image buffers larger than the upload limit', async () => {
+    const oversizedBuffer = Buffer.alloc(5 * 1024 * 1024 + 1);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(
+      oversizedBuffer,
+    );
+
+    await expect(
+      service.uploadImage({
+        buffer: oversizedBuffer,
+        mimetype: 'image/png',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(cloudinary.uploadImage).not.toHaveBeenCalled();
   });
 });

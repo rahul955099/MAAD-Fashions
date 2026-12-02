@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { createThrottlerStorage } from './security/throttler-storage';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -23,6 +25,12 @@ import { ContactModule } from './contact/contact.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+    }),
+    ThrottlerModule.forRootAsync({
+      useFactory: () => ({
+        throttlers: [{ ttl: 60_000, limit: 5 }],
+        storage: createThrottlerStorage(),
+      }),
     }),
 
     PrismaModule,

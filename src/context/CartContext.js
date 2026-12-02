@@ -2,41 +2,81 @@ import { reactive, computed } from "vue";
 
 const STORAGE_KEY = "maad_cart";
 
-/* =========================================
-   LOAD CART FROM LOCAL STORAGE
-========================================= */
+export function parseStoredCart(value) {
+  if (!value) {
+    return { items: [], error: "", recoveryRequired: false };
+  }
 
-function loadCart() {
   try {
-    const savedCart = localStorage.getItem(STORAGE_KEY);
-
-    if (!savedCart) {
-      return [];
-    }
-
-    const parsedCart = JSON.parse(savedCart);
-
+    const parsedCart = JSON.parse(value);
     if (!Array.isArray(parsedCart)) {
-      return [];
+      return {
+        items: [],
+        error: "Saved cart data is not a product list. Recover it before checkout.",
+        recoveryRequired: true,
+      };
     }
 
-    return parsedCart.map((item) => ({
-      ...item,
-      quantity: Number(item.quantity || 1),
-      size: item.size || "",
-    }));
-  } catch (error) {
-    console.error("Unable to load cart:", error);
-    return [];
+    return {
+      items: parsedCart.map((item, index) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) {
+          return {
+            id: `invalid-cart-item-${index}`,
+            name: "Unrecognized saved cart item",
+            quantity: null,
+            size: "",
+            __invalidCartItem: true,
+            originalValue: item,
+          };
+        }
+
+        const quantity = Number(item.quantity);
+        return {
+          ...item,
+          id: item.id ?? `invalid-cart-item-${index}`,
+          quantity:
+            Number.isSafeInteger(quantity) && quantity > 0
+              ? quantity
+              : item.quantity,
+          size: typeof item.size === "string" ? item.size : "",
+        };
+      }),
+      error: "",
+      recoveryRequired: false,
+    };
+  } catch {
+    return {
+      items: [],
+      error: "Saved cart data could not be read. Recover it before checkout.",
+      recoveryRequired: true,
+    };
   }
 }
 
-/* =========================================
-   CART STATE
-========================================= */
+function loadCart() {
+  try {
+    if (typeof globalThis.localStorage === "undefined") {
+      return {
+        items: [],
+        error: "Cart storage is unavailable in this browser.",
+        recoveryRequired: false,
+      };
+    }
+    return parseStoredCart(globalThis.localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return {
+      items: [],
+      error: "Saved cart data could not be read. Recover it before checkout.",
+      recoveryRequired: true,
+    };
+  }
+}
 
+const initialCart = loadCart();
 const cart = reactive({
-  items: loadCart(),
+  items: initialCart.items,
+  error: initialCart.error,
+  recoveryRequired: initialCart.recoveryRequired,
 });
 
 /* =========================================
@@ -45,9 +85,20 @@ const cart = reactive({
 
 function saveCart() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cart.items));
-  } catch (error) {
-    console.error("Unable to save cart:", error);
+    if (cart.recoveryRequired) {
+      return false;
+    }
+    if (typeof globalThis.localStorage === "undefined") {
+      cart.error = "Cart storage is unavailable in this browser.";
+      return false;
+    }
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(cart.items));
+    cart.error = "";
+    return true;
+  } catch {
+    console.error("Unable to save cart");
+    cart.error = "Your cart could not be saved in this browser.";
+    return false;
   }
 }
 
@@ -56,12 +107,18 @@ function saveCart() {
 ========================================= */
 
 const addToCart = (product) => {
+  if (cart.recoveryRequired) return false;
+
   const existingItem = cart.items.find(
     (item) => String(item.id) === String(product.id),
   );
 
   if (existingItem) {
-    existingItem.quantity += 1;
+    const quantity = Number(existingItem.quantity);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity >= 99) {
+      return false;
+    }
+    existingItem.quantity = quantity + 1;
   } else {
     cart.items.push({
       ...product,
@@ -70,7 +127,7 @@ const addToCart = (product) => {
     });
   }
 
-  saveCart();
+  return saveCart();
 };
 
 /* =========================================
@@ -78,14 +135,17 @@ const addToCart = (product) => {
 ========================================= */
 
 const removeFromCart = (productId) => {
+  if (cart.recoveryRequired) return false;
+
   const index = cart.items.findIndex(
     (item) => String(item.id) === String(productId),
   );
 
   if (index !== -1) {
     cart.items.splice(index, 1);
-    saveCart();
+    return saveCart();
   }
+  return false;
 };
 
 /* =========================================
@@ -93,12 +153,19 @@ const removeFromCart = (productId) => {
 ========================================= */
 
 const increaseQuantity = (productId) => {
+  if (cart.recoveryRequired) return false;
+
   const item = cart.items.find((item) => String(item.id) === String(productId));
 
   if (item) {
-    item.quantity += 1;
-    saveCart();
+    const quantity = Number(item.quantity);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity >= 99) {
+      return false;
+    }
+    item.quantity = quantity + 1;
+    return saveCart();
   }
+  return false;
 };
 
 /* =========================================
@@ -106,18 +173,25 @@ const increaseQuantity = (productId) => {
 ========================================= */
 
 const decreaseQuantity = (productId) => {
+  if (cart.recoveryRequired) return false;
+
   const item = cart.items.find((item) => String(item.id) === String(productId));
 
-  if (!item) return;
+  if (!item) return false;
 
-  if (item.quantity > 1) {
-    item.quantity -= 1;
-  } else {
-    removeFromCart(productId);
-    return;
+  const quantity = Number(item.quantity);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
+    return false;
   }
 
-  saveCart();
+  if (quantity > 1) {
+    item.quantity = quantity - 1;
+  } else {
+    removeFromCart(productId);
+    return true;
+  }
+
+  return saveCart();
 };
 
 /* =========================================
@@ -125,13 +199,15 @@ const decreaseQuantity = (productId) => {
 ========================================= */
 
 const setItemSize = (productId, size) => {
+  if (cart.recoveryRequired) return false;
+
   const item = cart.items.find((item) => String(item.id) === String(productId));
 
-  if (!item) return;
+  if (!item) return false;
 
   item.size = size;
 
-  saveCart();
+  return saveCart();
 };
 
 /* =========================================
@@ -140,8 +216,9 @@ const setItemSize = (productId, size) => {
 
 const clearCart = () => {
   cart.items.splice(0, cart.items.length);
-
-  saveCart();
+  cart.error = "";
+  cart.recoveryRequired = false;
+  return saveCart();
 };
 
 /* =========================================
@@ -155,10 +232,10 @@ const cartItems = computed(() => cart.items);
 ========================================= */
 
 const cartCount = computed(() => {
-  return cart.items.reduce(
-    (total, item) => total + Number(item.quantity || 0),
-    0,
-  );
+  return cart.items.reduce((total, item) => {
+    const quantity = Number(item?.quantity);
+    return total + (Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 0);
+  }, 0);
 });
 
 /* =========================================
@@ -166,11 +243,19 @@ const cartCount = computed(() => {
 ========================================= */
 
 const cartTotal = computed(() => {
-  return cart.items.reduce(
-    (total, item) =>
-      total + Number(item.price || 0) * Number(item.quantity || 0),
-    0,
-  );
+  return cart.items.reduce((total, item) => {
+    const price = Number(item?.price);
+    const quantity = Number(item?.quantity);
+    if (
+      !Number.isFinite(price) ||
+      price < 0 ||
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1
+    ) {
+      return total;
+    }
+    return total + price * quantity;
+  }, 0);
 });
 
 /* =========================================
@@ -182,6 +267,8 @@ export function useCart() {
     cartItems,
     cartCount,
     cartTotal,
+    cartError: computed(() => cart.error),
+    cartRecoveryRequired: computed(() => cart.recoveryRequired),
 
     addToCart,
     removeFromCart,

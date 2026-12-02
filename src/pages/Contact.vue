@@ -208,6 +208,7 @@
                       v-model="form.name"
                       type="text"
                       placeholder="Enter your name"
+                      maxlength="100"
                       required
                       class="w-full rounded-xl border border-[#ead7da] bg-[#fffafa] px-4 py-3 text-sm text-[#302525] outline-none transition placeholder:text-[#b9aaad] focus:border-[#b83259] focus:ring-2 focus:ring-[#b83259]/10 sm:py-3.5"
                     />
@@ -226,6 +227,7 @@
                       v-model="form.email"
                       type="email"
                       placeholder="you@example.com"
+                      maxlength="254"
                       required
                       class="w-full rounded-xl border border-[#ead7da] bg-[#fffafa] px-4 py-3 text-sm text-[#302525] outline-none transition placeholder:text-[#b9aaad] focus:border-[#b83259] focus:ring-2 focus:ring-[#b83259]/10 sm:py-3.5"
                     />
@@ -244,6 +246,7 @@
                       v-model="form.message"
                       rows="4"
                       placeholder="Tell us how we can help..."
+                      maxlength="5000"
                       required
                       class="w-full resize-none rounded-xl border border-[#ead7da] bg-[#fffafa] px-4 py-3 text-sm text-[#302525] outline-none transition placeholder:text-[#b9aaad] focus:border-[#b83259] focus:ring-2 focus:ring-[#b83259]/10 sm:py-3.5"
                     ></textarea>
@@ -317,12 +320,7 @@
 
 <script setup>
 import { reactive, ref } from "vue";
-
-/* API */
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
+import { contactService } from "../services/contact.js";
 
 /* FORM */
 
@@ -341,55 +339,22 @@ const errorMessage = ref("");
 /* SUBMIT */
 
 const submitContactForm = async () => {
+  if (isSubmitting.value) return;
+
   successMessage.value = "";
   errorMessage.value = "";
-
-  if (!form.name.trim()) {
-    errorMessage.value = "Please enter your name.";
-    return;
-  }
-
-  if (!form.email.trim()) {
-    errorMessage.value = "Please enter your email address.";
-    return;
-  }
-
-  if (!form.message.trim()) {
-    errorMessage.value = "Please enter your message.";
-    return;
-  }
 
   isSubmitting.value = true;
 
   try {
-    const response = await fetch(`${API_URL}/contact`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: form.name.trim(),
-        email: form.email.trim(),
-        message: form.message.trim(),
-      }),
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok || data?.success === false) {
-      throw new Error(
-        data?.message || `Unable to send message. Status: ${response.status}`,
-      );
-    }
-
-    successMessage.value =
-      data?.message || "Your message has been sent successfully.";
+    await contactService.submit(form);
+    successMessage.value = "Your message has been received.";
 
     form.name = "";
     form.email = "";
     form.message = "";
   } catch (error) {
-    console.error("Contact form error:", error);
+    console.error("Contact form error");
 
     errorMessage.value =
       error?.message || "Unable to send your message. Please try again.";
