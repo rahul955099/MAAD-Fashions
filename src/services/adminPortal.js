@@ -1,4 +1,4 @@
-import { api, ApiError, ApiNetworkError } from "./api.js";
+import { api } from "./api.js";
 import { authService } from "./auth.js";
 
 export const ORDER_STATUSES = [

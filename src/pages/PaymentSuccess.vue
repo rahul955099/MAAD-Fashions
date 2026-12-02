@@ -375,7 +375,7 @@ function getProductPrice(item) {
     : 0;
 }
 
-function getConfettiStyle(index) {
+function getConfettiStyle() {
   const left = Math.random() * 100;
   const delay = Math.random() * 0.5;
   const duration = 2.5 + Math.random() * 2;

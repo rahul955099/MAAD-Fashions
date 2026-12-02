@@ -1048,51 +1048,9 @@ const newOrder = ref({
 // TOKEN
 // =====================================================
 
-function getToken() {
-  return authService.getToken("admin");
-}
-
-function getHeaders(token = getToken()) {
-  return {
-    "Content-Type": "application/json",
-
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-}
-
 // =====================================================
 // CLEAR ADMIN SESSION
 // =====================================================
-
-// =====================================================
-// API REQUEST HELPER
-// =====================================================
-
-async function request(url, options = {}) {
-  let path = String(url);
-  try {
-    const resolved = new URL(url, "http://maad.local");
-    path = `${resolved.pathname}${resolved.search}`;
-  } catch {
-    path = String(url);
-  }
-  const method = String(options.method || "GET").toUpperCase();
-  let body;
-  if (typeof options.body === "string") {
-    try {
-      body = JSON.parse(options.body);
-    } catch {
-      body = options.body;
-    }
-  } else {
-    body = options.body;
-  }
-  return adminPortalService.request(method, path, body);
-}
 
 // =====================================================
 // FORMAT STATUS FROM DATABASE

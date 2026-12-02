@@ -748,7 +748,7 @@ function checkDelivery() {
 
 /* IMAGE ERROR */
 
-function handleImageError(index) {
+function handleImageError() {
   console.error("Unable to load product image");
 }
 

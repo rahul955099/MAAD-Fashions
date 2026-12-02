@@ -879,21 +879,6 @@ const updatingOrderId = ref(null);
 // AUTH
 // ============================================================
 
-function getToken() {
-  return authService.getToken("admin");
-}
-
-function getHeaders(token = getToken()) {
-  return {
-    "Content-Type": "application/json",
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-}
-
 // ============================================================
 // STATUS HELPERS
 // ============================================================

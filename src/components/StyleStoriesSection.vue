@@ -384,7 +384,7 @@ const loadStories = async () => {
     const data = await response.json();
 
     stories.value = Array.isArray(data) ? data : [];
-  } catch (error) {
+  } catch {
     console.error("Style Stories error");
 
     stories.value = [];

@@ -1376,7 +1376,7 @@ async function loadActiveStall() {
     stall.location = data.location || "";
 
     stallPlanned.value = true;
-  } catch (error) {
+  } catch {
     console.error("Unable to load active stall");
 
     stallPlanned.value = false;
@@ -1471,7 +1471,7 @@ async function loadLargeCollectionImages() {
         title: item.title || "",
         subtitle: item.subtitle || "",
       }));
-  } catch (error) {
+  } catch {
     console.error("Unable to load large collection images");
 
     largeCollectionImages.value = [];
@@ -1562,6 +1562,8 @@ function getProductImage(product) {
   return "";
 }
 
+// Kept for the product quick-view modal, which currently has no trigger.
+// eslint-disable-next-line no-unused-vars -- pending decision on quick view
 function getAllProductImages(product) {
   const result = [];
 
@@ -1805,6 +1807,8 @@ function getHomeProductLink(product) {
 }
 
 /* OPEN PRODUCT */
+// Opens the quick-view modal above. Nothing calls it yet (see audit notes).
+// eslint-disable-next-line no-unused-vars -- pending decision on quick view
 function openProduct(product) {
   selectedProduct.value = product;
 

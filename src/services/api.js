@@ -66,6 +66,8 @@ function getServerMessage(body, statusText) {
     : typeof message === "string"
       ? message
       : "";
+  // Intentionally strips control characters from server-provided messages.
+  // eslint-disable-next-line no-control-regex
   const safeMessage = text.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 
   return (safeMessage || statusText || "Request failed").slice(0, 500);

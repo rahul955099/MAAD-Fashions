@@ -539,17 +539,6 @@ const filters = [
   { label: "Featured", value: "FEATURED" },
 ];
 
-const getAdminToken = () => {
-  return authService.getToken("admin");
-};
-
-const authHeaders = (token = getAdminToken()) => {
-  return {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-};
-
 const fetchStories = async () => {
   loading.value = true;
   errorMessage.value = "";
