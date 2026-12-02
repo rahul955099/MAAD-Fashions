@@ -3,7 +3,14 @@
 MAAD Fashions is a Vue 3/Vite storefront with a NestJS API and PostgreSQL
 database accessed through Prisma 7.
 
-## Local development
+## Run the complete website locally (recommended)
+
+See [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md). It sets up an
+isolated PostgreSQL + Redis with Docker and runs the full site at
+http://localhost:5173. Deployment preparation (not yet executed) is in
+[docs/DEPLOYMENT_PREPARATION.md](docs/DEPLOYMENT_PREPARATION.md).
+
+## Local development (manual)
 
 Install the frontend dependencies from the repository root:
 
