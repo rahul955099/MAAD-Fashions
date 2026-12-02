@@ -20,11 +20,8 @@ npm run dev
 ```
 
 The storefront runs at `http://localhost:5173`. Local development falls back
-to `http://127.0.0.1:3000`. Production builds require `VITE_API_URL` to be set
-to the deployed API base URL; when it is missing, the build falls back to the
-placeholder `https://api-url-not-set.example.com` and logs a warning, and the
-storefront shows a console warning instead of connecting to a real API. Set
-`VITE_API_URL` in the deploy environment to remove the placeholder.
+to `http://127.0.0.1:3000`; production builds require `VITE_API_URL` to be set
+to the deployed API base URL.
 
 Install and run the API separately:
 
