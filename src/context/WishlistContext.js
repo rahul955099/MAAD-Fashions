@@ -21,8 +21,8 @@ function loadWishlist() {
     }
 
     return parsedWishlist;
-  } catch (error) {
-    console.error("Unable to load wishlist:", error);
+  } catch {
+    console.error("Unable to load wishlist");
     return [];
   }
 }
@@ -42,8 +42,8 @@ const wishlist = reactive({
 function saveWishlist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(wishlist.items));
-  } catch (error) {
-    console.error("Unable to save wishlist:", error);
+  } catch {
+    console.error("Unable to save wishlist");
   }
 }
 

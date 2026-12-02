@@ -18,6 +18,14 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 
 import { CustomOrdersService } from './custom-orders.service';
+import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
+import { UpdateCustomOrderStatusDto } from './dto/update-custom-order-status.dto';
+
+type AuthenticatedRequest = Request & {
+  user?: {
+    sub?: number;
+  };
+};
 
 @Controller('custom-orders')
 export class CustomOrdersController {
@@ -28,19 +36,10 @@ export class CustomOrdersController {
   // =========================
   @UseGuards(JwtAuthGuard)
   @Get('my-orders')
-  async getMyCustomOrders(@Req() req: Request) {
-    const user = req.user as {
-      id?: number;
-      sub?: number;
-    };
-
-    const userId = user?.id ?? user?.sub;
-
-    if (!userId) {
-      throw new UnauthorizedException('Please login first.');
-    }
-
-    return this.customOrdersService.getMyCustomOrders(Number(userId));
+  async getMyCustomOrders(@Req() req: AuthenticatedRequest) {
+    return this.customOrdersService.getMyCustomOrders(
+      this.getAuthenticatedUserId(req),
+    );
   }
 
   // =========================
@@ -49,30 +48,13 @@ export class CustomOrdersController {
   @UseGuards(JwtAuthGuard)
   @Post()
   async createCustomOrder(
-    @Req() req: Request,
-    @Body()
-    body: {
-      description?: string;
-      dressType?: string;
-      fabric?: string;
-      color?: string;
-      size?: string;
-      budget?: number;
-      measurements?: Record<string, any>;
-    },
+    @Req() req: AuthenticatedRequest,
+    @Body() body: CreateCustomOrderDto,
   ) {
-    const user = req.user as {
-      id?: number;
-      sub?: number;
-    };
-
-    const userId = user?.id ?? user?.sub;
-
-    if (!userId) {
-      throw new UnauthorizedException('Please login first.');
-    }
-
-    return this.customOrdersService.createCustomOrder(Number(userId), body);
+    return this.customOrdersService.createCustomOrder(
+      this.getAuthenticatedUserId(req),
+      body,
+    );
   }
 
   // =========================
@@ -103,8 +85,22 @@ export class CustomOrdersController {
   @Patch(':id/status')
   async updateCustomOrderStatus(
     @Param('id', ParseIntPipe) id: number,
-    @Body('status') status: string,
+    @Body() body: UpdateCustomOrderStatusDto,
   ) {
-    return this.customOrdersService.updateCustomOrderStatus(id, status);
+    return this.customOrdersService.updateCustomOrderStatus(id, body.status);
+  }
+
+  private getAuthenticatedUserId(req: AuthenticatedRequest): number {
+    const userId = req.user?.sub;
+
+    if (
+      typeof userId !== 'number' ||
+      !Number.isSafeInteger(userId) ||
+      userId < 1
+    ) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    return userId;
   }
 }

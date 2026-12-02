@@ -1,19 +1,23 @@
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { getAllowedOrigins } from './security/cors-origins';
+import { createSecurityHeadersMiddleware } from './security/security-headers';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.use(createSecurityHeadersMiddleware());
 
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://localhost:5175',
-    'https://maad-fashions.netlify.app',
-    process.env.FRONTEND_URL,
-  ].filter(Boolean);
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
 
   app.enableCors({
-    origin: allowedOrigins,
+    origin: getAllowedOrigins(),
     credentials: true,
   });
 

@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -8,11 +9,31 @@ import {
   Patch,
   Post,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 
 import { ProductsService } from './products.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
+import { ProductInputDto } from './dto/product-input.dto';
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
+const ALLOWED_VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-msvideo',
+]);
 
 @Controller('products')
 export class ProductsController {
@@ -24,6 +45,13 @@ export class ProductsController {
   @Get()
   async findAll() {
     return this.productsService.findAll();
+  }
+
+  @Get('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  async findAllForAdmin() {
+    return this.productsService.findAll(true);
   }
 
   // =========================================================
@@ -46,6 +74,8 @@ export class ProductsController {
   // UPLOAD IMAGE
   // =========================================================
   @Post('upload-image')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -53,16 +83,9 @@ export class ProductsController {
       },
 
       fileFilter: (_req, file, callback) => {
-        const allowedTypes = [
-          'image/jpeg',
-          'image/jpg',
-          'image/png',
-          'image/webp',
-        ];
-
-        if (!allowedTypes.includes(file.mimetype)) {
+        if (!ALLOWED_IMAGE_MIME_TYPES.has(file.mimetype)) {
           return callback(
-            new Error('Only JPG, PNG and WEBP images are allowed.'),
+            new BadRequestException('Only JPG, PNG and WEBP images are allowed.'),
             false,
           );
         }
@@ -71,12 +94,9 @@ export class ProductsController {
       },
     }),
   )
-  async uploadImage(@UploadedFile() file: Express.Multer.File) {
+  async uploadImage(@UploadedFile() file?: Express.Multer.File) {
     if (!file) {
-      return {
-        success: false,
-        message: 'Image file is required.',
-      };
+      throw new BadRequestException('Image file is required.');
     }
 
     return this.productsService.uploadImage({
@@ -89,6 +109,8 @@ export class ProductsController {
   // UPLOAD VIDEO
   // =========================================================
   @Post('upload-video')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -96,16 +118,11 @@ export class ProductsController {
       },
 
       fileFilter: (_req, file, callback) => {
-        const allowedTypes = [
-          'video/mp4',
-          'video/webm',
-          'video/quicktime',
-          'video/x-msvideo',
-        ];
-
-        if (!allowedTypes.includes(file.mimetype)) {
+        if (!ALLOWED_VIDEO_MIME_TYPES.has(file.mimetype)) {
           return callback(
-            new Error('Only MP4, WEBM, MOV and AVI videos are allowed.'),
+            new BadRequestException(
+              'Only MP4, WEBM, MOV and AVI videos are allowed.',
+            ),
             false,
           );
         }
@@ -114,12 +131,9 @@ export class ProductsController {
       },
     }),
   )
-  async uploadVideo(@UploadedFile() file: Express.Multer.File) {
+  async uploadVideo(@UploadedFile() file?: Express.Multer.File) {
     if (!file) {
-      return {
-        success: false,
-        message: 'Video file is required.',
-      };
+      throw new BadRequestException('Video file is required.');
     }
 
     return this.productsService.uploadVideo({
@@ -132,7 +146,9 @@ export class ProductsController {
   // CREATE STANDALONE VIDEO
   // =========================================================
   @Post('standalone-video')
-  async createStandaloneVideo(@Body() data: any) {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  async createStandaloneVideo(@Body() data: CreateStandaloneVideoDto) {
     return this.productsService.createStandaloneVideo(data);
   }
 
@@ -140,7 +156,9 @@ export class ProductsController {
   // CREATE PRODUCT
   // =========================================================
   @Post()
-  async create(@Body() data: any) {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  async create(@Body() data: ProductInputDto) {
     return this.productsService.create(data);
   }
 
@@ -148,7 +166,12 @@ export class ProductsController {
   // UPDATE PRODUCT
   // =========================================================
   @Patch(':id')
-  async update(@Param('id', ParseIntPipe) id: number, @Body() data: any) {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() data: ProductInputDto,
+  ) {
     return this.productsService.update(id, data);
   }
 
@@ -156,6 +179,8 @@ export class ProductsController {
   // DELETE STANDALONE VIDEO
   // =========================================================
   @Delete('standalone-videos/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   async removeStandaloneVideo(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.removeStandaloneVideo(id);
   }
@@ -164,6 +189,8 @@ export class ProductsController {
   // DELETE PRODUCT
   // =========================================================
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);
   }

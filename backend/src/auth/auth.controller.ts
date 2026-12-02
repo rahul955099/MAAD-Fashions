@@ -1,9 +1,29 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Req,
+  UseGuards,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import type { Request } from 'express';
 
 import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+
+type AuthenticatedRequest = Request & {
+  user?: {
+    sub: number;
+  };
+};
 
 @Controller('auth')
 export class AuthController {
@@ -14,6 +34,7 @@ export class AuthController {
   // ==========================================
 
   @Post('register')
+  @UseGuards(ThrottlerGuard)
   register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
   }
@@ -23,21 +44,45 @@ export class AuthController {
   // ==========================================
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
   login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
   }
 
   @Post('admin-login')
+  @UseGuards(ThrottlerGuard)
   adminLogin(@Body() loginDto: LoginDto) {
     return this.authService.adminLogin(loginDto);
   }
   @Post('change-password')
+  @UseGuards(JwtAuthGuard)
   changePassword(
-    @Body('email') email: string,
-    @Body('currentPassword') currentPassword: string,
-    @Body('newPassword') newPassword: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: ChangePasswordDto,
   ) {
-    return this.authService.changePassword(email, currentPassword, newPassword);
+    const userId = req.user?.sub;
+
+    if (!userId) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    return this.authService.changePassword(
+      userId,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  getCurrentUser(@Req() req: AuthenticatedRequest) {
+    const userId = req.user?.sub;
+
+    if (!userId) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    return this.authService.getCurrentUser(userId);
   }
 
   // ==========================================
@@ -45,8 +90,9 @@ export class AuthController {
   // ==========================================
 
   @Post('forgot-password')
-  forgotPassword(@Body('email') email: string) {
-    return this.authService.forgotPassword(email);
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    void dto;
+    return this.authService.forgotPassword();
   }
 
   // ==========================================
@@ -54,17 +100,8 @@ export class AuthController {
   // ==========================================
 
   @Post('reset-password')
-  resetPassword(
-    @Body('token') token: string,
-    @Body('newPassword') newPassword: string,
-  ) {
-    return this.authService.resetPassword(token, newPassword);
-  }
-  @Post('reset-admin-password')
-  resetAdminPassword(
-    @Body('email') email: string,
-    @Body('newPassword') newPassword: string,
-  ) {
-    return this.authService.resetAdminPassword(email, newPassword);
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    void dto;
+    return this.authService.resetPassword();
   }
 }

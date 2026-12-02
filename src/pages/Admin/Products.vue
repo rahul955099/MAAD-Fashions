@@ -152,8 +152,16 @@
         <div
           v-if="errorMessage"
           class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
+          role="alert"
         >
           {{ errorMessage }}
+        </div>
+        <div
+          v-if="successMessage"
+          class="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+          role="status"
+        >
+          {{ successMessage }}
         </div>
 
         <!-- STATS -->
@@ -268,10 +276,27 @@
 
             <button
               type="button"
+              :disabled="loading"
               @click="fetchProducts"
-              class="rounded-lg border border-[#ead9d8] px-3 py-2 text-xs text-gray-600 transition hover:border-[#9b4056] hover:text-[#9b4056]"
+              class="rounded-lg border border-[#ead9d8] px-3 py-2 text-xs text-gray-600 transition hover:border-[#9b4056] hover:text-[#9b4056] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Refresh
+              {{ loading ? "Refreshing..." : "Refresh" }}
+            </button>
+          </div>
+
+          <div
+            v-if="productsError && products.length"
+            class="mx-5 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+            role="alert"
+          >
+            <span>{{ productsError }}</span>
+            <button
+              type="button"
+              :disabled="loading"
+              class="font-medium underline underline-offset-2 disabled:opacity-50"
+              @click="fetchProducts"
+            >
+              Retry
             </button>
           </div>
 
@@ -281,6 +306,22 @@
             class="flex items-center justify-center px-5 py-16 text-sm text-gray-500"
           >
             Loading products...
+          </div>
+
+          <div
+            v-else-if="productsError && products.length === 0"
+            class="px-5 py-16 text-center"
+            role="alert"
+          >
+            <h3 class="font-semibold">Unable to load products</h3>
+            <p class="mt-1 text-sm text-gray-500">{{ productsError }}</p>
+            <button
+              type="button"
+              class="mt-4 rounded-lg border border-[#ead9d8] px-4 py-2 text-xs text-gray-600 transition hover:border-[#9b4056] hover:text-[#9b4056]"
+              @click="fetchProducts"
+            >
+              Retry
+            </button>
           </div>
 
           <!-- Empty -->
@@ -473,7 +514,7 @@
 
                       <button
                         type="button"
-                        :disabled="deletingId === product.id"
+                        :disabled="deletingId !== null"
                         @click="deleteProduct(product.id)"
                         class="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-500 transition hover:bg-red-50 disabled:opacity-50"
                       >
@@ -580,7 +621,7 @@
 
                     <button
                       type="button"
-                      :disabled="deletingId === product.id"
+                      :disabled="deletingId !== null"
                       @click="deleteProduct(product.id)"
                       class="rounded-lg border border-red-200 px-3 py-2 text-xs text-red-500 disabled:opacity-50"
                     >
@@ -628,10 +669,44 @@
           </div>
 
           <div
+            v-if="standaloneVideosError && standaloneVideos.length"
+            class="mx-5 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+            role="alert"
+          >
+            <span>{{ standaloneVideosError }}</span>
+            <button
+              type="button"
+              :disabled="loadingStandaloneVideos"
+              class="font-medium underline underline-offset-2 disabled:opacity-50"
+              @click="fetchStandaloneVideos"
+            >
+              Retry
+            </button>
+          </div>
+
+          <div
             v-if="loadingStandaloneVideos"
             class="px-5 py-12 text-center text-sm text-gray-500"
           >
             Loading videos...
+          </div>
+
+          <div
+            v-else-if="standaloneVideosError && standaloneVideos.length === 0"
+            class="px-5 py-12 text-center"
+            role="alert"
+          >
+            <h3 class="font-semibold">Unable to load videos</h3>
+            <p class="mt-1 text-sm text-gray-500">
+              {{ standaloneVideosError }}
+            </p>
+            <button
+              type="button"
+              class="mt-4 rounded-lg border border-[#ead9d8] px-4 py-2 text-xs text-gray-600 transition hover:border-[#9b4056] hover:text-[#9b4056]"
+              @click="fetchStandaloneVideos"
+            >
+              Retry
+            </button>
           </div>
 
           <div
@@ -674,7 +749,7 @@
 
                   <button
                     type="button"
-                    :disabled="deletingVideoId === video.id"
+                    :disabled="deletingVideoId !== null"
                     @click="deleteStandaloneVideo(video.id)"
                     class="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-xs text-red-500 transition hover:bg-red-50 disabled:opacity-50"
                   >
@@ -726,6 +801,21 @@
           class="min-h-0 flex-1 overflow-y-auto"
         >
           <div class="space-y-5 p-5 sm:p-6">
+            <div
+              v-if="errorMessage"
+              class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
+              role="alert"
+            >
+              {{ errorMessage }}
+            </div>
+            <div
+              v-if="successMessage"
+              class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+              role="status"
+            >
+              {{ successMessage }}
+            </div>
+
             <!-- Name -->
             <div>
               <label class="mb-1.5 block text-xs font-medium text-gray-600">
@@ -859,7 +949,7 @@
               <input
                 ref="imageInput"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/jpg,image/png,image/webp"
                 multiple
                 class="hidden"
                 @change="handleMultipleImageSelect"
@@ -867,8 +957,9 @@
 
               <button
                 type="button"
+                :disabled="uploadingImage"
                 @click="imageInput?.click()"
-                class="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9bfc2] bg-[#fffaf8] px-5 py-7 text-center transition hover:border-[#9b4056] hover:bg-[#fff5f6]"
+                class="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9bfc2] bg-[#fffaf8] px-5 py-7 text-center transition hover:border-[#9b4056] hover:bg-[#fff5f6] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1f3] text-[#9b4056]"
@@ -954,8 +1045,9 @@
 
               <button
                 type="button"
+                :disabled="uploadingVideo"
                 @click="videoInput?.click()"
-                class="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9bfc2] bg-[#fffaf8] px-5 py-7 text-center transition hover:border-[#9b4056] hover:bg-[#fff5f6]"
+                class="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9bfc2] bg-[#fffaf8] px-5 py-7 text-center transition hover:border-[#9b4056] hover:bg-[#fff5f6] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1f3] text-[#9b4056]"
@@ -1074,6 +1166,21 @@
           class="min-h-0 flex-1 overflow-y-auto"
         >
           <div class="space-y-5 p-5 sm:p-6">
+            <div
+              v-if="errorMessage"
+              class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
+              role="alert"
+            >
+              {{ errorMessage }}
+            </div>
+            <div
+              v-if="successMessage"
+              class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+              role="status"
+            >
+              {{ successMessage }}
+            </div>
+
             <!-- Title -->
             <div>
               <label class="mb-1.5 block text-xs font-medium text-gray-600">
@@ -1104,8 +1211,9 @@
 
               <button
                 type="button"
+                :disabled="uploadingStandaloneVideo"
                 @click="standaloneVideoInput?.click()"
-                class="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9bfc2] bg-[#fffaf8] px-5 py-8 text-center transition hover:border-[#9b4056] hover:bg-[#fff5f6]"
+                class="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9bfc2] bg-[#fffaf8] px-5 py-8 text-center transition hover:border-[#9b4056] hover:bg-[#fff5f6] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <div
                   class="flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1f3] text-[#9b4056]"
@@ -1170,10 +1278,10 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import { authService } from "../../services/auth.js";
+import { adminProductsService } from "../../services/adminProducts.js";
 
 const router = useRouter();
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 /* UI */
 const sidebarOpen = ref(false);
@@ -1182,10 +1290,13 @@ const selectedCategory = ref("All");
 const selectedStatus = ref("All");
 const showModal = ref(false);
 const editingProduct = ref(null);
-const loading = ref(false);
+const loading = ref(true);
 const saving = ref(false);
 const deletingId = ref(null);
 const errorMessage = ref("");
+const successMessage = ref("");
+const productsError = ref("");
+let productsRequest = null;
 
 /* PRODUCTS */
 const products = ref([]);
@@ -1195,6 +1306,7 @@ const uploadingImage = ref(false);
 const videoInput = ref(null);
 const videoPreview = ref("");
 const uploadingVideo = ref(false);
+const productVideoChanged = ref(false);
 
 /* STANDALONE VIDEOS */
 const standaloneVideos = ref([]);
@@ -1205,8 +1317,10 @@ const standaloneVideoUrl = ref("");
 const standaloneVideoPreview = ref("");
 const uploadingStandaloneVideo = ref(false);
 const standaloneVideoSaving = ref(false);
-const loadingStandaloneVideos = ref(false);
+const loadingStandaloneVideos = ref(true);
 const deletingVideoId = ref(null);
+const standaloneVideosError = ref("");
+let standaloneVideosRequest = null;
 
 /* FORM */
 const createEmptyForm = () => ({
@@ -1226,38 +1340,6 @@ const createEmptyForm = () => ({
 
 const form = ref(createEmptyForm());
 
-/* AUTH */
-function getToken() {
-  return (
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken") ||
-    ""
-  );
-}
-
-function getHeaders() {
-  const token = getToken();
-
-  return {
-    "Content-Type": "application/json",
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-}
-
-function getUploadHeaders() {
-  const token = getToken();
-
-  return token
-    ? {
-        Authorization: `Bearer ${token}`,
-      }
-    : {};
-}
-
 /* HELPERS */
 function formatPrice(value) {
   const number = Number(value || 0);
@@ -1267,32 +1349,19 @@ function formatPrice(value) {
   });
 }
 
-function getApiError(data, fallback) {
-  if (!data) return fallback;
-
-  if (typeof data.message === "string") {
-    return data.message;
-  }
-
-  if (Array.isArray(data.message)) {
-    return data.message.join(", ");
-  }
-
-  return fallback;
-}
-
 function formatProduct(product) {
-  const productImages = Array.isArray(product.images) ? product.images : [];
+  const productImages = Array.isArray(product?.images) ? product.images : [];
 
   const firstImage = productImages.length ? productImages[0] : null;
 
-  const productVideos = Array.isArray(product.videos) ? product.videos : [];
+  const productVideos = Array.isArray(product?.videos) ? product.videos : [];
 
   const firstVideo = productVideos.length ? productVideos[0] : null;
 
   return {
     ...product,
     images: productImages,
+    videos: productVideos,
     image: firstImage?.url || "",
     publicId: firstImage?.publicId || "",
     video: firstVideo?.url || "",
@@ -1302,54 +1371,72 @@ function formatProduct(product) {
 }
 
 /* FETCH PRODUCTS */
-async function fetchProducts() {
+function fetchProducts({ force = false } = {}) {
+  if (productsRequest) {
+    return force
+      ? productsRequest.then(() => fetchProducts())
+      : productsRequest;
+  }
+
   loading.value = true;
+  productsError.value = "";
   errorMessage.value = "";
 
-  try {
-    const response = await fetch(`${API_URL}/products`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Failed to load products."));
+  const request = (async () => {
+    try {
+      const data = await adminProductsService.listProducts();
+      products.value = data.map(formatProduct);
+      return true;
+    } catch (error) {
+      console.error("fetchProducts failed");
+      productsError.value = error?.message || "Failed to load products.";
+      return false;
+    } finally {
+      loading.value = false;
     }
+  })();
 
-    products.value = Array.isArray(data) ? data.map(formatProduct) : [];
-  } catch (error) {
-    console.error("fetchProducts:", error);
-    errorMessage.value = error?.message || "Failed to load products.";
-  } finally {
-    loading.value = false;
-  }
+  productsRequest = request;
+  return request.finally(() => {
+    if (productsRequest === request) {
+      productsRequest = null;
+    }
+  });
 }
 
 /* FETCH STANDALONE VIDEOS */
-async function fetchStandaloneVideos() {
-  loadingStandaloneVideos.value = true;
-
-  try {
-    const response = await fetch(`${API_URL}/products/standalone-videos`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Failed to load videos."));
-    }
-
-    standaloneVideos.value = Array.isArray(data) ? data : [];
-  } catch (error) {
-    console.error("fetchStandaloneVideos:", error);
-    errorMessage.value = error?.message || "Failed to load video library.";
-  } finally {
-    loadingStandaloneVideos.value = false;
+function fetchStandaloneVideos({ force = false } = {}) {
+  if (standaloneVideosRequest) {
+    return force
+      ? standaloneVideosRequest.then(() => fetchStandaloneVideos())
+      : standaloneVideosRequest;
   }
+
+  loadingStandaloneVideos.value = true;
+  standaloneVideosError.value = "";
+  errorMessage.value = "";
+
+  const request = (async () => {
+    try {
+      standaloneVideos.value =
+        await adminProductsService.listStandaloneVideos();
+      return true;
+    } catch (error) {
+      console.error("fetchStandaloneVideos failed");
+      standaloneVideosError.value =
+        error?.message || "Failed to load video library.";
+      return false;
+    } finally {
+      loadingStandaloneVideos.value = false;
+    }
+  })();
+
+  standaloneVideosRequest = request;
+  return request.finally(() => {
+    if (standaloneVideosRequest === request) {
+      standaloneVideosRequest = null;
+    }
+  });
 }
 
 /* FILTERS */
@@ -1399,7 +1486,9 @@ function openAddProduct() {
   form.value = createEmptyForm();
   imagePreview.value = "";
   videoPreview.value = "";
+  productVideoChanged.value = false;
   errorMessage.value = "";
+  successMessage.value = "";
   showModal.value = true;
 }
 
@@ -1408,10 +1497,7 @@ function editProduct(product) {
   editingProduct.value = product;
 
   const existingImages = Array.isArray(product.images)
-    ? product.images.map((image) => ({
-        url: image.url,
-        publicId: image.publicId || "",
-      }))
+    ? product.images.map((image) => ({ ...image }))
     : product.image
       ? [
           {
@@ -1439,74 +1525,64 @@ function editProduct(product) {
   imagePreview.value = product.image || existingImages[0]?.url || "";
 
   videoPreview.value = product.video || "";
+  productVideoChanged.value = false;
   errorMessage.value = "";
+  successMessage.value = "";
   showModal.value = true;
 }
 
 /* MULTIPLE IMAGE UPLOAD */
 async function handleMultipleImageSelect(event) {
+  if (uploadingImage.value) return;
+
   const files = Array.from(event.target.files || []);
 
   event.target.value = "";
 
   if (!files.length) return;
 
-  const validFiles = files.filter((file) => {
-    if (!file.type.startsWith("image/")) {
-      errorMessage.value = "Please select only valid image files.";
+  const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+  const invalidFile = files.find(
+    (file) =>
+      !allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024,
+  );
+  if (invalidFile) {
+    errorMessage.value = allowedTypes.includes(invalidFile.type)
+      ? `${invalidFile.name} must be 5MB or smaller.`
+      : "Please select only JPG, PNG or WEBP images.";
+    successMessage.value = "";
+    return;
+  }
 
-      return false;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      errorMessage.value = `${file.name} must be smaller than 5MB.`;
-
-      return false;
-    }
-
-    return true;
-  });
-
-  if (!validFiles.length) return;
+  if (form.value.images.length + files.length > 12) {
+    errorMessage.value = "A product can have no more than 12 images.";
+    successMessage.value = "";
+    return;
+  }
 
   errorMessage.value = "";
+  successMessage.value = "";
   uploadingImage.value = true;
 
   try {
-    for (const file of validFiles) {
-      const body = new FormData();
+    for (const file of files) {
+      const data = await adminProductsService.uploadProductImage(file);
+      const uploadedImage = {
+        url: data.url,
+        publicId: data.publicId || "",
+      };
 
-      body.append("file", file);
+      form.value.images.push(uploadedImage);
 
-      const response = await fetch(`${API_URL}/products/upload-image`, {
-        method: "POST",
-        headers: getUploadHeaders(),
-        body,
-      });
-
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(getApiError(data, "Image upload failed."));
-      }
-
-      if (data?.url) {
-        const uploadedImage = {
-          url: data.url,
-          publicId: data.publicId || "",
-        };
-
-        form.value.images.push(uploadedImage);
-
-        if (!form.value.image) {
-          form.value.image = uploadedImage.url;
-          form.value.publicId = uploadedImage.publicId;
-          imagePreview.value = uploadedImage.url;
-        }
+      if (!form.value.image) {
+        form.value.image = uploadedImage.url;
+        form.value.publicId = uploadedImage.publicId;
+        imagePreview.value = uploadedImage.url;
       }
     }
+    successMessage.value = "Product images uploaded successfully.";
   } catch (error) {
-    console.error("handleMultipleImageSelect:", error);
+    console.error("handleMultipleImageSelect failed");
     errorMessage.value = error?.message || "Image upload failed.";
   } finally {
     uploadingImage.value = false;
@@ -1540,6 +1616,8 @@ function setCoverImage(index) {
 
   if (!selectedImage) return;
 
+  form.value.images.splice(index, 1);
+  form.value.images.unshift(selectedImage);
   form.value.image = selectedImage.url;
   form.value.publicId = selectedImage.publicId || "";
   imagePreview.value = selectedImage.url;
@@ -1547,6 +1625,8 @@ function setCoverImage(index) {
 
 /* PRODUCT VIDEO UPLOAD */
 async function handleProductVideoSelect(event) {
+  if (uploadingVideo.value) return;
+
   const file = event.target.files?.[0];
 
   event.target.value = "";
@@ -1573,35 +1653,23 @@ async function handleProductVideoSelect(event) {
   }
 
   errorMessage.value = "";
+  successMessage.value = "";
   uploadingVideo.value = true;
 
   try {
-    const body = new FormData();
-
-    body.append("file", file);
-
-    const response = await fetch(`${API_URL}/products/upload-video`, {
-      method: "POST",
-      headers: getUploadHeaders(),
-      body,
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Video upload failed."));
-    }
-
-    form.value.video = data.url || "";
-    videoPreview.value = data.url || "";
+    const data = await adminProductsService.uploadProductVideo(file);
+    form.value.video = data.url;
+    videoPreview.value = data.url;
+    productVideoChanged.value = true;
 
     if (!form.value.videoTitle) {
       form.value.videoTitle = file.name
         .replace(/\.[^/.]+$/, "")
         .replace(/[-_]/g, " ");
     }
+    successMessage.value = "Product video uploaded successfully.";
   } catch (error) {
-    console.error("handleProductVideoSelect:", error);
+    console.error("handleProductVideoSelect failed");
 
     errorMessage.value = error?.message || "Video upload failed.";
   } finally {
@@ -1611,114 +1679,37 @@ async function handleProductVideoSelect(event) {
 
 /* SAVE PRODUCT */
 async function saveProduct() {
+  if (saving.value || uploadingImage.value || uploadingVideo.value) return;
+
   errorMessage.value = "";
-
-  if (!form.value.name.trim()) {
-    errorMessage.value = "Product name is required.";
-    return;
-  }
-
-  if (!form.value.category) {
-    errorMessage.value = "Product category is required.";
-    return;
-  }
-
-  if (
-    (form.value.category === "Kids Wear" ||
-      form.value.category === "Customised") &&
-    !form.value.subCategory
-  ) {
-    errorMessage.value = "Please select a subcategory.";
-    return;
-  }
-
-  if (!form.value.images.length) {
-    errorMessage.value = "Please upload at least one product image.";
-    return;
-  }
-
-  if (!form.value.image.trim()) {
-    errorMessage.value = "Please select a cover image.";
-    return;
-  }
-
-  const price = Number(form.value.price);
-  const stock = Number(form.value.stock);
-
-  if (!Number.isFinite(price) || price < 0) {
-    errorMessage.value = "Please enter a valid price.";
-    return;
-  }
-
-  if (!Number.isInteger(stock) || stock < 0) {
-    errorMessage.value = "Please enter a valid stock quantity.";
-    return;
-  }
-
+  successMessage.value = "";
   saving.value = true;
 
   try {
-    const payload = {
-      name: form.value.name.trim(),
-
-      description: form.value.description?.trim() || null,
-
-      category: form.value.category,
-
-      subCategory:
-        form.value.category === "Kids Wear" ||
-        form.value.category === "Customised"
-          ? form.value.subCategory
-          : null,
-
-      price,
-
-      stock,
-
-      image: form.value.image.trim(),
-
-      publicId: form.value.publicId?.trim() || null,
-
-      images: form.value.images.map((image) => ({
-        url: image.url,
-        publicId: image.publicId || null,
-      })),
-
-      video: form.value.video?.trim() || null,
-
-      videoTitle: form.value.videoTitle?.trim() || null,
-
-      status: form.value.status,
-    };
-
     const isEditing = Boolean(editingProduct.value);
 
-    const url = isEditing
-      ? `${API_URL}/products/${editingProduct.value.id}`
-      : `${API_URL}/products`;
+    if (isEditing) {
+      const includeProductVideo =
+        productVideoChanged.value ||
+        form.value.video !== editingProduct.value.video ||
+        form.value.videoTitle !== editingProduct.value.videoTitle;
 
-    const response = await fetch(url, {
-      method: isEditing ? "PATCH" : "POST",
-      headers: getHeaders(),
-      body: JSON.stringify(payload),
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(
-        getApiError(
-          data,
-          isEditing ? "Failed to update product." : "Failed to create product.",
-        ),
+      await adminProductsService.updateProduct(
+        editingProduct.value.id,
+        form.value,
+        { includeProductVideo },
       );
+    } else {
+      await adminProductsService.createProduct(form.value);
     }
 
     closeModal();
-
-    await fetchProducts();
+    successMessage.value = isEditing
+      ? "Product updated successfully."
+      : "Product created successfully.";
+    await fetchProducts({ force: true });
   } catch (error) {
-    console.error("saveProduct:", error);
+    console.error("saveProduct failed");
 
     errorMessage.value = error?.message || "Failed to save product.";
   } finally {
@@ -1728,6 +1719,8 @@ async function saveProduct() {
 
 /* DELETE PRODUCT */
 async function deleteProduct(id) {
+  if (deletingId.value !== null) return;
+
   const product = products.value.find((item) => item.id === id);
 
   const confirmed = window.confirm(
@@ -1738,22 +1731,14 @@ async function deleteProduct(id) {
 
   deletingId.value = id;
   errorMessage.value = "";
+  successMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/products/${id}`, {
-      method: "DELETE",
-      headers: getHeaders(),
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Failed to delete product."));
-    }
-
+    await adminProductsService.deleteProduct(id);
     products.value = products.value.filter((item) => item.id !== id);
+    successMessage.value = "Product deleted successfully.";
   } catch (error) {
-    console.error("deleteProduct:", error);
+    console.error("deleteProduct failed");
 
     errorMessage.value = error?.message || "Failed to delete product.";
   } finally {
@@ -1768,6 +1753,7 @@ function closeModal() {
   form.value = createEmptyForm();
   imagePreview.value = "";
   videoPreview.value = "";
+  productVideoChanged.value = false;
   errorMessage.value = "";
 }
 
@@ -1777,6 +1763,7 @@ function openStandaloneVideoModal() {
   standaloneVideoUrl.value = "";
   standaloneVideoPreview.value = "";
   errorMessage.value = "";
+  successMessage.value = "";
   showStandaloneVideoModal.value = true;
 }
 
@@ -1789,6 +1776,8 @@ function closeStandaloneVideoModal() {
 
 /* STANDALONE VIDEO UPLOAD */
 async function handleStandaloneVideoSelect(event) {
+  if (uploadingStandaloneVideo.value) return;
+
   const file = event.target.files?.[0];
 
   event.target.value = "";
@@ -1815,35 +1804,22 @@ async function handleStandaloneVideoSelect(event) {
   }
 
   errorMessage.value = "";
+  successMessage.value = "";
   uploadingStandaloneVideo.value = true;
 
   try {
-    const body = new FormData();
-
-    body.append("file", file);
-
-    const response = await fetch(`${API_URL}/products/upload-video`, {
-      method: "POST",
-      headers: getUploadHeaders(),
-      body,
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Video upload failed."));
-    }
-
-    standaloneVideoUrl.value = data.url || "";
-    standaloneVideoPreview.value = data.url || "";
+    const data = await adminProductsService.uploadProductVideo(file);
+    standaloneVideoUrl.value = data.url;
+    standaloneVideoPreview.value = data.url;
 
     if (!standaloneVideoTitle.value) {
       standaloneVideoTitle.value = file.name
         .replace(/\.[^/.]+$/, "")
         .replace(/[-_]/g, " ");
     }
+    successMessage.value = "Standalone video uploaded successfully.";
   } catch (error) {
-    console.error("handleStandaloneVideoSelect:", error);
+    console.error("handleStandaloneVideoSelect failed");
 
     errorMessage.value = error?.message || "Video upload failed.";
   } finally {
@@ -1853,7 +1829,10 @@ async function handleStandaloneVideoSelect(event) {
 
 /* SAVE STANDALONE VIDEO */
 async function saveStandaloneVideo() {
+  if (standaloneVideoSaving.value || uploadingStandaloneVideo.value) return;
+
   errorMessage.value = "";
+  successMessage.value = "";
 
   if (!standaloneVideoTitle.value.trim()) {
     errorMessage.value = "Video title is required.";
@@ -1868,26 +1847,15 @@ async function saveStandaloneVideo() {
   standaloneVideoSaving.value = true;
 
   try {
-    const response = await fetch(`${API_URL}/products/standalone-video`, {
-      method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        title: standaloneVideoTitle.value.trim(),
-        url: standaloneVideoUrl.value.trim(),
-      }),
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Failed to save video."));
-    }
-
+    await adminProductsService.createStandaloneVideo(
+      standaloneVideoTitle.value,
+      standaloneVideoUrl.value,
+    );
     closeStandaloneVideoModal();
-
-    await fetchStandaloneVideos();
+    successMessage.value = "Standalone video saved successfully.";
+    await fetchStandaloneVideos({ force: true });
   } catch (error) {
-    console.error("saveStandaloneVideo:", error);
+    console.error("saveStandaloneVideo failed");
 
     errorMessage.value = error?.message || "Failed to save video.";
   } finally {
@@ -1897,6 +1865,8 @@ async function saveStandaloneVideo() {
 
 /* DELETE STANDALONE VIDEO */
 async function deleteStandaloneVideo(id) {
+  if (deletingVideoId.value !== null) return;
+
   const video = standaloneVideos.value.find((item) => item.id === id);
 
   const confirmed = window.confirm(`Delete "${video?.title || "this video"}"?`);
@@ -1905,27 +1875,16 @@ async function deleteStandaloneVideo(id) {
 
   deletingVideoId.value = id;
   errorMessage.value = "";
+  successMessage.value = "";
 
   try {
-    const response = await fetch(
-      `${API_URL}/products/standalone-videos/${id}`,
-      {
-        method: "DELETE",
-        headers: getHeaders(),
-      },
-    );
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(getApiError(data, "Failed to delete video."));
-    }
-
+    await adminProductsService.deleteStandaloneVideo(id);
     standaloneVideos.value = standaloneVideos.value.filter(
       (item) => item.id !== id,
     );
+    successMessage.value = "Standalone video deleted successfully.";
   } catch (error) {
-    console.error("deleteStandaloneVideo:", error);
+    console.error("deleteStandaloneVideo failed");
 
     errorMessage.value = error?.message || "Failed to delete video.";
   } finally {
@@ -1935,8 +1894,7 @@ async function deleteStandaloneVideo(id) {
 
 /* LOGOUT */
 function logout() {
-  localStorage.removeItem("adminAccessToken");
-  sessionStorage.removeItem("adminAccessToken");
+  authService.logout("admin");
   router.push("/admin");
 }
 

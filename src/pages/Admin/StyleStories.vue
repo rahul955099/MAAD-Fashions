@@ -518,11 +518,10 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import { authService } from "../../services/auth.js";
+import { adminPortalService } from "../../services/adminPortal.js";
 
 const router = useRouter();
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
-
 const sidebarOpen = ref(false);
 const loading = ref(false);
 const stories = ref([]);
@@ -541,15 +540,10 @@ const filters = [
 ];
 
 const getAdminToken = () => {
-  return (
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken")
-  );
+  return authService.getToken("admin");
 };
 
-const authHeaders = () => {
-  const token = getAdminToken();
-
+const authHeaders = (token = getAdminToken()) => {
   return {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
@@ -561,36 +555,9 @@ const fetchStories = async () => {
   errorMessage.value = "";
 
   try {
-    const token = getAdminToken();
-
-    if (!token) {
-      router.push("/admin/login");
-      return;
-    }
-
-    const response = await fetch(`${API_URL}/style-stories/admin/all`, {
-      headers: authHeaders(),
-    });
-
-    if (response.status === 401 || response.status === 403) {
-      localStorage.removeItem("adminAccessToken");
-      sessionStorage.removeItem("adminAccessToken");
-
-      router.push("/admin/login");
-      return;
-    }
-
-    if (!response.ok) {
-      throw new Error("Failed to load Style Stories.");
-    }
-
-    const data = await response.json();
-
-    stories.value = Array.isArray(data)
-      ? data
-      : data?.data || data?.stories || [];
+    stories.value = await adminPortalService.listStyleStories();
   } catch (error) {
-    console.error("Style Stories error:", error);
+    console.error("Style Stories error");
 
     errorMessage.value = error.message || "Unable to load Style Stories.";
   } finally {
@@ -605,29 +572,11 @@ const updateStory = async (story, status) => {
   errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/style-stories/admin/${story.id}`, {
-      method: "PATCH",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        status,
-        featured: Boolean(story.featured),
-      }),
-    });
-
-    if (response.status === 401 || response.status === 403) {
-      router.push("/admin/login");
-      return;
-    }
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-
-      throw new Error(
-        data?.message || `Unable to ${status.toLowerCase()} story.`,
-      );
-    }
-
-    const updatedStory = await response.json();
+    const updatedStory = await adminPortalService.updateStyleStory(
+      story.id,
+      status,
+      Boolean(story.featured),
+    );
 
     const index = stories.value.findIndex((item) => item.id === story.id);
 
@@ -639,7 +588,7 @@ const updateStory = async (story, status) => {
       };
     }
   } catch (error) {
-    console.error("Update Style Story error:", error);
+    console.error("Update Style Story error");
 
     errorMessage.value = error.message || "Unable to update Style Story.";
   } finally {
@@ -654,27 +603,11 @@ const toggleFeatured = async (story) => {
   errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/style-stories/admin/${story.id}`, {
-      method: "PATCH",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        status: story.status,
-        featured: !story.featured,
-      }),
-    });
-
-    if (response.status === 401 || response.status === 403) {
-      router.push("/admin/login");
-      return;
-    }
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-
-      throw new Error(data?.message || "Unable to update featured status.");
-    }
-
-    const updatedStory = await response.json();
+    const updatedStory = await adminPortalService.updateStyleStory(
+      story.id,
+      story.status,
+      !story.featured,
+    );
 
     const index = stories.value.findIndex((item) => item.id === story.id);
 
@@ -686,7 +619,7 @@ const toggleFeatured = async (story) => {
       };
     }
   } catch (error) {
-    console.error("Featured update error:", error);
+    console.error("Featured update error");
 
     errorMessage.value = error.message || "Unable to update featured status.";
   } finally {
@@ -707,27 +640,10 @@ const deleteStory = async (story) => {
   errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/style-stories/admin/${story.id}`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${getAdminToken()}`,
-      },
-    });
-
-    if (response.status === 401 || response.status === 403) {
-      router.push("/admin/login");
-      return;
-    }
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-
-      throw new Error(data?.message || "Unable to delete Style Story.");
-    }
-
+    await adminPortalService.deleteStyleStory(story.id);
     stories.value = stories.value.filter((item) => item.id !== story.id);
   } catch (error) {
-    console.error("Delete Style Story error:", error);
+    console.error("Delete Style Story error");
 
     errorMessage.value = error.message || "Unable to delete Style Story.";
   } finally {
@@ -818,10 +734,8 @@ const filteredStories = computed(() => {
 });
 
 const logout = () => {
-  localStorage.removeItem("adminAccessToken");
-  sessionStorage.removeItem("adminAccessToken");
-
-  router.push("/admin/login");
+  authService.logout("admin");
+  router.push("/admin");
 };
 
 onMounted(() => {

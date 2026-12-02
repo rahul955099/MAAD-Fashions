@@ -147,6 +147,14 @@
               </button>
             </div>
 
+            <div
+              v-if="route.query.authUnavailable === '1'"
+              class="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 sm:text-sm"
+            >
+              We couldn't verify your saved session. Check your connection and
+              sign in to continue.
+            </div>
+
             <!-- ERROR MESSAGE -->
 
             <div
@@ -421,7 +429,7 @@
                       :type="showRegisterPassword ? 'text' : 'password'"
                       placeholder="Create a password"
                       required
-                      minlength="6"
+                      minlength="8"
                       autocomplete="new-password"
                       class="w-full rounded-xl border border-gray-200 bg-[#fffdfc] px-4 py-2.5 pr-12 text-sm outline-none transition focus:border-[#ad3d5b] focus:ring-4 focus:ring-[#ad3d5b]/10"
                     />
@@ -508,11 +516,12 @@
 
 <script setup>
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { api, ApiError, ApiNetworkError } from "../services/api.js";
+import { authService } from "../services/auth.js";
 
 const router = useRouter();
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+const route = useRoute();
 
 const mode = ref("login");
 
@@ -540,6 +549,18 @@ const registerForm = ref({
   confirmPassword: "",
 });
 
+const getErrorMessage = (error, fallback) => {
+  if (error instanceof ApiError) {
+    return error.serverMessage || fallback;
+  }
+
+  if (error instanceof ApiNetworkError) {
+    return error.message;
+  }
+
+  return error?.message || fallback;
+};
+
 /* CUSTOMER LOGIN */
 
 const login = async () => {
@@ -554,56 +575,30 @@ const login = async () => {
   loading.value = true;
 
   try {
-    const response = await fetch(`${API_URL}/auth/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email: loginForm.value.email.trim().toLowerCase(),
+    await authService.loginCustomer(
+      {
+        email: loginForm.value.email,
         password: loginForm.value.password,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        Array.isArray(data.message)
-          ? data.message[0]
-          : data.message || "Login failed.",
-      );
-    }
-
-    /* CUSTOMER ONLY */
-
-    if (!data.user || data.user.role !== "CUSTOMER") {
-      throw new Error("Please use the admin login page.");
-    }
-
-    /* SAVE CUSTOMER LOGIN */
-
-    localStorage.setItem("accessToken", data.accessToken);
-
-    localStorage.setItem("user", JSON.stringify(data.user));
-
-    window.dispatchEvent(new Event("auth-changed"));
-
-    sessionStorage.removeItem("accessToken");
-    sessionStorage.removeItem("user");
+      },
+      rememberMe.value,
+    );
 
     successMessage.value = "Login successful!";
-
-    /* CLEAR LOGIN FORM */
 
     loginForm.value = {
       email: "",
       password: "",
     };
 
-    /* REDIRECT */
-
-    const redirectPath = localStorage.getItem("redirectAfterLogin") || "/";
+    const storedRedirect = localStorage.getItem("redirectAfterLogin");
+    const requestedRedirect =
+      typeof route.query.redirect === "string"
+        ? route.query.redirect
+        : storedRedirect;
+    const redirectPath =
+      requestedRedirect?.startsWith("/") && !requestedRedirect.startsWith("//")
+        ? requestedRedirect
+        : "/";
 
     localStorage.removeItem("redirectAfterLogin");
 
@@ -611,9 +606,7 @@ const login = async () => {
       router.push(redirectPath);
     }, 700);
   } catch (error) {
-    console.error("Customer login error:", error);
-
-    errorMessage.value = error.message || "Unable to login. Please try again.";
+    errorMessage.value = getErrorMessage(error, "Unable to login. Please try again.");
   } finally {
     loading.value = false;
   }
@@ -632,56 +625,34 @@ const register = async () => {
     !registerForm.value.password
   ) {
     errorMessage.value = "Please fill in all required fields.";
-
     return;
   }
 
-  if (registerForm.value.password.length < 6) {
-    errorMessage.value = "Password must be at least 6 characters.";
-
+  if (
+    registerForm.value.password.length < 8 ||
+    !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(registerForm.value.password)
+  ) {
+    errorMessage.value =
+      "Password must be at least 8 characters and include uppercase, lowercase, and numeric characters.";
     return;
   }
 
   if (registerForm.value.password !== registerForm.value.confirmPassword) {
     errorMessage.value = "Passwords do not match.";
-
     return;
   }
 
   if (!acceptTerms.value) {
     errorMessage.value = "Please accept the terms and privacy policy.";
-
     return;
   }
 
   loading.value = true;
 
   try {
-    const response = await fetch(`${API_URL}/auth/register`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: registerForm.value.name.trim(),
-        email: registerForm.value.email.trim().toLowerCase(),
-        phone: registerForm.value.phone.trim(),
-        password: registerForm.value.password,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        Array.isArray(data.message)
-          ? data.message[0]
-          : data.message || "Registration failed.",
-      );
-    }
+    await authService.registerCustomer(registerForm.value);
 
     successMessage.value = "Your account has been created successfully!";
-
     registerForm.value = {
       name: "",
       email: "",
@@ -689,14 +660,13 @@ const register = async () => {
       password: "",
       confirmPassword: "",
     };
-
     acceptTerms.value = false;
     showRegisterPassword.value = false;
   } catch (error) {
-    console.error("Customer registration error:", error);
-
-    errorMessage.value =
-      error.message || "Unable to create account. Please try again.";
+    errorMessage.value = getErrorMessage(
+      error,
+      "Unable to create account. Please try again.",
+    );
   } finally {
     loading.value = false;
   }
@@ -713,45 +683,21 @@ const forgotPassword = async () => {
   if (!email) {
     errorMessage.value =
       "Please enter your email address first, then click Forgot password.";
-
     return;
   }
 
   loading.value = true;
 
   try {
-    const response = await fetch(`${API_URL}/auth/forgot-password`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        Array.isArray(data.message)
-          ? data.message[0]
-          : data.message || "Unable to process password reset.",
-      );
-    }
-
+    const data = await api.post("/auth/forgot-password", { email });
     successMessage.value =
-      data.message ||
+      data?.message ||
       "If an account exists with this email, password reset instructions have been sent.";
-
-    if (data.resetToken) {
-      console.log("DEVELOPMENT RESET TOKEN:", data.resetToken);
-    }
   } catch (error) {
-    console.error("Forgot password error:", error);
-
-    errorMessage.value =
-      error.message || "Unable to process your password reset request.";
+    errorMessage.value = getErrorMessage(
+      error,
+      "Unable to process your password reset request.",
+    );
   } finally {
     loading.value = false;
   }
@@ -778,19 +724,5 @@ const goToRegister = () => {
   errorMessage.value = "";
 
   mode.value = "register";
-};
-
-/* LOGOUT */
-
-const logout = () => {
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("user");
-  localStorage.removeItem("redirectAfterLogin");
-
-  sessionStorage.removeItem("accessToken");
-  sessionStorage.removeItem("user");
-  sessionStorage.removeItem("redirectAfterLogin");
-
-  router.push("/");
 };
 </script>

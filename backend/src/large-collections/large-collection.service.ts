@@ -6,6 +6,16 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../products/cloudinary.service';
+import {
+  isHttpsUrl,
+  isSafeCollectionLink,
+  isValidContentImage,
+} from '../content-validation';
+import {
+  CreateLargeCollectionImageDto,
+  UpdateLargeCollectionImageDto,
+  UploadLargeCollectionImageDto,
+} from './dto/large-collection-image.dto';
 
 @Injectable()
 export class LargeCollectionService {
@@ -40,49 +50,24 @@ export class LargeCollectionService {
   // UPLOAD
 
   async uploadImage(
-    file: {
-      buffer: Buffer;
-      mimetype: string;
-    },
-    data: {
-      eyebrow?: string;
-      title?: string;
-      subtitle?: string;
-      altText?: string;
-      link?: string;
-      sortOrder?: string | number;
-      isActive?: string | boolean;
-    },
+    file: { buffer: Buffer; mimetype: string },
+    data: UploadLargeCollectionImageDto,
   ) {
-    if (!file) {
-      throw new BadRequestException('Large collection image is required.');
+    if (!isValidContentImage(file)) {
+      throw new BadRequestException(
+        'Upload a valid JPG, PNG or WEBP image no larger than 5 MB.',
+      );
     }
 
-    if (!file.mimetype.startsWith('image/')) {
-      throw new BadRequestException('Only image files are allowed.');
-    }
-
-    if (!data.title || !data.title.trim()) {
-      throw new BadRequestException('Large collection title is required.');
+    if (data.link !== undefined && !isSafeCollectionLink(data.link)) {
+      throw new BadRequestException('Large collection link is invalid.');
     }
 
     const uploaded =
       await this.cloudinaryService.uploadLargeCollectionImage(file);
 
-    if (!uploaded.secure_url) {
+    if (!isHttpsUrl(uploaded.secure_url)) {
       throw new BadRequestException('Cloudinary did not return an image URL.');
-    }
-
-    const sortOrder = Number(data.sortOrder ?? 0);
-
-    let isActive = true;
-
-    if (data.isActive !== undefined) {
-      if (typeof data.isActive === 'boolean') {
-        isActive = data.isActive;
-      } else {
-        isActive = data.isActive === 'true' || data.isActive === '1';
-      }
     }
 
     return this.prisma.largeCollectionImage.create({
@@ -94,30 +79,25 @@ export class LargeCollectionService {
         subtitle: data.subtitle?.trim() || null,
         altText: data.altText?.trim() || null,
         link: data.link?.trim() || null,
-        sortOrder,
-        isActive,
+        sortOrder: data.sortOrder ?? 0,
+        isActive: data.isActive ?? true,
       },
     });
   }
 
   // CREATE
 
-  async createImage(data: {
-    url: string;
-    eyebrow?: string;
-    title: string;
-    subtitle?: string;
-    altText?: string;
-    link?: string;
-    sortOrder?: number;
-    isActive?: boolean;
-  }) {
-    if (!data.url || !data.url.trim()) {
-      throw new BadRequestException('Image URL is required.');
+  async createImage(data: CreateLargeCollectionImageDto) {
+    if (!isHttpsUrl(data.url)) {
+      throw new BadRequestException('Image URL must use HTTPS.');
     }
 
     if (!data.title || !data.title.trim()) {
       throw new BadRequestException('Large collection title is required.');
+    }
+
+    if (data.link !== undefined && !isSafeCollectionLink(data.link)) {
+      throw new BadRequestException('Large collection link is invalid.');
     }
 
     return this.prisma.largeCollectionImage.create({
@@ -128,7 +108,7 @@ export class LargeCollectionService {
         subtitle: data.subtitle?.trim() || null,
         altText: data.altText?.trim() || null,
         link: data.link?.trim() || null,
-        sortOrder: Number(data.sortOrder ?? 0),
+        sortOrder: data.sortOrder ?? 0,
         isActive: data.isActive ?? true,
       },
     });
@@ -136,35 +116,25 @@ export class LargeCollectionService {
 
   // UPDATE
 
-  async updateImage(
-    id: number,
-    data: {
-      url?: string;
-      eyebrow?: string;
-      title?: string;
-      subtitle?: string;
-      altText?: string;
-      link?: string;
-      sortOrder?: number;
-      isActive?: boolean | string;
-    },
-  ) {
+  async updateImage(id: number, data: UpdateLargeCollectionImageDto) {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Invalid large collection image ID.');
+    }
+
+    if (data.url !== undefined && !isHttpsUrl(data.url)) {
+      throw new BadRequestException('Image URL must use HTTPS.');
+    }
+
+    if (data.link !== undefined && !isSafeCollectionLink(data.link)) {
+      throw new BadRequestException('Large collection link is invalid.');
+    }
+
     const existing = await this.prisma.largeCollectionImage.findUnique({
       where: { id },
     });
 
     if (!existing) {
       throw new NotFoundException('Large collection image not found.');
-    }
-
-    let isActive: boolean | undefined;
-
-    if (data.isActive !== undefined) {
-      if (typeof data.isActive === 'boolean') {
-        isActive = data.isActive;
-      } else {
-        isActive = data.isActive === 'true' || data.isActive === '1';
-      }
     }
 
     return this.prisma.largeCollectionImage.update({
@@ -194,12 +164,10 @@ export class LargeCollectionService {
           link: data.link.trim() || null,
         }),
 
-        ...(data.sortOrder !== undefined && {
-          sortOrder: Number(data.sortOrder),
-        }),
+        ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
 
-        ...(isActive !== undefined && {
-          isActive,
+        ...(data.isActive !== undefined && {
+          isActive: data.isActive,
         }),
       },
     });
@@ -208,6 +176,10 @@ export class LargeCollectionService {
   // DELETE
 
   async deleteImage(id: number) {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Invalid large collection image ID.');
+    }
+
     const existing = await this.prisma.largeCollectionImage.findUnique({
       where: { id },
     });

@@ -307,7 +307,7 @@ function getItemImage(item) {
 /* IMAGE ERROR */
 
 function handleImageError(event) {
-  console.error("Unable to load wishlist image:", event.target.src);
+  console.error("Unable to load wishlist image");
 
   event.target.style.display = "none";
 }

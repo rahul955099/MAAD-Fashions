@@ -3,8 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { CustomOrderStatus } from '../generated/prisma/enums';
+import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 
 @Injectable()
 export class CustomOrdersService {
@@ -30,18 +33,16 @@ export class CustomOrdersService {
   // =====================================================
   // CUSTOMER - CREATE CUSTOM ORDER
   // =====================================================
-  async createCustomOrder(
-    userId: number,
-    data: {
-      description?: string;
-      dressType?: string;
-      fabric?: string;
-      color?: string;
-      size?: string;
-      budget?: number;
-      measurements?: Record<string, any>;
-    },
-  ) {
+  async createCustomOrder(userId: number, data: CreateCustomOrderDto) {
+    if (
+      !data ||
+      !Number.isSafeInteger(userId) ||
+      userId < 1 ||
+      (!data.dressType?.trim() && !data.description?.trim())
+    ) {
+      throw new BadRequestException('Please provide valid dress details.');
+    }
+
     const user = await this.prisma.user.findUnique({
       where: {
         id: userId,
@@ -52,11 +53,10 @@ export class CustomOrdersService {
       throw new NotFoundException('User not found.');
     }
 
-    if (!data.dressType && !data.description) {
-      throw new BadRequestException('Please provide dress details.');
-    }
-
-    const orderNumber = `CUSTOM-${Date.now()}`;
+    const orderNumber = `CUSTOM-${randomUUID()
+      .replace(/-/g, '')
+      .slice(0, 12)
+      .toUpperCase()}`;
 
     return this.prisma.customOrder.create({
       data: {
@@ -68,16 +68,9 @@ export class CustomOrdersService {
         fabric: data.fabric || null,
         color: data.color || null,
         size: data.size || null,
-
-        budget:
-          data.budget !== undefined && data.budget !== null
-            ? Number(data.budget)
-            : undefined,
-
-        measurements:
-          data.measurements !== undefined ? data.measurements : undefined,
-
-        status: 'PENDING',
+        budget: data.budget,
+        measurements: data.measurements,
+        status: CustomOrderStatus.PENDING,
       },
 
       include: {
@@ -152,19 +145,12 @@ export class CustomOrdersService {
   // =====================================================
   // ADMIN - UPDATE CUSTOM ORDER STATUS
   // =====================================================
-  async updateCustomOrderStatus(id: number, status: string) {
-    const allowedStatuses = [
-      'PENDING',
-      'REVIEWING',
-      'ACCEPTED',
-      'IN_PROGRESS',
-      'COMPLETED',
-      'CANCELLED',
-    ];
-
-    const normalizedStatus = String(status).toUpperCase();
-
-    if (!allowedStatuses.includes(normalizedStatus)) {
+  async updateCustomOrderStatus(id: number, status: CustomOrderStatus) {
+    if (
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      !Object.values(CustomOrderStatus).includes(status)
+    ) {
       throw new BadRequestException('Invalid custom order status.');
     }
 
@@ -184,7 +170,7 @@ export class CustomOrdersService {
       },
 
       data: {
-        status: normalizedStatus as any,
+        status,
       },
 
       include: {

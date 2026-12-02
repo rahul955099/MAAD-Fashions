@@ -354,8 +354,9 @@
 
 <script setup>
 import { ref, onMounted } from "vue";
+import { API_BASE_URL } from "../services/api.js";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+const API_URL = API_BASE_URL;
 
 const stories = ref([]);
 const loading = ref(true);
@@ -384,7 +385,7 @@ const loadStories = async () => {
 
     stories.value = Array.isArray(data) ? data : [];
   } catch (error) {
-    console.error("Style Stories error:", error);
+    console.error("Style Stories error");
 
     stories.value = [];
   } finally {

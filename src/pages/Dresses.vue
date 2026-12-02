@@ -43,6 +43,23 @@
           ></div>
         </div>
 
+        <!-- ERROR -->
+
+        <section
+          v-else-if="errorMessage"
+          class="mx-auto mt-16 max-w-md text-center"
+        >
+          <h2 class="font-serif text-2xl text-[#302525]">Unable to load dresses</h2>
+          <p class="mt-2 text-sm text-[#79676a]">{{ errorMessage }}</p>
+          <button
+            type="button"
+            class="mt-5 rounded-full bg-[#9b4056] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#7f3046] sm:text-sm"
+            @click="fetchDresses"
+          >
+            Retry
+          </button>
+        </section>
+
         <!-- EMPTY -->
 
         <section
@@ -240,6 +257,10 @@
 import { ref, onMounted } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { useWishlist } from "../context/WishlistContext.js";
+import {
+  catalogService,
+  filterCatalogItems,
+} from "../services/catalog.js";
 
 /* ROUTER */
 
@@ -249,16 +270,11 @@ const router = useRouter();
 
 const { toggleWishlist, isInWishlist } = useWishlist();
 
-/* API */
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
-
 /* STATE */
 
 const dresses = ref([]);
 const loading = ref(true);
+const errorMessage = ref("");
 
 /* PRICE */
 
@@ -270,7 +286,7 @@ function formatPrice(price) {
 
 function openDress(dress) {
   if (!dress?.id) {
-    console.error("Product ID is missing:", dress);
+    console.error("Product ID is missing");
     return;
   }
 
@@ -287,81 +303,51 @@ function handleWishlist(dress) {
 
 function handleImageError(dress) {
   dress.imageError = true;
-  console.error("Unable to load product image:", dress.image);
+  console.error("Unable to load product image");
 }
 
 function handleHoverImageError(dress) {
   dress.hoverImageError = true;
-  console.error("Unable to load hover product image:", dress.hoverImage);
+  console.error("Unable to load hover product image");
 }
 
 /* FETCH PRODUCTS */
 
 async function fetchDresses() {
   loading.value = true;
+  errorMessage.value = "";
 
   try {
-    const response = await fetch(`${API_URL}/products`);
+    const products = await catalogService.getProducts();
 
-    if (!response.ok) {
-      throw new Error(`Products API returned ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    const products = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-          ? data.data
-          : [];
-
-    dresses.value = products
-      .filter((product) => product?.isActive !== false)
-      .filter((product) => {
-        const category = String(product.category || "")
-          .toLowerCase()
-          .trim();
-
-        return (
-          category === "dress" ||
-          category === "dresses" ||
-          category === "gown" ||
-          category === "party wear" ||
-          category === "casual" ||
-          category === "evening" ||
-          category === "anarkali" ||
-          category === "frock"
-        );
-      })
+    dresses.value = filterCatalogItems(products, { category: "Dresses" })
       .map((product) => ({
-        id: product.id ?? product._id,
+        id: product.id,
         name: product.name || "Dress",
-        price: Number(product.price || 0),
+        price: product.price,
         category: product.category || "Dresses",
-
-        stock: Number(product.stock ?? 0),
-
+        stock: product.stock,
         image:
-          product.images?.[0]?.url || product.image || product.imageUrl || "",
-
+          (typeof product.images[0] === "string"
+            ? product.images[0]
+            : product.images[0]?.url) || "",
         hoverImage:
-          product.images?.[1]?.url ||
-          product.images?.[0]?.url ||
-          product.image ||
-          product.imageUrl ||
+          (typeof product.images[1] === "string"
+            ? product.images[1]
+            : product.images[1]?.url) ||
+          (typeof product.images[0] === "string"
+            ? product.images[0]
+            : product.images[0]?.url) ||
           "",
 
         imageError: false,
         hoverImageError: false,
       }));
-
-    console.log("Dresses loaded:", dresses.value);
   } catch (error) {
-    console.error("Error loading dresses:", error);
-
-    alert("Unable to load dresses from the server.");
+    console.error("Error loading dresses");
+    dresses.value = [];
+    errorMessage.value =
+      error?.message || "Please check your connection and try again.";
   } finally {
     loading.value = false;
   }

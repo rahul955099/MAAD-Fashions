@@ -659,6 +659,7 @@ import maadLogo from "../assets/maad-logo.jpeg";
 
 import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
+import { authService } from "../services/auth.js";
 
 /* ============================================================
    ROUTER
@@ -678,49 +679,9 @@ const mobileMenu = ref(false);
    AUTHENTICATION
 ============================================================ */
 
-const isLoggedIn = ref(false);
+const isLoggedIn = computed(() => authService.isAuthenticated("customer"));
 
-const checkLogin = () => {
-  const token = localStorage.getItem("accessToken");
-  const user = localStorage.getItem("user");
-
-  if (!token || !user) {
-    isLoggedIn.value = false;
-    return;
-  }
-
-  try {
-    const parts = token.split(".");
-
-    if (parts.length !== 3) {
-      throw new Error("Invalid token");
-    }
-
-    const payload = JSON.parse(atob(parts[1]));
-
-    if (payload.exp && payload.exp * 1000 < Date.now()) {
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("user");
-
-      isLoggedIn.value = false;
-      return;
-    }
-
-    const parsedUser = JSON.parse(user);
-
-    if (parsedUser?.role !== "CUSTOMER") {
-      isLoggedIn.value = false;
-      return;
-    }
-
-    isLoggedIn.value = true;
-  } catch (error) {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-
-    isLoggedIn.value = false;
-  }
-};
+const checkLogin = () => authService.refreshFromStorage("customer");
 
 /* ============================================================
    LIFECYCLE
@@ -728,6 +689,7 @@ const checkLogin = () => {
 
 onMounted(() => {
   checkLogin();
+  void authService.restoreSession("customer");
 
   window.addEventListener("storage", checkLogin);
   window.addEventListener("auth-changed", checkLogin);

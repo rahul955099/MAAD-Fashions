@@ -8,9 +8,15 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 import { ContactService } from './contact.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CreateContactMessageDto } from './dto/create-contact-message.dto';
 
 @Controller('contact')
 export class ContactController {
@@ -21,25 +27,23 @@ export class ContactController {
 
   // CREATE CONTACT MESSAGE
   @Post()
-  async createContact(
-    @Body()
-    body: {
-      name: string;
-      email: string;
-      message: string;
-    },
-  ) {
+  @UseGuards(ThrottlerGuard)
+  async createContact(@Body() body: CreateContactMessageDto) {
     return this.contactService.createContact(body);
   }
 
   // GET ALL CONTACT MESSAGES
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   async getAllContacts() {
     return this.contactService.getAllContacts();
   }
 
   // GET CONTACT MESSAGE BY ID
   @Get(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   async getContactById(@Param('id', ParseIntPipe) id: number) {
     const contact = await this.contactService.getContactById(id);
 
@@ -52,6 +56,8 @@ export class ContactController {
 
   // DELETE CONTACT MESSAGE
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   async deleteContact(@Param('id', ParseIntPipe) id: number) {
     return this.contactService.deleteContact(id);
   }

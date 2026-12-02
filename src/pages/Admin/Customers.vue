@@ -659,13 +659,10 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import { authService } from "../../services/auth.js";
+import { adminPortalService } from "../../services/adminPortal.js";
 
 const router = useRouter();
-
-const API_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-).replace(/\/$/, "");
-
 const customers = ref([]);
 const loading = ref(false);
 const errorMessage = ref("");
@@ -676,26 +673,6 @@ const selectedCustomer = ref(null);
    EXACT SAME TOKEN LOGIC AS DASHBOARD
 ========================================================= */
 
-const getToken = () => {
-  return (
-    localStorage.getItem("adminAccessToken") ||
-    sessionStorage.getItem("adminAccessToken")
-  );
-};
-
-const getHeaders = () => {
-  const token = getToken();
-
-  return {
-    "Content-Type": "application/json",
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-};
-
 /* =========================================================
    FETCH CUSTOMERS
 ========================================================= */
@@ -705,80 +682,9 @@ const fetchCustomers = async () => {
   errorMessage.value = "";
 
   try {
-    const token = getToken();
-
-    console.log("=================================");
-    console.log("MAAD CUSTOMERS FRONTEND");
-    console.log("API:", `${API_URL}/customers`);
-    console.log("Token exists:", !!token);
-    console.log(
-      "Token preview:",
-      token ? `${token.substring(0, 20)}...` : "NO TOKEN",
-    );
-    console.log("=================================");
-
-    if (!token) {
-      errorMessage.value = "Admin login session not found. Please login again.";
-      return;
-    }
-
-    const response = await fetch(`${API_URL}/customers`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-
-    console.log("Customers response status:", response.status);
-
-    const data = await response.json().catch(() => null);
-
-    console.log("Customers response:", data);
-
-    if (!response.ok) {
-      const message = Array.isArray(data?.message)
-        ? data.message.join(", ")
-        : data?.message || `Request failed with status ${response.status}`;
-
-      throw new Error(message);
-    }
-
-    /*
-      Backend normally returns:
-
-      [
-        {
-          id,
-          name,
-          email,
-          phone,
-          createdAt,
-          updatedAt,
-          orders: [],
-          _count: {
-            orders,
-            customOrders
-          }
-        }
-      ]
-    */
-
-    let customerList = [];
-
-    if (Array.isArray(data)) {
-      customerList = data;
-    } else if (Array.isArray(data?.customers)) {
-      customerList = data.customers;
-    } else if (Array.isArray(data?.data)) {
-      customerList = data.data;
-    }
-
-    console.log("Customer list:", customerList);
-
-    customers.value = customerList.map(normalizeCustomer);
-
-    console.log("Final customers:", customers.value);
+    const data = await adminPortalService.listCustomers();
+    customers.value = data.map(normalizeCustomer);
   } catch (error) {
-    console.error("CUSTOMERS FRONTEND ERROR:", error);
-
     errorMessage.value = error?.message || "Unable to load customers.";
   } finally {
     loading.value = false;
@@ -943,8 +849,17 @@ const customerStatusClass = (status) => {
    VIEW CUSTOMER
 ========================================================= */
 
-const viewCustomer = (customer) => {
-  selectedCustomer.value = customer;
+const viewCustomer = async (customer) => {
+  if (!customer?.id) {
+    return;
+  }
+  try {
+    const detail = await adminPortalService.getCustomer(customer.id);
+    selectedCustomer.value = normalizeCustomer(detail);
+  } catch (error) {
+    errorMessage.value =
+      error?.message || "Unable to load customer details.";
+  }
 };
 
 /* =========================================================
@@ -952,18 +867,7 @@ const viewCustomer = (customer) => {
 ========================================================= */
 
 const logout = () => {
-  localStorage.removeItem("adminAccessToken");
-
-  localStorage.removeItem("adminLoggedIn");
-
-  localStorage.removeItem("adminUser");
-
-  sessionStorage.removeItem("adminAccessToken");
-
-  sessionStorage.removeItem("adminLoggedIn");
-
-  sessionStorage.removeItem("adminUser");
-
+  authService.logout("admin");
   router.push("/admin");
 };
 

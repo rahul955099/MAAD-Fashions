@@ -26,6 +26,30 @@
           </p>
         </div>
 
+        <div
+          v-if="cartError"
+          class="mx-auto mt-6 flex max-w-3xl flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between"
+          role="alert"
+        >
+          <span>{{ cartError }}</span>
+          <button
+            v-if="cartRecoveryRequired"
+            type="button"
+            class="shrink-0 font-semibold underline underline-offset-2"
+            @click="recoverCart"
+          >
+            Clear unreadable saved cart
+          </button>
+        </div>
+
+        <p
+          v-if="checkoutError"
+          class="mx-auto mt-4 max-w-3xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role="alert"
+        >
+          {{ checkoutError }}
+        </p>
+
         <!-- EMPTY CART -->
 
         <div
@@ -117,7 +141,7 @@
                     <h3
                       class="mt-0.5 line-clamp-2 text-sm font-semibold leading-5 text-[#302525] sm:mt-1 sm:text-lg"
                     >
-                      {{ item.name }}
+                      {{ item.name || "Unavailable cart item" }}
                     </h3>
 
                     <p
@@ -344,6 +368,7 @@
 
             <button
               type="button"
+              :disabled="cartRecoveryRequired"
               class="mt-5 w-full rounded-full bg-[#9b4056] px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#84354a] hover:shadow-md active:scale-[0.98] sm:mt-6"
               @click="goToCheckout"
             >
@@ -363,7 +388,7 @@
 </template>
 
 <script setup>
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 import { useRouter, RouterLink } from "vue-router";
 import { useCart } from "../context/CartContext.js";
 
@@ -376,6 +401,10 @@ const {
   increaseQuantity,
   decreaseQuantity,
   removeFromCart,
+  setItemSize,
+  cartError,
+  cartRecoveryRequired,
+  clearCart,
 } = useCart();
 
 /* SIZES */
@@ -383,29 +412,14 @@ const {
 const sizes = ["XS", "S", "M", "L", "XL", "XXL"];
 
 const sizeError = reactive({});
+const checkoutError = ref("");
 
 /* SELECT SIZE */
 
 function selectSize(item, size) {
-  item.size = size;
-
+  checkoutError.value = "";
+  setItemSize(item.id, size);
   sizeError[item.id] = false;
-
-  try {
-    const savedCart = JSON.parse(localStorage.getItem("maad_cart") || "[]");
-
-    const savedItem = savedCart.find(
-      (cartItem) => String(cartItem.id) === String(item.id),
-    );
-
-    if (savedItem) {
-      savedItem.size = size;
-
-      localStorage.setItem("maad_cart", JSON.stringify(savedCart));
-    }
-  } catch (error) {
-    console.error("Unable to save selected size:", error);
-  }
 }
 
 /* VALIDATE SIZES */
@@ -512,15 +526,34 @@ function getCategoryEmoji(category) {
 /* CHECKOUT */
 
 function goToCheckout() {
+  checkoutError.value = "";
+
+  if (cartRecoveryRequired.value) {
+    checkoutError.value =
+      "Recover the unreadable saved cart before starting checkout.";
+    return;
+  }
+
   if (!cartItems.value || cartItems.value.length === 0) {
     return;
   }
 
   if (!validateSizes()) {
-    alert("Please select a size for every product before checkout.");
+    checkoutError.value = "Please select a size for every product before checkout.";
     return;
   }
 
   router.push("/checkout");
+}
+
+function recoverCart() {
+  if (
+    window.confirm(
+      "The saved cart cannot be read. Clear that unreadable cart data and start a new cart?",
+    )
+  ) {
+    clearCart();
+    checkoutError.value = "";
+  }
 }
 </script>

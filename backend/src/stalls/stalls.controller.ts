@@ -15,6 +15,8 @@ import { StallsService } from './stalls.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CreateStallDto } from './dto/create-stall.dto';
+import { UpdateStallDto } from './dto/update-stall.dto';
 
 @Controller('stalls')
 export class StallsController {
@@ -44,16 +46,7 @@ export class StallsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Post()
-  async createStall(
-    @Body()
-    body: {
-      date: string;
-      fullDate: string;
-      time: string;
-      location: string;
-      isActive?: boolean;
-    },
-  ) {
+  async createStall(@Body() body: CreateStallDto) {
     return this.stallsService.createStall(body);
   }
 
@@ -62,14 +55,7 @@ export class StallsController {
   @Patch(':id')
   async updateStall(
     @Param('id', ParseIntPipe) id: number,
-    @Body()
-    body: {
-      date?: string;
-      fullDate?: string;
-      time?: string;
-      location?: string;
-      isActive?: boolean;
-    },
+    @Body() body: UpdateStallDto,
   ) {
     return this.stallsService.updateStall(id, body);
   }

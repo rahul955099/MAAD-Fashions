@@ -4,7 +4,10 @@
   >
     <!-- CELEBRATION -->
     <Transition name="celebration">
-      <div v-if="showCelebration" class="celebration-overlay">
+      <div
+        v-if="isConfirmed && showCelebration"
+        class="celebration-overlay"
+      >
         <!-- CONFETTI -->
         <span
           v-for="n in 50"
@@ -15,7 +18,6 @@
           ✦
         </span>
 
-        ```
         <div class="celebration-content">
           <div class="celebration-circle">
             <span class="checkmark">✓</span>
@@ -28,9 +30,7 @@
             <strong>MAAD FASHIONS</strong> ❤️
           </p>
 
-          <p class="celebration-subtext">
-            Your order has been successfully placed.
-          </p>
+          <p class="celebration-subtext">Your COD order was received.</p>
 
           <div class="celebration-order">
             <span>Order ID</span>
@@ -44,7 +44,7 @@
     </Transition>
 
     <!-- MAIN CONTENT -->
-    <div class="mx-auto w-full max-w-4xl">
+    <div v-if="isConfirmed" class="mx-auto w-full max-w-4xl">
       <!-- PAGE HEADER -->
       <div class="text-center">
         <div
@@ -62,7 +62,7 @@
         <h1
           class="mt-2 font-serif text-3xl font-bold leading-tight text-[#302525] sm:mt-3 sm:text-5xl"
         >
-          Order Confirmed
+          Order Placed
         </h1>
 
         <p
@@ -72,7 +72,7 @@
         </p>
 
         <p class="mt-1 text-sm leading-6 text-[#806d6d] sm:mt-2">
-          Your order has been successfully placed.
+          Your COD order was received and is awaiting processing.
         </p>
       </div>
 
@@ -90,6 +90,9 @@
 
         <p class="mt-2 text-xs text-[#806d6d] sm:text-sm">
           {{ orderDate }}
+        </p>
+        <p class="mt-2 text-xs text-[#806d6d] sm:text-sm">
+          Order status: {{ orderStatus }}
         </p>
       </div>
 
@@ -144,6 +147,9 @@
             >
               {{ formattedPaymentMethod }}
             </p>
+            <p class="mt-1 text-xs text-[#806d6d] sm:text-sm">
+              Payment status: {{ paymentStatusLabel }} — due on delivery
+            </p>
           </div>
         </div>
 
@@ -191,7 +197,7 @@
               <p
                 class="truncate text-sm font-semibold text-[#302525] sm:text-base"
               >
-                {{ item.name }}
+                {{ getProductName(item) }}
               </p>
 
               <p class="mt-1 text-xs text-[#806d6d] sm:text-sm">
@@ -203,11 +209,7 @@
             <p
               class="shrink-0 text-sm font-semibold text-[#913c52] sm:text-base"
             >
-              ₹{{
-                (Number(item.price) * Number(item.quantity)).toLocaleString(
-                  "en-IN",
-                )
-              }}
+              ₹{{ getProductPrice(item).toLocaleString("en-IN") }}
             </p>
           </div>
         </div>
@@ -233,15 +235,6 @@
             >
               {{ formattedPaymentMethod }}
             </span>
-          </div>
-
-          <!-- DELIVERY -->
-          <div
-            class="flex items-center justify-between gap-4 text-sm sm:text-base"
-          >
-            <span class="text-[#806d6d]"> Delivery </span>
-
-            <span class="font-semibold text-green-600"> FREE </span>
           </div>
 
           <!-- TOTAL -->
@@ -282,104 +275,106 @@
       <p
         class="mx-auto mt-6 max-w-lg pb-4 text-center text-xs leading-5 text-[#806d6d] sm:mt-8 sm:text-sm"
       >
-        We will use your provided contact details for order updates.
+        The current order record does not include selected garment sizes.
       </p>
     </div>
-    ```
+    <div
+      v-else
+      class="mx-auto w-full max-w-2xl rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm sm:p-10"
+      role="status"
+    >
+      <h1 class="font-serif text-2xl font-bold text-[#302525] sm:text-3xl">
+        No order confirmation available
+      </h1>
+      <p class="mt-3 text-sm leading-6 text-[#806d6d]">
+        This page only displays the order returned by the backend after a successful COD order.
+      </p>
+      <RouterLink
+        to="/account"
+        class="mt-6 inline-flex rounded-full bg-[#9b4056] px-6 py-3 text-sm font-semibold text-white"
+      >
+        View order history
+      </RouterLink>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { useCart } from "../context/CartContext.js";
 
-/* CART */
-const { clearCart } = useCart();
-
-/* CELEBRATION */
-const showCelebration = ref(true);
-
-/* ORDER DETAILS */
-const orderDetails = computed(() => {
-  try {
-    const savedOrder = sessionStorage.getItem("maadOrder");
-
-    if (!savedOrder) {
-      return {};
-    }
-
-    return JSON.parse(savedOrder);
-  } catch (error) {
-    console.error("Could not load order details:", error);
-
-    return {};
-  }
-});
-
-/* ORDER ID */
-const orderId = computed(() => {
-  return (
-    orderDetails.value?.orderId || `MAAD-${Date.now().toString().slice(-6)}`
+const orderDetails = ref(null);
+const showCelebration = ref(false);
+const isConfirmed = computed(() => {
+  const order = orderDetails.value;
+  return Boolean(
+    order &&
+      Number.isSafeInteger(order.id) &&
+      order.id > 0 &&
+      typeof order.orderNumber === "string" &&
+      order.orderNumber.trim() &&
+      order.payment?.method === "COD" &&
+      order.payment?.status === "PENDING" &&
+      Array.isArray(order.items) &&
+      Number.isFinite(Number(order.totalAmount)) &&
+      Number(order.totalAmount) >= 0,
   );
 });
-
-/* DATE */
+const orderId = computed(() => orderDetails.value?.orderNumber || "");
 const orderDate = computed(() => {
-  const savedDate = orderDetails.value?.orderDate;
-
-  if (savedDate) {
-    return new Date(savedDate).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    });
-  }
-
-  return new Date().toLocaleDateString("en-IN", {
+  const value = orderDetails.value?.createdAt;
+  if (!value || !Number.isFinite(Date.parse(value))) return "Date unavailable";
+  return new Date(value).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "long",
     year: "numeric",
   });
 });
-
-/* CUSTOMER */
+const orderStatus = computed(() => {
+  const status = orderDetails.value?.status;
+  return typeof status === "string"
+    ? status.toLowerCase().replaceAll("_", " ")
+    : "Unavailable";
+});
 const customer = computed(() => {
-  return orderDetails.value?.customer || {};
+  const order = orderDetails.value;
+  return {
+    name: order?.shippingName,
+    email: order?.shippingEmail,
+    phone: order?.shippingPhone,
+    address: order?.address,
+    city: order?.city,
+    state: order?.state,
+    pincode: order?.postalCode,
+  };
 });
+const items = computed(() =>
+  Array.isArray(orderDetails.value?.items) ? orderDetails.value.items : [],
+);
+const paymentStatusLabel = computed(() =>
+  orderDetails.value?.payment?.status === "PENDING"
+    ? "Pending"
+    : "Unavailable",
+);
+const amount = computed(() => Number(orderDetails.value?.totalAmount ?? 0));
+const formattedPaymentMethod = computed(() => "Cash on Delivery");
 
-/* ITEMS */
-const items = computed(() => {
-  return orderDetails.value?.items || [];
-});
+function getProductName(item) {
+  return (
+    item?.product?.name ||
+    (Number.isSafeInteger(item?.productId)
+      ? `Product ${item.productId}`
+      : "Order item")
+  );
+}
 
-/* PAYMENT METHOD */
-const paymentMethod = computed(() => {
-  return orderDetails.value?.paymentMethod || "upi";
-});
+function getProductPrice(item) {
+  const price = Number(item?.price);
+  const quantity = Number(item?.quantity);
+  return Number.isFinite(price) && price >= 0 && Number.isSafeInteger(quantity)
+    ? price * quantity
+    : 0;
+}
 
-/* AMOUNT */
-const amount = computed(() => {
-  return Number(orderDetails.value?.amount || 0);
-});
-
-/* PAYMENT NAME */
-const formattedPaymentMethod = computed(() => {
-  if (paymentMethod.value === "cod") {
-    return "Cash on Delivery";
-  }
-
-  if (paymentMethod.value === "upi") {
-    return "UPI";
-  }
-
-  if (paymentMethod.value === "card") {
-    return "Credit / Debit Card";
-  }
-
-  return paymentMethod.value;
-});
-
-/* CONFETTI */
 function getConfettiStyle(index) {
   const left = Math.random() * 100;
   const delay = Math.random() * 0.5;
@@ -394,48 +389,16 @@ function getConfettiStyle(index) {
   };
 }
 
-/* PAGE LOAD */
 onMounted(() => {
-  console.log("✅ Payment Success page loaded");
-
-  /* CHECK ORDER */
-  const order = orderDetails.value;
-
-  if (!order || !order.orderId) {
-    console.warn("No MAAD order found.");
-  } else {
-    console.log("✅ Order:", order);
+  const order = window.history.state?.usr;
+  if (order && typeof order === "object") {
+    orderDetails.value = order;
   }
-
-  /* SOUND */
-  /* Checkout.vue already started the sound.
-     Do not create another audio here. */
-
-  if (window.__maadOrderSound) {
-    console.log("✅ MAAD Fashions sound is active");
-  }
-
-  /* CELEBRATION */
-  setTimeout(() => {
-    showCelebration.value = false;
-  }, 3500);
-
-  /* CLEAR CART */
-  if (order && order.orderId && !order.cartCleared) {
-    try {
-      clearCart();
-
-      const updatedOrder = {
-        ...order,
-        cartCleared: true,
-      };
-
-      sessionStorage.setItem("maadOrder", JSON.stringify(updatedOrder));
-
-      console.log("✅ Cart cleared successfully");
-    } catch (error) {
-      console.error("Could not clear cart:", error);
-    }
+  showCelebration.value = isConfirmed.value;
+  if (isConfirmed.value) {
+    window.setTimeout(() => {
+      showCelebration.value = false;
+    }, 3500);
   }
 });
 </script>

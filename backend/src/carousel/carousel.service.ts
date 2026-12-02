@@ -6,6 +6,12 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../products/cloudinary.service';
+import { isHttpsUrl, isValidContentImage } from '../content-validation';
+import {
+  CarouselImageFieldsDto,
+  CreateCarouselImageDto,
+  UpdateCarouselImageDto,
+} from './dto/carousel-image.dto';
 
 @Injectable()
 export class CarouselService {
@@ -55,60 +61,27 @@ export class CarouselService {
   // ==========================================
 
   async uploadImage(
-    file: {
-      buffer: Buffer;
-      mimetype: string;
-    },
-    data: {
-      altText?: string;
-      sortOrder?: string | number;
-      isActive?: string | boolean;
-    },
+    file: { buffer: Buffer; mimetype: string },
+    data: CarouselImageFieldsDto,
   ) {
-    if (!file) {
-      throw new BadRequestException('Carousel image is required.');
+    if (!isValidContentImage(file)) {
+      throw new BadRequestException(
+        'Upload a valid JPG, PNG or WEBP image no larger than 5 MB.',
+      );
     }
-
-    if (!file.mimetype.startsWith('image/')) {
-      throw new BadRequestException('Only image files are allowed.');
-    }
-
-    // ==========================================
-    // UPLOAD TO CLOUDINARY
-    // ==========================================
 
     const uploaded = await this.cloudinaryService.uploadCarouselImage(file);
 
-    if (!uploaded.secure_url) {
+    if (!isHttpsUrl(uploaded.secure_url)) {
       throw new BadRequestException('Cloudinary did not return an image URL.');
     }
-
-    // ==========================================
-    // NORMALIZE VALUES
-    // ==========================================
-
-    const sortOrder = Number(data.sortOrder ?? 0);
-
-    let isActive = true;
-
-    if (data.isActive !== undefined) {
-      if (typeof data.isActive === 'boolean') {
-        isActive = data.isActive;
-      } else {
-        isActive = data.isActive === 'true' || data.isActive === '1';
-      }
-    }
-
-    // ==========================================
-    // SAVE TO DATABASE
-    // ==========================================
 
     return this.prisma.carouselImage.create({
       data: {
         url: uploaded.secure_url,
         altText: data.altText?.trim() || null,
-        sortOrder,
-        isActive,
+        sortOrder: data.sortOrder ?? 0,
+        isActive: data.isActive ?? true,
       },
     });
   }
@@ -121,13 +94,8 @@ export class CarouselService {
   // Kept for existing URL-based records
   // ==========================================
 
-  async createImage(data: {
-    url: string;
-    altText?: string;
-    sortOrder?: number;
-    isActive?: boolean;
-  }) {
-    if (!data.url || !data.url.trim()) {
+  async createImage(data: CreateCarouselImageDto) {
+    if (!isHttpsUrl(data.url)) {
       throw new BadRequestException('Image URL is required.');
     }
 
@@ -135,7 +103,7 @@ export class CarouselService {
       data: {
         url: data.url.trim(),
         altText: data.altText?.trim() || null,
-        sortOrder: Number(data.sortOrder ?? 0),
+        sortOrder: data.sortOrder ?? 0,
         isActive: data.isActive ?? true,
       },
     });
@@ -147,15 +115,15 @@ export class CarouselService {
   // PATCH /carousel/:id
   // ==========================================
 
-  async updateImage(
-    id: number,
-    data: {
-      url?: string;
-      altText?: string;
-      sortOrder?: number;
-      isActive?: boolean;
-    },
-  ) {
+  async updateImage(id: number, data: UpdateCarouselImageDto) {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Invalid carousel image ID.');
+    }
+
+    if (data.url !== undefined && !isHttpsUrl(data.url)) {
+      throw new BadRequestException('Image URL must use HTTPS.');
+    }
+
     const existing = await this.prisma.carouselImage.findUnique({
       where: {
         id,
@@ -179,12 +147,10 @@ export class CarouselService {
           altText: data.altText.trim() || null,
         }),
 
-        ...(data.sortOrder !== undefined && {
-          sortOrder: Number(data.sortOrder),
-        }),
+        ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
 
         ...(data.isActive !== undefined && {
-          isActive: Boolean(data.isActive),
+          isActive: data.isActive,
         }),
       },
     });
@@ -197,6 +163,10 @@ export class CarouselService {
   // ==========================================
 
   async deleteImage(id: number) {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Invalid carousel image ID.');
+    }
+
     const existing = await this.prisma.carouselImage.findUnique({
       where: {
         id,
