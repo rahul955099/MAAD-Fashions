@@ -741,6 +741,29 @@
               />
             </div>
 
+            <!-- Telugu name (optional) -->
+            <div>
+              <label
+                for="product-telugu-name"
+                class="mb-1.5 block text-xs font-medium text-gray-600"
+              >
+                Telugu Name (తెలుగు పేరు)
+              </label>
+
+              <input
+                id="product-telugu-name"
+                v-model="form.teluguName"
+                type="text"
+                lang="te"
+                maxlength="120"
+                placeholder="ఉదా: పట్టు చీర"
+                class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm outline-none focus:border-[#9b4056]"
+              />
+              <p class="mt-1 text-[11px] text-gray-500">
+                Optional. Shown below the product name and found by search.
+              </p>
+            </div>
+
             <!-- Description -->
             <div>
               <label class="mb-1.5 block text-xs font-medium text-gray-600">
@@ -837,10 +860,25 @@
 
               <div>
                 <label class="mb-1.5 block text-xs font-medium text-gray-600">
-                  Stock *
+                  {{ editingProduct ? "Stock" : "Opening stock *" }}
                 </label>
 
+                <template v-if="editingProduct">
+                  <p
+                    class="w-full rounded-xl border border-[#ead9d8] bg-[#f7efef] px-4 py-3 text-sm text-gray-700"
+                    aria-live="polite"
+                  >
+                    {{ form.stock }} in stock
+                  </p>
+                  <RouterLink
+                    :to="{ path: '/admin/inventory', query: { product: editingProduct.id } }"
+                    class="mt-1 inline-block text-[11px] font-semibold text-[#9b4056] hover:underline"
+                  >
+                    Change stock in Inventory →
+                  </RouterLink>
+                </template>
                 <input
+                  v-else
                   v-model="form.stock"
                   type="number"
                   min="0"
@@ -1235,6 +1273,7 @@ let standaloneVideosRequest = null;
 /* FORM */
 const createEmptyForm = () => ({
   name: "",
+  teluguName: "",
   description: "",
   category: "Dresses",
   subCategory: "",
@@ -1419,6 +1458,7 @@ function editProduct(product) {
 
   form.value = {
     name: product.name || "",
+    teluguName: product.teluguName || "",
     description: product.description || "",
     category: product.category || "Dresses",
     subCategory: product.subCategory || "",

@@ -15,12 +15,44 @@ import {
 import { CreateOrderDto } from './dto/create-order.dto';
 import { Prisma } from '../generated/prisma/client';
 import {
+  hiddenCategoryNames,
+  isPubliclyAvailable,
+  publicProductConditions,
+} from '../categories/category-visibility';
+import {
   PaginationQuery,
   RawQueryValue,
   parsePagination,
   parseSearchTerm,
   toPaginatedResult,
 } from '../common/pagination';
+import {
+  DEFAULT_ORDERS_PAUSED_MESSAGE,
+  SETTINGS_ID,
+} from '../settings/store-policies';
+import { MailService } from '../mail/mail.service';
+import { orderPlacedEmail, orderStatusEmail } from './order-emails';
+
+const ORDER_DETAIL_INCLUDE = {
+  user: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+    },
+  },
+  items: {
+    include: {
+      product: {
+        include: {
+          images: true,
+        },
+      },
+    },
+  },
+  payment: true,
+} as const;
 
 export type OrderListQuery = PaginationQuery & {
   search?: RawQueryValue;
@@ -30,7 +62,7 @@ export type OrderListQuery = PaginationQuery & {
 const MAX_ORDER_AMOUNT_CENTS = 9_999_999_999;
 
 // Customers may cancel their own order only before it is being processed.
-const CUSTOMER_CANCELLABLE_STATUSES: readonly OrderStatus[] = [
+export const CUSTOMER_CANCELLABLE_STATUSES: readonly OrderStatus[] = [
   OrderStatus.PENDING,
   OrderStatus.CONFIRMED,
 ];
@@ -102,12 +134,64 @@ const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
+
+  // A repeated submission (double click, network retry, second tab) with the
+  // same key returns the order that was already placed, without taking stock
+  // again.
+  private findOrderByIdempotencyKey(userId: number, idempotencyKey: string) {
+    return this.prisma.order.findUnique({
+      where: { userId_idempotencyKey: { userId, idempotencyKey } },
+      include: ORDER_DETAIL_INCLUDE,
+    });
+  }
 
   // ============================================================
   // CREATE ORDER
   // ============================================================
   async createOrder(userId: number, data: CreateOrderDto) {
+    const idempotencyKey = data?.idempotencyKey ?? null;
+    if (idempotencyKey) {
+      const existing = await this.findOrderByIdempotencyKey(
+        userId,
+        idempotencyKey,
+      );
+      if (existing) return existing;
+    }
+
+    let placedOrder: Awaited<ReturnType<OrdersService['placeOrder']>>;
+    try {
+      placedOrder = await this.placeOrder(userId, data, idempotencyKey);
+    } catch (error) {
+      // Two submissions with the same key raced: the loser's transaction is
+      // rolled back (no stock taken) and it returns the winner's order.
+      if (
+        idempotencyKey &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await this.findOrderByIdempotencyKey(
+          userId,
+          idempotencyKey,
+        );
+        if (existing) return existing;
+      }
+      throw error;
+    }
+
+    // After commit, best effort: a mail problem never affects the order.
+    void this.mail.send(orderPlacedEmail(placedOrder));
+    return placedOrder;
+  }
+
+  private async placeOrder(
+    userId: number,
+    data: CreateOrderDto,
+    idempotencyKey: string | null,
+  ) {
     if (!data?.customer) {
       throw new BadRequestException('Customer details are required.');
     }
@@ -152,12 +236,25 @@ export class OrdersService {
       .toUpperCase()}`;
 
     return this.prisma.$transaction(async (transaction) => {
+      // Store setting (Super Admin): new orders can be paused temporarily.
+      const settings = await transaction.storeSettings.findUnique({
+        where: { id: SETTINGS_ID },
+        select: { acceptingOrders: true, ordersPausedMessage: true },
+      });
+      if (settings && !settings.acceptingOrders) {
+        throw new ConflictException(
+          settings.ordersPausedMessage ?? DEFAULT_ORDERS_PAUSED_MESSAGE,
+        );
+      }
+
+      // Draft products and products in a hidden category cannot be bought.
+      const hiddenCategories = await hiddenCategoryNames(transaction);
       const products = await transaction.product.findMany({
         where: {
-          id: {
-            in: productIds,
-          },
-          isActive: true,
+          AND: [
+            { id: { in: productIds } },
+            ...publicProductConditions(hiddenCategories),
+          ],
         },
       });
 
@@ -204,6 +301,11 @@ export class OrdersService {
         };
       });
       const totalAmount = (totalAmountCents / 100).toFixed(2);
+      const deductions: {
+        productId: number;
+        quantity: number;
+        resultingStock: number;
+      }[] = [];
 
       for (const [productId, quantity] of [...requestedQuantities].sort(
         ([leftId], [rightId]) => leftId - rightId,
@@ -224,12 +326,25 @@ export class OrdersService {
             'One or more products do not have sufficient stock.',
           );
         }
+
+        // The row is now locked by this transaction, so this is the exact
+        // stock after the deduction (recorded in the inventory history).
+        const after = await transaction.product.findUnique({
+          where: { id: productId },
+          select: { stock: true },
+        });
+        deductions.push({
+          productId,
+          quantity,
+          resultingStock: after?.stock ?? 0,
+        });
       }
 
-      return transaction.order.create({
+      const createdOrder = await transaction.order.create({
         data: {
           orderNumber,
           userId,
+          idempotencyKey,
           status: OrderStatus.PENDING,
           totalAmount,
           shippingName: customer.name,
@@ -271,6 +386,20 @@ export class OrdersService {
           payment: true,
         },
       });
+
+      await transaction.stockMovement.createMany({
+        data: deductions.map((entry) => ({
+          productId: entry.productId,
+          type: 'ORDER_PLACED' as const,
+          quantityChange: -entry.quantity,
+          previousStock: entry.resultingStock + entry.quantity,
+          resultingStock: entry.resultingStock,
+          reason: `Order ${orderNumber} placed`,
+          orderId: createdOrder.id,
+        })),
+      });
+
+      return createdOrder;
     });
   }
 
@@ -411,16 +540,25 @@ export class OrdersService {
     }
 
     const requestedQuantities = collectRequestedQuantities(items);
-    const products = await this.prisma.product.findMany({
-      where: { id: { in: [...requestedQuantities.keys()] } },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        stock: true,
-        isActive: true,
-      },
+    const settings = await this.prisma.storeSettings.findUnique({
+      where: { id: SETTINGS_ID },
+      select: { acceptingOrders: true, ordersPausedMessage: true },
     });
+    const acceptingOrders = settings?.acceptingOrders ?? true;
+    const [products, hiddenCategories] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { id: { in: [...requestedQuantities.keys()] } },
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          stock: true,
+          isActive: true,
+          category: true,
+        },
+      }),
+      hiddenCategoryNames(this.prisma),
+    ]);
     const productsById = new Map(
       products.map((product) => [product.id, product]),
     );
@@ -430,7 +568,7 @@ export class OrdersService {
       const product = productsById.get(item.id);
       const size = normalizeSize(item.size);
 
-      if (!product || !product.isActive) {
+      if (!product || !isPubliclyAvailable(product, hiddenCategories)) {
         return {
           productId: item.id,
           name: product?.name ?? null,
@@ -481,6 +619,10 @@ export class OrdersService {
       currency: 'INR',
       paymentMethod: PaymentMethod.COD,
       valid: lines.every((line) => line.available),
+      acceptingOrders,
+      ordersPausedMessage: acceptingOrders
+        ? null
+        : (settings?.ordersPausedMessage ?? DEFAULT_ORDERS_PAUSED_MESSAGE),
     };
   }
 
@@ -508,6 +650,9 @@ export class OrdersService {
       // Only allow the change from these current statuses.
       allowedFrom?: readonly OrderStatus[];
       notAllowedMessage?: string;
+      // Staff member making the change (recorded in the activity log).
+      actorId?: number;
+      ipAddress?: string;
     } = {},
   ) {
     if (!Number.isSafeInteger(id) || id < 1) {
@@ -523,7 +668,8 @@ export class OrdersService {
       throw new BadRequestException('Invalid order status.');
     }
 
-    return this.prisma.$transaction(async (transaction) => {
+    let previousStatus: OrderStatus | null = null;
+    const result = await this.prisma.$transaction(async (transaction) => {
       const existingOrder = await transaction.order.findUnique({
         where: { id },
         include: {
@@ -580,6 +726,26 @@ export class OrdersService {
           );
         }
 
+        if (existingOrder.status !== orderStatus) {
+          previousStatus = existingOrder.status;
+          if (constraints.actorId !== undefined) {
+            await transaction.adminActivityLog.create({
+              data: {
+                actorId: constraints.actorId,
+                action: 'ORDER_STATUS_UPDATED',
+                targetType: 'Order',
+                targetId: String(existingOrder.id),
+                details: {
+                  orderNumber: existingOrder.orderNumber,
+                  from: existingOrder.status,
+                  to: orderStatus,
+                },
+                ipAddress: constraints.ipAddress?.slice(0, 64) ?? null,
+              },
+            });
+          }
+        }
+
         if (orderStatus === OrderStatus.CANCELLED) {
           const restoredQuantities = new Map<number, number>();
           for (const item of existingOrder.items) {
@@ -613,6 +779,23 @@ export class OrdersService {
                 'Stock could not be restored for the cancelled order.',
               );
             }
+
+            const after = await transaction.product.findUnique({
+              where: { id: productId },
+              select: { stock: true },
+            });
+            const resultingStock = after?.stock ?? quantity;
+            await transaction.stockMovement.create({
+              data: {
+                productId,
+                type: 'ORDER_CANCELLED',
+                quantityChange: quantity,
+                previousStock: resultingStock - quantity,
+                resultingStock,
+                reason: `Order ${existingOrder.orderNumber} cancelled`,
+                orderId: existingOrder.id,
+              },
+            });
           }
         }
       }
@@ -647,5 +830,15 @@ export class OrdersService {
 
       return updatedOrder;
     });
+
+    // After commit, best effort: tell the customer about the new status.
+    if (previousStatus !== null) {
+      void this.mail.send(
+        orderStatusEmail(result, {
+          byCustomer: constraints.userId !== undefined,
+        }),
+      );
+    }
+    return result;
   }
 }

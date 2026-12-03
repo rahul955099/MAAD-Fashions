@@ -72,8 +72,16 @@ model User {
   passwordHash String
   role         UserRole @default(CUSTOMER)
 
+  // Account setup / staff invitation link (one-time; SHA-256 hash only).
+  // The column names are historical: they hold setup tokens only.
   resetPasswordToken   String?
   resetPasswordExpires DateTime?
+
+  // Customer "forgot password" link (one-time; SHA-256 hash only). Kept
+  // separate so a reset link never works as an invitation and a reset
+  // request never replaces or looks like a pending invitation.
+  passwordResetTokenHash String?   @unique
+  passwordResetExpiresAt DateTime?
 
   // Suspended accounts cannot log in and their existing tokens stop working.
   isActive     Boolean   @default(true)
@@ -83,11 +91,14 @@ model User {
   tokenVersion Int       @default(0)
   lastLoginAt  DateTime?
 
-  orders       Order[]
-  customOrders CustomOrder[]
-  styleStories StyleStory[]
-  activityLogs AdminActivityLog[]
-  loginEvents  LoginEvent[]
+  orders         Order[]
+  customOrders   CustomOrder[]
+  styleStories   StyleStory[]
+  activityLogs   AdminActivityLog[]
+  loginEvents    LoginEvent[]
+  stockMovements StockMovement[]
+  wishlistItems  WishlistItem[]
+  addresses      CustomerAddress[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -100,13 +111,21 @@ model Product {
   price       Decimal @db.Decimal(10, 2)
   category    String
   subCategory String?
+  // Optional product name in Telugu script, shown beside the English name.
+  teluguName  String?
   stock       Int     @default(0)
   isActive    Boolean @default(true)
 
-  images       ProductImage[]
-  videos       ProductVideo[]
-  orderItems   OrderItem[]
-  styleStories StyleStory[]
+  // Low stock: 0 < stock <= lowStockThreshold. Out of stock: stock = 0.
+  // Default 5 matches the threshold the admin used before it was per product.
+  lowStockThreshold Int @default(5)
+
+  images         ProductImage[]
+  videos         ProductVideo[]
+  orderItems     OrderItem[]
+  styleStories   StyleStory[]
+  stockMovements StockMovement[]
+  wishlistItems  WishlistItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -156,8 +175,14 @@ model Order {
   items   OrderItem[]
   payment Payment?
 
+  // Sent by the checkout page once per order attempt. A repeated submission
+  // with the same key returns the existing order instead of a duplicate.
+  idempotencyKey String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([userId, idempotencyKey])
 }
 
 model OrderItem {
@@ -354,4 +379,138 @@ model LoginEvent {
 
   @@index([userId])
   @@index([createdAt])
+}
+
+// ============================================================
+// INVENTORY
+// ============================================================
+
+enum StockMovementType {
+  // Manual changes by staff with inventory.manage
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+  // Automatic changes made by the order flow
+  ORDER_PLACED
+  ORDER_CANCELLED
+}
+
+// Append-only history of every stock change made through the inventory
+// screen or the order flow. Product.stock remains the only stock quantity.
+model StockMovement {
+  id Int @id @default(autoincrement())
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  type           StockMovementType
+  // Signed change: positive adds stock, negative removes it.
+  quantityChange Int
+  previousStock  Int
+  resultingStock Int
+  reason         String?
+
+  actorId Int?
+  actor   User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  orderId Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+}
+
+// ============================================================
+// CATEGORIES
+// ============================================================
+
+// Storefront metadata for the product categories. `name` is the value stored
+// in Product.category and is fixed; the rest is editable by staff.
+model Category {
+  id Int @id @default(autoincrement())
+
+  name          String  @unique
+  slug          String  @unique
+  displayName   String
+  teluguName    String?
+  description   String?
+  imageUrl      String?
+  imagePublicId String?
+  displayOrder  Int     @default(0)
+  isActive      Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// STORE SETTINGS (single row, id = 1)
+// ============================================================
+
+model StoreSettings {
+  id Int @id @default(1)
+
+  storeName        String?
+  storeDescription String?
+  logoUrl          String?
+  contactEmail     String?
+  contactPhone     String?
+  addressLine1     String?
+  addressLine2     String?
+  city             String?
+  state            String?
+  pinCode          String?
+  country          String?
+
+  // { days: { MON: { closed, open: "HH:MM", close: "HH:MM" }, ... } }
+  businessHours     Json?
+  temporarilyClosed Boolean @default(false)
+  closureMessage    String?
+
+  // When false, checkout refuses new orders (existing orders are unaffected).
+  acceptingOrders     Boolean @default(true)
+  ordersPausedMessage String?
+
+  updatedById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// A customer's saved product. One row per customer and product.
+model WishlistItem {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId, createdAt])
+}
+
+// A customer's saved delivery address (up to 10). At most one is the default.
+model CustomerAddress {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  label      String?
+  fullName   String
+  phone      String
+  address    String
+  city       String
+  state      String
+  postalCode String
+  isDefault  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

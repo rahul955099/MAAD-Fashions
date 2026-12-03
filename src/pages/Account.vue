@@ -81,6 +81,24 @@
 
             <button
               type="button"
+              :class="menuClass('addresses')"
+              @click="changeSection('addresses')"
+            >
+              <span>📍</span>
+              <span>Addresses</span>
+            </button>
+
+            <button
+              type="button"
+              :class="menuClass('security')"
+              @click="changeSection('security')"
+            >
+              <span>🔒</span>
+              <span>Password</span>
+            </button>
+
+            <button
+              type="button"
               class="mt-4 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-red-600 transition hover:bg-red-50 sm:gap-3 sm:px-4 sm:py-3 sm:text-sm"
               @click="logout"
             >
@@ -717,6 +735,12 @@
             </div>
           </div>
 
+          <!-- SAVED ADDRESSES -->
+          <AccountAddresses v-else-if="activeSection === 'addresses'" />
+
+          <!-- PASSWORD -->
+          <AccountSecurity v-else-if="activeSection === 'security'" />
+
           <!-- WISHLIST -->
           <div
             v-else-if="activeSection === 'wishlist'"
@@ -729,7 +753,47 @@
             </p>
             <h2 class="mt-1 text-2xl font-bold">Wishlist</h2>
 
+            <template v-if="wishlistItems.length">
+              <ul class="mt-6 grid gap-3 sm:grid-cols-2">
+                <li
+                  v-for="item in wishlistItems.slice(0, 6)"
+                  :key="item.id"
+                  class="flex items-center gap-3 rounded-2xl border border-[#ead9d8] p-3"
+                >
+                  <img
+                    v-if="item.image || item.images?.[0]?.url"
+                    :src="item.image || item.images?.[0]?.url"
+                    :alt="item.name"
+                    class="h-14 w-14 shrink-0 rounded-xl bg-[#fff0f3] object-cover"
+                    loading="lazy"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <RouterLink
+                      :to="`/product/${item.id}`"
+                      class="line-clamp-1 font-semibold text-[#302525] hover:text-[#ad3d5b]"
+                    >
+                      {{ item.name }}
+                    </RouterLink>
+                    <p v-if="item.teluguName" lang="te" class="truncate text-xs text-[#6f5357]">
+                      {{ item.teluguName }}
+                    </p>
+                    <p class="text-sm text-[#806d6d]">
+                      ₹{{ Number(item.price || 0).toLocaleString("en-IN") }}
+                      <span v-if="item.available === false" class="ml-1 text-xs text-[#9b2c46]">· Unavailable</span>
+                    </p>
+                  </div>
+                </li>
+              </ul>
+              <RouterLink
+                to="/wishlist"
+                class="mt-5 inline-block rounded-xl bg-[#ad3d5b] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#91344c]"
+              >
+                View all {{ wishlistItems.length }} saved items
+              </RouterLink>
+            </template>
+
             <div
+              v-else
               class="mt-8 rounded-2xl border border-dashed border-[#ead9d8] bg-[#fffaf8] px-5 py-12 text-center"
             >
               <div class="text-4xl">♡</div>
@@ -1065,14 +1129,18 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import { authService } from "../services/auth.js";
+import { useWishlist } from "../context/WishlistContext.js";
 import { ordersService } from "../services/orders.js";
 import { profileService } from "../services/profile.js";
 import { customOrdersService } from "../services/customOrders.js";
 import { styleStoriesService } from "../services/styleStories.js";
+import AccountAddresses from "../components/account/AccountAddresses.vue";
+import AccountSecurity from "../components/account/AccountSecurity.vue";
 
 const router = useRouter();
+const { wishlistItems } = useWishlist();
 const props = defineProps({
   initialSection: {
     type: String,

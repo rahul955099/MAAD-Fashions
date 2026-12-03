@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { OrdersService } from './orders.service';
 
 // Typed access to the first Prisma query a mock received.
@@ -25,7 +26,11 @@ describe('OrdersService admin list pagination', () => {
     prisma.order.count.mockResolvedValue(1);
 
     const moduleRef = await Test.createTestingModule({
-      providers: [OrdersService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        OrdersService,
+        MailService,
+        { provide: PrismaService, useValue: prisma },
+      ],
     }).compile();
 
     service = moduleRef.get(OrdersService);

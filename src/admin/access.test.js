@@ -31,7 +31,25 @@ describe("admin access rules", () => {
         user("PRODUCT_MANAGER", ["dashboard.view", "products.manage", "inventory.manage"]),
       ),
     );
-    assert.deepEqual(nav, ["Dashboard", "Products", "My Profile"]);
+    assert.deepEqual(nav, ["Dashboard", "Products", "Inventory", "Categories", "My Profile"]);
+  });
+
+  it("shows Store Settings only to the Super Admin and Reports only with reports.view", () => {
+    const admin = user("ADMIN", Object.values(PERMISSIONS).filter((p) => !["team.manage", "settings.manage", "audit.view"].includes(p)));
+    const adminNav = labels(visibleNavigation(admin));
+    assert.equal(adminNav.includes("Store Settings"), false);
+    assert.equal(adminNav.includes("Reports"), true);
+    assert.equal(adminNav.includes("Inventory"), true);
+
+    const superNav = labels(visibleNavigation(user("SUPER_ADMIN", Object.values(PERMISSIONS))));
+    assert.equal(superNav.includes("Store Settings"), true);
+
+    const orders = labels(visibleNavigation(user("ORDER_MANAGER", ["dashboard.view", "orders.view"])));
+    for (const hidden of ["Inventory", "Categories", "Reports", "Store Settings"]) {
+      assert.equal(orders.includes(hidden), false, hidden);
+    }
+    const reports = labels(visibleNavigation(user("REPORTS_MANAGER", ["dashboard.view", "reports.view", "finance.view"])));
+    assert.deepEqual(reports, ["Dashboard", "Reports", "My Profile"]);
   });
 
   it("never shows team or audit pages without the Super Admin permissions", () => {
@@ -47,7 +65,7 @@ describe("admin access rules", () => {
       "reports.view",
     ]);
     const nav = labels(visibleNavigation(admin));
-    for (const hidden of ["Admin Team", "Roles & Permissions", "Activity Logs", "Login History"]) {
+    for (const hidden of ["Admin Team", "Roles & Permissions", "Activity Logs", "Login History", "Store Settings"]) {
       assert.equal(nav.includes(hidden), false, hidden);
     }
   });

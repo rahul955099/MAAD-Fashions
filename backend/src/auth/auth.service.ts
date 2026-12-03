@@ -15,6 +15,12 @@ import { LoginDto } from './dto/login.dto';
 import { Prisma } from '../generated/prisma/client';
 import { effectivePermissions, isStaffRole } from './permissions';
 import { hashSetupToken } from './setup-token';
+import { MailService, frontendBaseUrl } from '../mail/mail.service';
+import { randomBytes } from 'node:crypto';
+
+const RESET_TOKEN_MINUTES = 30;
+const RESET_REQUEST_MESSAGE =
+  'If an account exists with this email, password reset instructions have been sent.';
 
 export type LoginMeta = { ipAddress?: string; userAgent?: string };
 
@@ -23,6 +29,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly mail: MailService,
   ) {}
 
   // ==========================================
@@ -214,10 +221,13 @@ export class AuthService {
     meta: { ipAddress?: string } = {},
   ) {
     const tokenHash = hashSetupToken(token);
+    // Setup links are only issued to team accounts (invitation or the
+    // bootstrapped Super Admin); a customer account never completes setup.
     const user = await this.prisma.user.findFirst({
       where: {
         resetPasswordToken: tokenHash,
         resetPasswordExpires: { gt: new Date() },
+        role: { not: 'CUSTOMER' },
       },
       select: { id: true, email: true, role: true, isActive: true },
     });
@@ -234,6 +244,9 @@ export class AuthService {
         passwordHash: await bcrypt.hash(password, 12),
         resetPasswordToken: null,
         resetPasswordExpires: null,
+        // A new password also cancels any pending "forgot password" link.
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
         tokenVersion: { increment: 1 },
       },
     });
@@ -306,21 +319,101 @@ export class AuthService {
   // FORGOT PASSWORD
   // ==========================================
 
-  forgotPassword() {
-    throw new ServiceUnavailableException(
-      'Password reset delivery is not configured.',
-    );
+  // A one-time token (only its SHA-256 hash is stored) valid for 30 minutes
+  // is e-mailed as a link. The answer is identical whether or not the
+  // account exists, and the e-mail is sent in the background so response
+  // time does not reveal it either.
+  async forgotPassword(email: string) {
+    if (!this.mail.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'Password reset delivery is not configured.',
+      );
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true, name: true, email: true, isActive: true },
+    });
+
+    if (user && user.isActive) {
+      const token = randomBytes(32).toString('hex');
+      await this.prisma.user.update({
+        where: { id: user.id },
+        // Own columns: a reset request never replaces a pending
+        // invitation, and a reset link never works as a setup link.
+        data: {
+          passwordResetTokenHash: hashSetupToken(token),
+          passwordResetExpiresAt: new Date(
+            Date.now() + RESET_TOKEN_MINUTES * 60_000,
+          ),
+        },
+      });
+
+      // Token in the fragment: never sent to servers or written to access logs.
+      const link = `${frontendBaseUrl()}/reset-password#token=${token}`;
+      void this.mail.send({
+        to: user.email,
+        subject: 'Reset your MAAD Fashions password',
+        text: [
+          `Hello ${user.name},`,
+          '',
+          'We received a request to reset the password for your MAAD Fashions account.',
+          `Open this link within ${RESET_TOKEN_MINUTES} minutes to choose a new password:`,
+          link,
+          '',
+          'If you did not ask for this, you can ignore this e-mail. Your password stays the same.',
+        ].join('\n'),
+      });
+    }
+
+    return { message: RESET_REQUEST_MESSAGE };
   }
 
   // ==========================================
   // RESET PASSWORD
   // ==========================================
 
-  resetPassword() {
-    throw new ServiceUnavailableException(
-      'Password reset delivery is not configured.',
-    );
+  // Sets the new password, consumes the token and ends every existing
+  // session (tokenVersion), so a stolen session cannot outlive the reset.
+  async resetPassword(token: string, newPassword: string) {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        passwordResetTokenHash: hashSetupToken(token),
+        passwordResetExpiresAt: { gt: new Date() },
+      },
+      select: { id: true, isActive: true },
+    });
+
+    if (!user || !user.isActive) {
+      throw new BadRequestException(
+        'This reset link is invalid or has expired. Please request a new one.',
+      );
+    }
+
+    // Conditional update: a token can be used once even if two requests race.
+    const result = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        passwordResetTokenHash: hashSetupToken(token),
+        passwordResetExpiresAt: { gt: new Date() },
+      },
+      data: {
+        passwordHash: await bcrypt.hash(newPassword, 12),
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    if (result.count !== 1) {
+      throw new BadRequestException(
+        'This reset link is invalid or has expired. Please request a new one.',
+      );
+    }
+
+    return { message: 'Your password has been reset. You can now sign in.' };
   }
+
   // ==========================================
   // CHANGE PASSWORD
   // ==========================================
@@ -360,17 +453,31 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
 
-    await this.prisma.user.update({
+    // Ends every other session; this one continues with the new token.
+    const updated = await this.prisma.user.update({
       where: {
         id: user.id,
       },
       data: {
         passwordHash,
+        // Any pending "forgot password" link stops working.
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
+        tokenVersion: { increment: 1 },
       },
+      select: { id: true, email: true, role: true, tokenVersion: true },
+    });
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: updated.id,
+      email: updated.email,
+      role: updated.role,
+      tv: updated.tokenVersion,
     });
 
     return {
       message: 'Password changed successfully',
+      accessToken,
     };
   }
 }

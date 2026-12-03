@@ -4,8 +4,6 @@ import { PERMISSIONS, STAFF_ROLES } from '../auth/permissions';
 import { UserRole } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 
-/** Active products at or below this stock level are reported as low stock. */
-export const LOW_STOCK_THRESHOLD = 5;
 export const OVERVIEW_RANGES = [7, 30, 90, 365] as const;
 const RECENT_LIMIT = 6;
 
@@ -70,7 +68,8 @@ export class AdminOverviewService {
 
     return {
       range: { days, from: since.toISOString(), to: new Date().toISOString() },
-      lowStockThreshold: LOW_STOCK_THRESHOLD,
+      stockRule:
+        'Out of stock: 0. Low stock: 1 up to the product threshold (default 5).',
       orders,
       finance,
       series: series
@@ -204,23 +203,41 @@ export class AdminOverviewService {
     return { total, newInRange, recent };
   }
 
+  // Same rule as the inventory module (src/inventory/stock-rules.ts):
+  // out of stock = 0; low stock = 1..product.lowStockThreshold.
   private async products() {
-    const lowStockWhere = {
+    const threshold = this.prisma.product.fields.lowStockThreshold;
+    const needsRestock = {
       isActive: true,
-      stock: { lte: LOW_STOCK_THRESHOLD },
+      stock: { lte: threshold },
     };
-    const [active, total, lowStockCount, lowStock] = await Promise.all([
-      this.prisma.product.count({ where: { isActive: true } }),
-      this.prisma.product.count(),
-      this.prisma.product.count({ where: lowStockWhere }),
-      this.prisma.product.findMany({
-        where: lowStockWhere,
-        select: { id: true, name: true, category: true, stock: true },
-        orderBy: [{ stock: 'asc' }, { name: 'asc' }],
-        take: 8,
-      }),
-    ]);
-    return { active, total, lowStockCount, lowStock };
+    const [active, total, lowStockCount, outOfStockCount, lowStock] =
+      await Promise.all([
+        this.prisma.product.count({ where: { isActive: true } }),
+        this.prisma.product.count(),
+        this.prisma.product.count({
+          where: {
+            isActive: true,
+            AND: [{ stock: { gt: 0 } }, { stock: { lte: threshold } }],
+          },
+        }),
+        this.prisma.product.count({
+          where: { isActive: true, stock: { lte: 0 } },
+        }),
+        this.prisma.product.findMany({
+          where: needsRestock,
+          select: {
+            id: true,
+            name: true,
+            category: true,
+            stock: true,
+            lowStockThreshold: true,
+          },
+          orderBy: [{ stock: 'asc' }, { name: 'asc' }],
+          take: 8,
+        }),
+      ]);
+    return { active, total, lowStockCount, outOfStockCount, lowStock };
   }
 
   private async team() {

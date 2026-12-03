@@ -149,7 +149,7 @@
           <!-- Low stock -->
           <section v-if="data.products" class="rounded-2xl border border-[#ead9d8] bg-white p-4 shadow-sm sm:p-5">
             <h3 class="text-sm font-semibold">Low-stock alerts</h3>
-            <p class="text-[11px] text-[#806d6d]">Active products with {{ data.lowStockThreshold }} or fewer in stock</p>
+            <p class="text-[11px] text-[#806d6d]">Active products at or below their low-stock threshold</p>
             <p v-if="!data.products.lowStock.length" class="mt-3 text-xs text-[#806d6d]">No products are low on stock.</p>
             <ul v-else class="mt-2 divide-y divide-[#f5ecee]">
               <li v-for="product in data.products.lowStock" :key="product.id" class="flex items-center justify-between gap-2 py-2 text-xs">
@@ -258,7 +258,7 @@ import AdminState from "../../components/admin/AdminState.vue";
 import AdminBarChart from "../../components/admin/AdminBarChart.vue";
 import { authService } from "../../services/auth.js";
 import { adminTeamService, OVERVIEW_RANGES } from "../../services/adminTeam.js";
-import { roleLabel } from "../../admin/access.js";
+import { PERMISSIONS, canAccess, roleLabel } from "../../admin/access.js";
 import { formatDate, formatDateTime, formatMoney, humanizeCode } from "../../admin/format.js";
 
 const user = computed(() => authService.state.admin.user);
@@ -313,7 +313,7 @@ const tiles = computed(() => {
   if (d.products) {
     list.push(
       { label: "Active products", value: count(d.products.active), hint: `${count(d.products.total)} in catalogue`, to: "/admin/products" },
-      { label: "Low stock", value: count(d.products.lowStockCount), hint: `≤ ${d.lowStockThreshold} in stock`, to: "/admin/products" },
+      { label: "Low stock", value: count(d.products.lowStockCount), hint: "At or below threshold", to: canAccess(user.value, PERMISSIONS.INVENTORY_MANAGE) ? "/admin/inventory?status=low_stock" : "/admin/products" },
     );
   }
   if (d.team) {

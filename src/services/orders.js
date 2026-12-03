@@ -19,7 +19,17 @@ function requiredString(value, field, maxLength) {
   return normalized;
 }
 
-export function buildCreateOrderPayload(customer, items) {
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** One random key per checkout attempt (sent again on every retry). */
+export function createIdempotencyKey(cryptoImpl = globalThis.crypto) {
+  if (typeof cryptoImpl?.randomUUID === "function") return cryptoImpl.randomUUID();
+  const bytes = new Uint8Array(16);
+  cryptoImpl.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function buildCreateOrderPayload(customer, items, { idempotencyKey } = {}) {
   const normalizedCustomer = {
     name: requiredString(customer?.name, "Name", 100),
     email: requiredString(customer?.email, "Email", 254).toLowerCase(),
@@ -34,11 +44,18 @@ export function buildCreateOrderPayload(customer, items) {
     throw new Error("Enter a valid email address.");
   }
 
-  return {
+  const payload = {
     customer: normalizedCustomer,
     items: normalizeOrderItems(items),
     paymentMethod: "COD",
   };
+  if (idempotencyKey !== undefined) {
+    if (!IDEMPOTENCY_KEY_PATTERN.test(String(idempotencyKey))) {
+      throw new Error("The checkout reference is invalid. Reload the page and try again.");
+    }
+    payload.idempotencyKey = String(idempotencyKey);
+  }
+  return payload;
 }
 
 // Validates cart lines for both order creation and the server quote.
@@ -167,8 +184,8 @@ export function createOrdersService({
     return result.map(validateOrderListItem);
   }
 
-  function createOrder(customer, items) {
-    const payload = buildCreateOrderPayload(customer, items);
+  function createOrder(customer, items, options = {}) {
+    const payload = buildCreateOrderPayload(customer, items, options);
     if (pendingOrder) {
       return pendingOrder;
     }

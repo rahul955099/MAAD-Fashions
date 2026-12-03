@@ -18,12 +18,14 @@ describe('ProductsService list pagination', () => {
       findMany: jest.fn(),
       count: jest.fn(),
     },
+    category: { findMany: jest.fn() },
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma.product.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }]);
     prisma.product.count.mockResolvedValue(42);
+    prisma.category.findMany.mockResolvedValue([]);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -44,7 +46,8 @@ describe('ProductsService list pagination', () => {
 
     const query = firstQuery(prisma.product.findMany);
     expect(query.where).toEqual({ isActive: true });
-    expect(query.orderBy).toEqual({ createdAt: 'desc' });
+    // Newest first, with id as tie-breaker (same order as the paged list).
+    expect(query.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
     expect(query).not.toHaveProperty('skip');
     expect(query).not.toHaveProperty('take');
   });
@@ -99,6 +102,7 @@ describe('ProductsService list pagination', () => {
         {
           OR: [
             { name: { contains: 'silk', mode: 'insensitive' } },
+            { teluguName: { contains: 'silk', mode: 'insensitive' } },
             { description: { contains: 'silk', mode: 'insensitive' } },
             { subCategory: { contains: 'silk', mode: 'insensitive' } },
           ],
@@ -106,6 +110,56 @@ describe('ProductsService list pagination', () => {
       ],
     });
     expect(prisma.product.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('sorts by price or name when asked and rejects unknown sort values', async () => {
+    await service.findAll(false, { sort: 'price_asc' });
+    expect(firstQuery(prisma.product.findMany).orderBy).toEqual([
+      { price: 'asc' },
+      { id: 'desc' },
+    ]);
+
+    prisma.product.findMany.mockClear();
+    await service.findAll(false, { sort: 'price_desc', page: '1' });
+    expect(firstQuery(prisma.product.findMany).orderBy).toEqual([
+      { price: 'desc' },
+      { id: 'desc' },
+    ]);
+
+    await expect(
+      service.findAll(false, { sort: 'createdAt; DROP TABLE' }),
+    ).rejects.toThrow(/sort must be one of/);
+    await expect(service.findAll(false, { sort: 'toString' })).rejects.toThrow(
+      /sort must be one of/,
+    );
+  });
+
+  it('leaves out products of hidden categories from public lists and search', async () => {
+    prisma.category.findMany.mockResolvedValue([{ name: 'Sarees' }]);
+
+    await service.findAll(false, { search: 'silk', page: '1' });
+
+    expect(prisma.category.findMany).toHaveBeenCalledWith({
+      where: { isActive: false },
+      select: { name: true },
+    });
+    const where = firstQuery(prisma.product.findMany).where;
+    expect(where).toEqual({
+      AND: expect.arrayContaining([
+        { isActive: true },
+        { category: { notIn: ['Sarees'] } },
+      ]) as unknown,
+    });
+    expect(firstQuery(prisma.product.count).where).toEqual(where);
+  });
+
+  it('does not filter hidden categories for admins', async () => {
+    prisma.category.findMany.mockResolvedValue([{ name: 'Sarees' }]);
+
+    await service.findAll(true, {});
+
+    expect(prisma.category.findMany).not.toHaveBeenCalled();
+    expect(firstQuery(prisma.product.findMany).where).toBeUndefined();
   });
 
   it('never exposes inactive products publicly, even when searching', async () => {

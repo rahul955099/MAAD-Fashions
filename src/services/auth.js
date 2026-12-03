@@ -447,6 +447,31 @@ export function createAuthService(options = {}) {
     notifyAuthChanged();
   }
 
+  /**
+   * Swaps in a new token for the signed-in account (the API issues one after
+   * a password change, which ends every other session). Keeps the same
+   * storage and user profile.
+   */
+  function replaceToken(context, token) {
+    const config = getConfig(context);
+    if (typeof token !== "string" || !token) return false;
+    const storageName = sourceByContext[context] ?? findStoredSession(context)?.storageName;
+    const storage = storageName ? storageByName[storageName] : null;
+    if (!storage) return false;
+    storage.setItem(config.token, token);
+    revisionByContext[context] += 1;
+    pendingByContext[context] = null;
+    pendingTokenByContext[context] = null;
+    Object.assign(state[context], {
+      token,
+      status: "authenticated",
+      loading: false,
+      verifiedAt: now(),
+    });
+    notifyAuthChanged();
+    return true;
+  }
+
   function handleStorageChange(event) {
     for (const context of ["customer", "admin"]) {
       const config = getConfig(context);
@@ -488,6 +513,7 @@ export function createAuthService(options = {}) {
     loginAdmin: (credentials) => login("admin", credentials, true),
     registerCustomer,
     restoreSession,
+    replaceToken,
     invalidate,
     logout,
   };

@@ -12,6 +12,7 @@ import { CustomersService } from '../customers/customers.service';
 import { OrdersController } from '../orders/orders.controller';
 import { OrdersService } from '../orders/orders.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { CloudinaryService } from '../products/cloudinary.service';
 import { ProductsController } from '../products/products.controller';
 import { ProductsService } from '../products/products.service';
@@ -27,6 +28,8 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
 
   const prisma = {
     product: { findMany: jest.fn(), count: jest.fn() },
+    // No hidden categories here; hiding is covered by the DB tests.
+    category: { findMany: jest.fn(), count: jest.fn() },
     order: { findMany: jest.fn(), count: jest.fn() },
     user: {
       findMany: jest.fn(),
@@ -43,6 +46,7 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
       providers: [
         ProductsService,
         OrdersService,
+        MailService,
         CustomersService,
         JwtAuthGuard,
         RolesGuard,
@@ -75,6 +79,7 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
       model.findMany.mockResolvedValue([{ id: 1 }]);
       model.count.mockResolvedValue(1);
     }
+    prisma.category.findMany.mockResolvedValue([]);
     // JwtAuthGuard re-reads the account: sub 1 = ADMIN, sub 2 = CUSTOMER.
     prisma.user.findUnique.mockImplementation(
       ({ where }: { where: { id: number } }) =>

@@ -196,6 +196,21 @@ describe("admin products service", () => {
     assert.equal(calls.length, 1);
   });
 
+  it("sends the opening stock when a product is created", async () => {
+    const { apiClient, calls } = createApiMock({ POST: { id: 7, name: "Evening Dress" } });
+    const service = createAdminProductsService({
+      apiClient,
+      authentication: adminAuthentication,
+    });
+
+    await service.createProduct(createValidForm({ stock: "4" }));
+    assert.equal(calls[0].body.stock, 4);
+    await assert.rejects(
+      service.createProduct(createValidForm({ stock: "-1" })),
+      /valid stock/,
+    );
+  });
+
   it("coalesces duplicate product submissions while the write is in flight", async () => {
     const responsePending = deferred();
     let markSubmitted;
@@ -238,6 +253,11 @@ describe("admin products service", () => {
     assert.equal(calls[0].options.auth.context, "admin");
     assert.equal("video" in calls[0].body, false);
     assert.equal("videoTitle" in calls[0].body, false);
+    // Stock is changed only through Inventory (with history), never on edit,
+    // so a stale form value can no longer overwrite the live stock.
+    assert.equal("stock" in calls[0].body, false);
+    await service.updateProduct(43, createValidForm({ stock: "not a number" }));
+    assert.equal("stock" in calls[1].body, false);
     await assert.rejects(
       service.updateProduct("42x", createValidForm()),
       TypeError,

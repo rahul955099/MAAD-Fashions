@@ -66,7 +66,12 @@ export const ModelName = {
   LargeCollectionImage: 'LargeCollectionImage',
   ContactMessage: 'ContactMessage',
   AdminActivityLog: 'AdminActivityLog',
-  LoginEvent: 'LoginEvent'
+  LoginEvent: 'LoginEvent',
+  StockMovement: 'StockMovement',
+  Category: 'Category',
+  StoreSettings: 'StoreSettings',
+  WishlistItem: 'WishlistItem',
+  CustomerAddress: 'CustomerAddress'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -94,6 +99,8 @@ export const UserScalarFieldEnum = {
   role: 'role',
   resetPasswordToken: 'resetPasswordToken',
   resetPasswordExpires: 'resetPasswordExpires',
+  passwordResetTokenHash: 'passwordResetTokenHash',
+  passwordResetExpiresAt: 'passwordResetExpiresAt',
   isActive: 'isActive',
   permissions: 'permissions',
   tokenVersion: 'tokenVersion',
@@ -112,8 +119,10 @@ export const ProductScalarFieldEnum = {
   price: 'price',
   category: 'category',
   subCategory: 'subCategory',
+  teluguName: 'teluguName',
   stock: 'stock',
   isActive: 'isActive',
+  lowStockThreshold: 'lowStockThreshold',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -157,6 +166,7 @@ export const OrderScalarFieldEnum = {
   city: 'city',
   state: 'state',
   postalCode: 'postalCode',
+  idempotencyKey: 'idempotencyKey',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -323,6 +333,94 @@ export const LoginEventScalarFieldEnum = {
 } as const
 
 export type LoginEventScalarFieldEnum = (typeof LoginEventScalarFieldEnum)[keyof typeof LoginEventScalarFieldEnum]
+
+
+export const StockMovementScalarFieldEnum = {
+  id: 'id',
+  productId: 'productId',
+  type: 'type',
+  quantityChange: 'quantityChange',
+  previousStock: 'previousStock',
+  resultingStock: 'resultingStock',
+  reason: 'reason',
+  actorId: 'actorId',
+  orderId: 'orderId',
+  createdAt: 'createdAt'
+} as const
+
+export type StockMovementScalarFieldEnum = (typeof StockMovementScalarFieldEnum)[keyof typeof StockMovementScalarFieldEnum]
+
+
+export const CategoryScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  slug: 'slug',
+  displayName: 'displayName',
+  teluguName: 'teluguName',
+  description: 'description',
+  imageUrl: 'imageUrl',
+  imagePublicId: 'imagePublicId',
+  displayOrder: 'displayOrder',
+  isActive: 'isActive',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CategoryScalarFieldEnum = (typeof CategoryScalarFieldEnum)[keyof typeof CategoryScalarFieldEnum]
+
+
+export const StoreSettingsScalarFieldEnum = {
+  id: 'id',
+  storeName: 'storeName',
+  storeDescription: 'storeDescription',
+  logoUrl: 'logoUrl',
+  contactEmail: 'contactEmail',
+  contactPhone: 'contactPhone',
+  addressLine1: 'addressLine1',
+  addressLine2: 'addressLine2',
+  city: 'city',
+  state: 'state',
+  pinCode: 'pinCode',
+  country: 'country',
+  businessHours: 'businessHours',
+  temporarilyClosed: 'temporarilyClosed',
+  closureMessage: 'closureMessage',
+  acceptingOrders: 'acceptingOrders',
+  ordersPausedMessage: 'ordersPausedMessage',
+  updatedById: 'updatedById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type StoreSettingsScalarFieldEnum = (typeof StoreSettingsScalarFieldEnum)[keyof typeof StoreSettingsScalarFieldEnum]
+
+
+export const WishlistItemScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  productId: 'productId',
+  createdAt: 'createdAt'
+} as const
+
+export type WishlistItemScalarFieldEnum = (typeof WishlistItemScalarFieldEnum)[keyof typeof WishlistItemScalarFieldEnum]
+
+
+export const CustomerAddressScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  label: 'label',
+  fullName: 'fullName',
+  phone: 'phone',
+  address: 'address',
+  city: 'city',
+  state: 'state',
+  postalCode: 'postalCode',
+  isDefault: 'isDefault',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CustomerAddressScalarFieldEnum = (typeof CustomerAddressScalarFieldEnum)[keyof typeof CustomerAddressScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -15,6 +15,12 @@ import OrderConfirmation from "../pages/PaymentSuccess.vue";
 import Wishlist from "../pages/Wishlist.vue";
 import Account from "../pages/Account.vue";
 import KidsWear from "../pages/KidsWear.vue";
+import { categoryGuard } from "./categoryGuard.js";
+
+const CategoryUnavailable = () => import("../pages/CategoryUnavailable.vue");
+const Search = () => import("../pages/Search.vue");
+const ResetPassword = () => import("../pages/ResetPassword.vue");
+const NotFound = () => import("../pages/NotFound.vue");
 
 /* PRODUCT */
 
@@ -38,6 +44,10 @@ const Customers = () => import("../pages/Admin/Customers.vue");
 const CustomOrders = () => import("../pages/Admin/Custom Orders.vue");
 const StyleStories = () => import("../pages/Admin/StyleStories.vue");
 const ContactMessages = () => import("../pages/Admin/ContactMessages.vue");
+const Inventory = () => import("../pages/Admin/Inventory.vue");
+const Categories = () => import("../pages/Admin/Categories.vue");
+const Reports = () => import("../pages/Admin/Reports.vue");
+const StoreSettings = () => import("../pages/Admin/StoreSettings.vue");
 import { authorizeRoute } from "../services/auth.js";
 import { createCustomerOrdersRoute } from "./customerOrdersRoute.js";
 import { PERMISSIONS as P } from "../admin/access.js";
@@ -70,24 +80,34 @@ const router = createRouter({
       path: "/dresses",
       name: "Dresses",
       component: Dresses,
+      meta: { categorySlug: "dresses" },
     },
 
     {
       path: "/sarees",
       name: "Sarees",
       component: Sarees,
+      meta: { categorySlug: "sarees" },
     },
 
     {
       path: "/kids-wear",
       name: "KidsWear",
       component: KidsWear,
+      meta: { categorySlug: "kids-wear" },
     },
 
     {
       path: "/customised-dresses",
       name: "CustomisedDresses",
       component: CustomisedDresses,
+      meta: { categorySlug: "customised-dresses" },
+    },
+
+    {
+      path: "/category-unavailable/:slug",
+      name: "CategoryUnavailable",
+      component: CategoryUnavailable,
     },
 
     /* PRODUCT DETAILS */
@@ -99,9 +119,21 @@ const router = createRouter({
     },
 
     {
+      path: "/search",
+      name: "Search",
+      component: Search,
+    },
+
+    {
       path: "/login",
       name: "Login",
       component: Login,
+    },
+
+    {
+      path: "/reset-password",
+      name: "ResetPassword",
+      component: ResetPassword,
     },
 
     {
@@ -167,6 +199,10 @@ const router = createRouter({
 
     adminRoute("/admin/dashboard", "AdminDashboard", Overview, P.DASHBOARD_VIEW),
     adminRoute("/admin/products", "AdminProducts", Products, P.PRODUCTS_MANAGE),
+    adminRoute("/admin/inventory", "AdminInventory", Inventory, P.INVENTORY_MANAGE),
+    adminRoute("/admin/categories", "AdminCategories", Categories, P.PRODUCTS_MANAGE),
+    adminRoute("/admin/reports", "AdminReports", Reports, P.REPORTS_VIEW),
+    adminRoute("/admin/settings", "AdminStoreSettings", StoreSettings, P.SETTINGS_MANAGE),
     adminRoute("/admin/orders", "AdminOrders", Orders, P.ORDERS_VIEW),
     adminRoute("/admin/custom-orders", "AdminCustomOrders", CustomOrders, P.ORDERS_VIEW),
     adminRoute("/admin/customers", "AdminCustomers", Customers, P.CUSTOMERS_VIEW),
@@ -183,9 +219,20 @@ const router = createRouter({
       path: "/admin/:pathMatch(.*)*",
       redirect: { name: "AdminDashboard" },
     },
+
+    /* Any other address: a real "not found" page instead of a blank one. */
+    {
+      path: "/:pathMatch(.*)*",
+      name: "NotFound",
+      component: NotFound,
+    },
   ],
 });
 
-router.beforeEach((to) => authorizeRoute(to));
+router.beforeEach(async (to) => {
+  const allowed = await authorizeRoute(to);
+  if (allowed !== true && allowed !== undefined) return allowed;
+  return categoryGuard(to);
+});
 
 export default router;

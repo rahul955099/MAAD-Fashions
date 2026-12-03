@@ -232,7 +232,13 @@ async function main() {
       run([path.join(__dirname, 'seed-local-dev.cjs')], env);
       break;
     case 'start':
-      run([require.resolve('@nestjs/cli/bin/nest.js'), 'start', '--watch'], env);
+      // Local development: e-mails (password reset links, order updates) are
+      // written to this terminal instead of being sent, unless .env.local
+      // chooses a provider. The log provider is refused in production.
+      run([require.resolve('@nestjs/cli/bin/nest.js'), 'start', '--watch'], {
+        ...env,
+        MAIL_PROVIDER: env.MAIL_PROVIDER || 'log',
+      });
       break;
     case 'test-db': {
       // Integration tests use a separate database on the same isolated

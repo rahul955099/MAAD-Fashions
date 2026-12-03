@@ -24,6 +24,10 @@ function normalizeProduct(product) {
     category: typeof product.category === "string" ? product.category : "",
     subCategory:
       typeof product.subCategory === "string" ? product.subCategory : "",
+    teluguName:
+      typeof product.teluguName === "string" && product.teluguName
+        ? product.teluguName
+        : null,
     stock: Number.isFinite(stock) ? stock : 0,
     images: Array.isArray(product.images) ? product.images : [],
     videos: Array.isArray(product.videos) ? product.videos : [],
@@ -123,8 +127,8 @@ export function createCatalogService(apiClient = api) {
     );
   }
 
-  function getProductsPage({ page, limit, search, category } = {}) {
-    const query = buildPageQuery({ page, limit, search, category });
+  function getProductsPage({ page, limit, search, category, sort } = {}) {
+    const query = buildPageQuery({ page, limit, search, category, sort });
     return requestOnce(`products-page:${query}`, async () =>
       parsePageResponse(
         await apiClient.get(`/products${query}`),

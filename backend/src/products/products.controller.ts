@@ -23,7 +23,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
-import { ProductInputDto } from './dto/product-input.dto';
+import { ProductInputDto, UpdateProductDto } from './dto/product-input.dto';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -182,7 +182,7 @@ export class ProductsController {
   @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   async update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() data: ProductInputDto,
+    @Body() data: UpdateProductDto,
   ) {
     return this.productsService.update(id, data);
   }

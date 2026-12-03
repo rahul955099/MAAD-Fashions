@@ -49,6 +49,48 @@
               </p>
             </div>
 
+            <!-- SAVED ADDRESSES (signed-in customers) -->
+            <fieldset
+              v-if="savedAddresses.length"
+              class="mb-5 rounded-xl border border-[#eadedb] bg-[#fffaf8] p-3 sm:p-4"
+            >
+              <legend class="px-1 text-xs font-semibold text-[#5d4b48] sm:text-sm">
+                Deliver to a saved address
+              </legend>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <label
+                  v-for="saved in savedAddresses"
+                  :key="saved.id"
+                  class="flex cursor-pointer gap-2 rounded-xl border bg-white p-3 text-xs sm:text-sm"
+                  :class="selectedAddressId === saved.id ? 'border-[#9b4056] ring-1 ring-[#9b4056]/30' : 'border-[#eadedb]'"
+                >
+                  <input
+                    type="radio"
+                    name="saved-address"
+                    class="mt-0.5 accent-[#9b4056]"
+                    :checked="selectedAddressId === saved.id"
+                    @change="useSavedAddress(saved)"
+                  />
+                  <span class="min-w-0">
+                    <strong class="block text-[#302525]">
+                      {{ saved.label || saved.fullName }}<span v-if="saved.isDefault" class="font-normal text-[#9b4056]"> · Default</span>
+                    </strong>
+                    <span class="block truncate text-[#806d6d]">
+                      {{ saved.address }}, {{ saved.city }} {{ saved.postalCode }}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div
+              v-if="ordersPaused"
+              class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+              role="status"
+            >
+              <strong class="block">Orders are paused</strong>
+              {{ ordersPausedMessage }}
+            </div>
             <div
               v-if="errorMessage"
               class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
@@ -246,6 +288,18 @@
               </div>
             </div>
 
+            <label
+              v-if="canSaveAddress"
+              class="mt-4 flex items-center gap-2 text-xs text-[#5d4b48] sm:text-sm"
+            >
+              <input
+                v-model="saveNewAddress"
+                type="checkbox"
+                class="h-4 w-4 accent-[#9b4056]"
+              />
+              Save this address to my account
+            </label>
+
             <!-- PAYMENT -->
 
             <div class="mt-8 sm:mt-10">
@@ -281,7 +335,7 @@
 
             <button
               type="submit"
-              :disabled="processing || cartItems.length === 0 || cartRecoveryRequired"
+              :disabled="processing || cartItems.length === 0 || cartRecoveryRequired || ordersPaused"
               class="mt-6 w-full rounded-full bg-[#9b4056] py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(155,64,86,0.16)] transition hover:bg-[#84354a] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:mt-8 sm:py-4 sm:text-lg"
             >
               {{
@@ -444,7 +498,8 @@ import { useRouter } from "vue-router";
 import { useCart } from "../context/CartContext.js";
 import { authService } from "../services/auth.js";
 import { createCheckoutCoordinator } from "../services/checkout.js";
-import { ordersService } from "../services/orders.js";
+import { createIdempotencyKey, ordersService } from "../services/orders.js";
+import { accountService } from "../services/account.js";
 
 const router = useRouter();
 const {
@@ -479,12 +534,68 @@ const fieldErrors = reactive({
 const processing = ref(false);
 const errorMessage = ref("");
 
+// Sent with every retry of this checkout; a repeated submission returns the
+// order already placed instead of creating a duplicate. Renewed after success.
+let orderAttemptKey = createIdempotencyKey();
+
+/* SAVED ADDRESSES */
+const savedAddresses = ref([]);
+const selectedAddressId = ref(null);
+const saveNewAddress = ref(false);
+
+function useSavedAddress(saved) {
+  selectedAddressId.value = saved.id;
+  customer.name = saved.fullName;
+  customer.phone = saved.phone;
+  customer.address = saved.address;
+  customer.city = saved.city;
+  customer.state = saved.state;
+  customer.pincode = saved.postalCode;
+  for (const field of Object.keys(fieldErrors)) fieldErrors[field] = "";
+}
+
+async function loadSavedAddresses() {
+  try {
+    savedAddresses.value = await accountService.listAddresses();
+    const preferred = savedAddresses.value.find((a) => a.isDefault);
+    if (preferred && !customer.address) useSavedAddress(preferred);
+  } catch {
+    savedAddresses.value = [];
+  }
+}
+
+const canSaveAddress = computed(
+  () =>
+    authService.state.customer.status === "authenticated" &&
+    selectedAddressId.value === null &&
+    savedAddresses.value.length < 10 &&
+    !matchesSavedAddress.value,
+);
+
+const matchesSavedAddress = computed(() =>
+  savedAddresses.value.some(
+    (a) =>
+      a.address === customer.address.trim() &&
+      a.postalCode === customer.pincode.trim() &&
+      a.city === customer.city.trim(),
+  ),
+);
+
 // Server-side quote: prices, totals and stock come from the database, never
 // from the browser. The order endpoint recalculates them again on submit.
 const serverQuote = ref(null);
 const quoteLoading = ref(false);
 const quoteError = ref("");
 let quoteRequestId = 0;
+
+// The store owner can pause new orders (Store Settings). The quote reports it;
+// the backend also refuses the order itself, so this is only a friendly notice.
+const ordersPaused = computed(() => serverQuote.value?.acceptingOrders === false);
+const ordersPausedMessage = computed(
+  () =>
+    serverQuote.value?.ordersPausedMessage ||
+    "We are not accepting new orders right now. Please check back soon.",
+);
 
 const quoteIssues = computed(() =>
   (serverQuote.value?.items ?? [])
@@ -537,6 +648,8 @@ const loginRequired = ref(false);
 function clearFieldError(field) {
   fieldErrors[field] = "";
   errorMessage.value = "";
+  // Typing in an address field means it is no longer the saved one.
+  if (field !== "email") selectedAddressId.value = null;
 }
 
 function validateCustomer() {
@@ -586,6 +699,7 @@ async function refreshCustomerSession(force = false) {
       authService.isAuthenticated("customer")
     ) {
       const profile = authService.state.customer.user;
+      await loadSavedAddresses();
       if (!customer.name) customer.name = profile?.name || "";
       if (!customer.email) customer.email = profile?.email || "";
       if (!customer.phone) customer.phone = profile?.phone || "";
@@ -630,6 +744,11 @@ async function submitOrder() {
     return;
   }
 
+  if (ordersPaused.value) {
+    errorMessage.value = ordersPausedMessage.value;
+    return;
+  }
+
   if (serverQuote.value && !serverQuote.value.valid) {
     errorMessage.value =
       "Some items are unavailable in the requested quantity. Update your cart before placing the order.";
@@ -657,7 +776,23 @@ async function submitOrder() {
     const order = await checkoutCoordinator.placeOrder(
       { ...customer },
       cartItems.value,
+      { idempotencyKey: orderAttemptKey },
     );
+    orderAttemptKey = createIdempotencyKey();
+
+    if (saveNewAddress.value && !matchesSavedAddress.value) {
+      // Best effort: the order is already placed even if this fails.
+      await accountService
+        .createAddress({
+          fullName: customer.name,
+          phone: customer.phone,
+          address: customer.address,
+          city: customer.city,
+          state: customer.state,
+          postalCode: customer.pincode,
+        })
+        .catch(() => {});
+    }
 
     try {
       await router.push({

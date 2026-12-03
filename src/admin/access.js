@@ -35,17 +35,17 @@ export const PERMISSION_INFO = Object.freeze({
   "finance.view": {
     group: "Finance",
     label: "View revenue",
-    description: "See revenue and delivered-order value.",
+    description: "See revenue, order value and money columns in reports.",
   },
   "products.manage": {
     group: "Catalogue",
     label: "Manage products",
-    description: "Create, edit, publish and delete products, images and videos.",
+    description: "Create, edit, publish and delete products, images and videos; edit categories.",
   },
   "inventory.manage": {
     group: "Catalogue",
     label: "Manage inventory",
-    description: "See stock levels and low-stock alerts.",
+    description: "See stock levels, add or remove stock with a reason, and view stock history.",
   },
   "orders.view": {
     group: "Orders",
@@ -75,7 +75,7 @@ export const PERMISSION_INFO = Object.freeze({
   "reports.view": {
     group: "Reports",
     label: "View reports",
-    description: "Access reports (reports module is planned).",
+    description: "Open sales and order reports and export them as CSV.",
   },
   "team.manage": {
     group: "Super Admin",
@@ -85,7 +85,7 @@ export const PERMISSION_INFO = Object.freeze({
   "settings.manage": {
     group: "Super Admin",
     label: "Manage settings",
-    description: "Change store-wide settings (settings module is planned).",
+    description: "Change store profile, contact details, hours and order acceptance.",
   },
   "audit.view": {
     group: "Super Admin",
@@ -178,6 +178,8 @@ export const ADMIN_NAVIGATION = Object.freeze([
     section: "Store",
     items: [
       { label: "Products", to: "/admin/products", icon: "◇", permission: P.PRODUCTS_MANAGE },
+      { label: "Inventory", to: "/admin/inventory", icon: "▥", permission: P.INVENTORY_MANAGE },
+      { label: "Categories", to: "/admin/categories", icon: "▦", permission: P.PRODUCTS_MANAGE },
       { label: "Orders", to: "/admin/orders", icon: "▣", permission: P.ORDERS_VIEW },
       { label: "Custom Orders", to: "/admin/custom-orders", icon: "✎", permission: P.ORDERS_VIEW },
       { label: "Customers", to: "/admin/customers", icon: "♙", permission: P.CUSTOMERS_VIEW },
@@ -192,8 +194,15 @@ export const ADMIN_NAVIGATION = Object.freeze([
     ],
   },
   {
+    section: "Insights",
+    items: [
+      { label: "Reports", to: "/admin/reports", icon: "▧", permission: P.REPORTS_VIEW },
+    ],
+  },
+  {
     section: "Super Admin",
     items: [
+      { label: "Store Settings", to: "/admin/settings", icon: "⚙", permission: P.SETTINGS_MANAGE },
       { label: "Admin Team", to: "/admin/team", icon: "◎", permission: P.TEAM_MANAGE },
       { label: "Roles & Permissions", to: "/admin/roles", icon: "⚿", permission: P.TEAM_MANAGE },
       { label: "Activity Logs", to: "/admin/activity-logs", icon: "≡", permission: P.AUDIT_VIEW },

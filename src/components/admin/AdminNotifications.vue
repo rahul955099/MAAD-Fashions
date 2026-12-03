@@ -54,6 +54,14 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { adminTeamService } from "../../services/adminTeam.js";
+import { authService } from "../../services/auth.js";
+import { PERMISSIONS, canAccess } from "../../admin/access.js";
+
+// Low stock opens Inventory when allowed, otherwise the products list.
+const lowStockLink = () =>
+  canAccess(authService.state.admin.user, PERMISSIONS.INVENTORY_MANAGE)
+    ? "/admin/inventory?status=low_stock"
+    : "/admin/products";
 
 const open = ref(false);
 const loading = ref(false);
@@ -69,7 +77,7 @@ function buildItems(overview) {
     { label: "New custom-order requests", count: pending.customOrders, to: "/admin/custom-orders" },
     { label: "Unread customer messages", count: pending.messages, to: "/admin/contact-messages" },
     { label: "Style stories to review", count: pending.styleStories, to: "/admin/style-stories" },
-    { label: "Low-stock products", count: overview?.products?.lowStockCount, to: "/admin/products" },
+    { label: "Low-stock products", count: overview?.products?.lowStockCount, to: lowStockLink() },
     { label: "Pending team invitations", count: overview?.team?.pendingInvites, to: "/admin/team" },
   ];
   return list.filter((item) => Number.isInteger(item.count) && item.count > 0);

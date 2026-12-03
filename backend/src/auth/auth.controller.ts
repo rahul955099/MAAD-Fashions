@@ -126,9 +126,9 @@ export class AuthController {
   // ==========================================
 
   @Post('forgot-password')
+  @UseGuards(ThrottlerGuard)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
-    void dto;
-    return this.authService.forgotPassword();
+    return this.authService.forgotPassword(dto.email);
   }
 
   // ==========================================
@@ -136,8 +136,8 @@ export class AuthController {
   // ==========================================
 
   @Post('reset-password')
+  @UseGuards(ThrottlerGuard)
   resetPassword(@Body() dto: ResetPasswordDto) {
-    void dto;
-    return this.authService.resetPassword();
+    return this.authService.resetPassword(dto.token, dto.newPassword);
   }
 }

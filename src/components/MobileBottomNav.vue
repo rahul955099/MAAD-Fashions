@@ -30,7 +30,7 @@
 
       <!-- CATEGORIES -->
       <RouterLink
-        to="/dresses"
+        :to="storefront.firstCategoryPath()"
         class="flex h-full flex-col items-center justify-center gap-1 transition"
         :class="isCategoryPage ? 'text-[#c2385b]' : 'text-[#74696b]'"
       >
@@ -142,6 +142,7 @@
 <script setup>
 import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import { storefront } from "../services/storefrontState.js";
 
 const route = useRoute();
 

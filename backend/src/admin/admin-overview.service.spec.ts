@@ -21,7 +21,12 @@ function prismaMock() {
     contactMessage: { count: count() },
     styleStory: { count: count() },
     user: { count: count(), findMany: jest.fn().mockResolvedValue([]) },
-    product: { count: count(), findMany: jest.fn().mockResolvedValue([]) },
+    product: {
+      count: count(),
+      findMany: jest.fn().mockResolvedValue([]),
+      // Prisma field reference used for the per-product low-stock rule.
+      fields: { lowStockThreshold: { name: 'lowStockThreshold' } },
+    },
     adminActivityLog: {
       findMany: jest.fn().mockResolvedValue([]),
       groupBy: jest.fn().mockResolvedValue([]),

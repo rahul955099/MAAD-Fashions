@@ -111,10 +111,14 @@ export class OrdersController {
   @RequirePermissions(PERMISSIONS.ORDERS_MANAGE)
   @Patch(':id/status')
   async updateOrderStatus(
+    @Req() req: AuthenticatedRequest,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateOrderStatusDto,
   ) {
-    return this.ordersService.updateOrderStatus(id, body.status);
+    return this.ordersService.updateOrderStatus(id, body.status, {
+      actorId: this.getAuthenticatedUserId(req),
+      ipAddress: req.ip,
+    });
   }
 
   private getAuthenticatedUserId(req: AuthenticatedRequest): number {

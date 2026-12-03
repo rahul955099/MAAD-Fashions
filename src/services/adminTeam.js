@@ -177,10 +177,13 @@ export function createAdminTeamService({
     },
 
     async changePassword(currentPassword, newPassword) {
-      return request("POST", "/auth/change-password", {
+      const result = await request("POST", "/auth/change-password", {
         currentPassword,
         newPassword,
       });
+      // Other sessions end; keep this one signed in with the new token.
+      if (result?.accessToken) authService.replaceToken("admin", result.accessToken);
+      return result;
     },
 
     /** Public: first-time password for an invited member or the Super Admin. */

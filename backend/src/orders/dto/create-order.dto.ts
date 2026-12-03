@@ -115,4 +115,13 @@ export class CreateOrderDto {
   @Transform(({ value }) => normalizePaymentMethod(value))
   @IsIn(['COD'])
   paymentMethod: string;
+
+  // One random key per checkout attempt; a retry with the same key returns
+  // the order already placed instead of creating a duplicate.
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{16,64}$/, {
+    message: 'idempotencyKey must be 16-64 letters, digits, - or _.',
+  })
+  idempotencyKey?: string;
 }
