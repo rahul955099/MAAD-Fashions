@@ -38,6 +38,14 @@ describe('AdminService', () => {
     });
   });
 
+  it.each(['SUPER_ADMIN', 'PRODUCT_MANAGER', 'CUSTOMER_SUPPORT'])(
+    'accepts the %s team role',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({ name: 'Team', role });
+      await expect(service.getAdminName(8)).resolves.toBe('Team');
+    },
+  );
+
   it('rejects a missing admin account', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
 

@@ -18,7 +18,17 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "local:env": "node scripts/local-env.cjs init",
+    "local:up": "docker compose -p maad-local --env-file .env.local -f ../docker-compose.local.yml up -d --wait",
+    "local:down": "docker compose -p maad-local --env-file .env.local -f ../docker-compose.local.yml stop",
+    "local:check": "node scripts/local-env.cjs check",
+    "local:migrate": "node scripts/local-env.cjs migrate",
+    "local:migrate:status": "node scripts/local-env.cjs migrate-status",
+    "local:seed": "node scripts/local-env.cjs seed",
+    "local:start": "node scripts/local-env.cjs start",
+    "local:test:db": "node scripts/local-env.cjs test-db",
+    "local:bootstrap-super-admin": "node scripts/local-env.cjs bootstrap-super-admin"
   },
   "dependencies": {
     "@gradio/client": "^2.6.0",

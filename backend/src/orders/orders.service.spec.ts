@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import { PaymentStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { OrdersService } from './orders.service';
 
 type TestProduct = {
@@ -41,11 +42,30 @@ type OrderCreateInput = {
   };
 };
 
+type TestMovement = {
+  productId: number;
+  type: string;
+  quantityChange: number;
+  previousStock: number;
+  resultingStock: number;
+  reason: string;
+  orderId: number;
+};
+
+type TestSettings = {
+  acceptingOrders: boolean;
+  ordersPausedMessage: string | null;
+} | null;
+
 type TransactionMock = {
+  category: { findMany: jest.Mock };
   product: {
     findMany: jest.Mock;
     updateMany: jest.Mock;
+    findUnique: jest.Mock;
   };
+  storeSettings: { findUnique: jest.Mock };
+  stockMovement: { create: jest.Mock; createMany: jest.Mock };
   order: {
     create: jest.Mock;
     findUnique: jest.Mock;
@@ -58,18 +78,45 @@ type TransactionCallback = (transaction: TransactionMock) => Promise<unknown>;
 function createTransactionMock(
   products: TestProduct[],
   orders: TestOrder[],
+  movements: TestMovement[] = [],
+  settings: TestSettings = null,
 ): TransactionMock {
   let nextOrderId = 100;
 
   return {
+    // No hidden categories in these unit tests (covered by the DB tests).
+    category: { findMany: jest.fn(() => Promise.resolve([])) },
+    storeSettings: { findUnique: jest.fn(() => Promise.resolve(settings)) },
+    stockMovement: {
+      create: jest.fn((args: { data: TestMovement }) => {
+        movements.push(args.data);
+        return Promise.resolve(args.data);
+      }),
+      createMany: jest.fn((args: { data: TestMovement[] }) => {
+        movements.push(...args.data);
+        return Promise.resolve({ count: args.data.length });
+      }),
+    },
     product: {
+      findUnique: jest.fn((args: { where: { id: number } }) => {
+        const product = products.find((p) => p.id === args.where.id);
+        return Promise.resolve(product ? { stock: product.stock } : null);
+      }),
       findMany: jest.fn(
-        async (args: { where: { id: { in: number[] }; isActive: boolean } }) =>
-          products.filter(
+        async (args: {
+          where: {
+            AND: Array<{ id?: { in: number[] }; isActive?: boolean }>;
+          };
+        }) => {
+          const ids = args.where.AND.find((c) => c.id)?.id?.in ?? [];
+          const active = args.where.AND.find(
+            (c) => c.isActive !== undefined,
+          )?.isActive;
+          return products.filter(
             (product) =>
-              args.where.id.in.includes(product.id) &&
-              product.isActive === args.where.isActive,
-          ),
+              ids.includes(product.id) && product.isActive === active,
+          );
+        },
       ),
       updateMany: jest.fn(
         async (args: {
@@ -150,6 +197,8 @@ describe('OrdersService', () => {
   let inventory: TestProduct[];
   let storedOrders: TestOrder[];
   let transactions: TransactionMock[];
+  let movements: TestMovement[];
+  let settings: TestSettings;
 
   const prisma = {
     $transaction: jest.fn(),
@@ -177,6 +226,8 @@ describe('OrdersService', () => {
     ];
     storedOrders = [];
     transactions = [];
+    movements = [];
+    settings = null;
     prisma.order.findMany.mockReset().mockResolvedValue([]);
     prisma.$transaction.mockReset();
     prisma.$transaction.mockImplementation(
@@ -186,27 +237,38 @@ describe('OrdersService', () => {
           ...order,
           items: order.items.map((item) => ({ ...item })),
         }));
+        const workingMovements: TestMovement[] = [];
         const transaction = createTransactionMock(
           workingInventory,
           workingOrders,
+          workingMovements,
+          settings,
         );
         transactions.push(transaction);
 
         const result = await callback(transaction);
+        // Committed only when the callback succeeds (rollback otherwise).
         inventory = workingInventory;
         storedOrders = workingOrders;
+        movements.push(...workingMovements);
         return result;
       },
     );
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [OrdersService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        OrdersService,
+        MailService,
+        { provide: PrismaService, useValue: prisma },
+      ],
     }).compile();
 
     service = module.get<OrdersService>(OrdersService);
   });
 
-  function orderPayload(items: Array<{ id: number; quantity: number }>) {
+  function orderPayload(
+    items: Array<{ id: number; quantity: number; size?: string }>,
+  ) {
     return {
       customer: {
         name: 'Customer',
@@ -250,13 +312,37 @@ describe('OrdersService', () => {
     expect(orderCreate.data.status).toBe('PENDING');
     expect(orderCreate.data.totalAmount).toBe('39.98');
     expect(orderCreate.data.items.create).toEqual([
-      { productId: 8, quantity: 2, price: 19.99 },
+      { productId: 8, quantity: 2, price: 19.99, size: null },
     ]);
     expect(orderCreate.data.payment.create).toEqual({
       amount: '39.98',
       method: 'COD',
       status: PaymentStatus.PENDING,
     });
+  });
+
+  it('stores the selected size on each order item', async () => {
+    await service.createOrder(
+      4,
+      orderPayload([
+        { id: 8, quantity: 1, size: ' XL ' },
+        { id: 8, quantity: 1, size: 'M' },
+      ]),
+    );
+
+    const [[createArgs]] = transactions[0].order.create.mock.calls as Array<
+      [{ data: { items: { create: Array<{ size: string | null }> } } }]
+    >;
+    expect(createArgs.data.items.create.map((item) => item.size)).toEqual([
+      'XL',
+      'M',
+    ]);
+    // Two sizes of the same product share one stock deduction of 2.
+    expect(transactions[0].product.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { stock: { decrement: 2 } },
+      }),
+    );
   });
 
   it('rejects duplicate item quantities above the per-product limit', async () => {
@@ -454,6 +540,85 @@ describe('OrdersService', () => {
         where: { userId: 7 },
       }),
     );
+  });
+
+  it('records an ORDER_PLACED stock movement for every deducted product', async () => {
+    await service.createOrder(
+      7,
+      orderPayload([
+        { id: 8, quantity: 2 },
+        { id: 9, quantity: 1 },
+      ]),
+    );
+
+    expect(movements).toEqual([
+      expect.objectContaining({
+        productId: 8,
+        type: 'ORDER_PLACED',
+        quantityChange: -2,
+        previousStock: 10,
+        resultingStock: 8,
+        orderId: 100,
+      }),
+      expect.objectContaining({
+        productId: 9,
+        type: 'ORDER_PLACED',
+        quantityChange: -1,
+        previousStock: 5,
+        resultingStock: 4,
+        orderId: 100,
+      }),
+    ]);
+  });
+
+  it('writes no stock movement when the order is rolled back', async () => {
+    await expect(
+      service.createOrder(
+        7,
+        orderPayload([
+          { id: 8, quantity: 1 },
+          { id: 9, quantity: 50 },
+        ]) as never,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(movements).toEqual([]);
+    expect(inventory[0].stock).toBe(10);
+  });
+
+  it('records an ORDER_CANCELLED movement when stock is restored', async () => {
+    inventory[0].stock = 8;
+    storedOrders = [
+      {
+        id: 21,
+        orderNumber: 'MAAD-TEST',
+        status: 'PENDING',
+        items: [{ productId: 8, quantity: 2 }],
+      },
+    ];
+    await service.updateOrderStatus(21, 'CANCELLED');
+
+    expect(movements).toEqual([
+      expect.objectContaining({
+        productId: 8,
+        type: 'ORDER_CANCELLED',
+        quantityChange: 2,
+        previousStock: 8,
+        resultingStock: 10,
+        orderId: 21,
+      }),
+    ]);
+  });
+
+  it('refuses new orders while the Super Admin has paused them', async () => {
+    settings = {
+      acceptingOrders: false,
+      ordersPausedMessage: 'Closed for Diwali.',
+    };
+    await expect(
+      service.createOrder(7, orderPayload([{ id: 8, quantity: 1 }]) as never),
+    ).rejects.toThrow('Closed for Diwali.');
+    expect(inventory[0].stock).toBe(10);
+    expect(storedOrders).toEqual([]);
   });
 
   it('rejects invalid order IDs before starting a transaction', async () => {

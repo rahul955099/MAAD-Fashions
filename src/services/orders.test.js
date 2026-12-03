@@ -88,7 +88,7 @@ function jsonResponse(status, body) {
 }
 
 describe("orders service", () => {
-  it("builds the exact COD order DTO and omits unsupported item fields", () => {
+  it("builds the exact COD order DTO, keeps the selected size and omits client prices", () => {
     assert.deepEqual(buildCreateOrderPayload(customerDetails, [orderItem]), {
       customer: {
         name: "Customer Name",
@@ -99,7 +99,7 @@ describe("orders service", () => {
         state: "Telangana",
         pincode: "500001",
       },
-      items: [{ id: 17, quantity: 2 }],
+      items: [{ id: 17, quantity: 2, size: "M" }],
       paymentMethod: "COD",
     });
   });
@@ -140,7 +140,8 @@ describe("orders service", () => {
 
     assert.deepEqual(await service.createOrder(customerDetails, [orderItem]), order);
     assert.equal(calls[0].path, "/orders");
-    assert.deepEqual(calls[0].body.items, [{ id: 17, quantity: 2 }]);
+    assert.deepEqual(calls[0].body.items, [{ id: 17, quantity: 2, size: "M" }]);
+    assert.equal("price" in calls[0].body.items[0], false);
     assert.equal(calls[0].body.paymentMethod, "COD");
     assert.equal(calls[0].options.auth.context, "customer");
     assert.equal(calls[0].options.auth.token, "customer-token");

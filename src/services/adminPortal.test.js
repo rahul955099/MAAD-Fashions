@@ -55,6 +55,24 @@ describe("admin portal service", () => {
     assert.equal(calls.every((call) => call.options.auth.context === "admin"), true);
   });
 
+  it("sends admin auth on body-less POST requests (suspend, reinvite)", async () => {
+    const { apiClient, calls } = createApiMock({ default: { id: 4 } });
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    await service.request("POST", "/admin/team/4/suspend");
+    await service.request("DELETE", "/admin/team/4");
+    await service.request("PATCH", "/admin/team/4", { role: "ORDER_MANAGER" });
+
+    assert.deepEqual(
+      calls.map((call) => [call.method, call.body, call.options?.auth?.token]),
+      [
+        ["POST", undefined, "admin-token"],
+        ["DELETE", undefined, "admin-token"],
+        ["PATCH", { role: "ORDER_MANAGER" }, "admin-token"],
+      ],
+    );
+  });
+
   it("loads and updates customer and order details", async () => {
     const { apiClient, calls } = createApiMock({
       GET: { "/customers/7": { id: 7, name: "Customer" } },

@@ -1,5 +1,7 @@
-import { api, ApiError, ApiNetworkError } from "./api.js";
+import { api } from "./api.js";
 import { authService } from "./auth.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { isAllowedMediaUrl } from "./mediaUrl.js";
 
 export const ORDER_STATUSES = [
   "PENDING",
@@ -79,6 +81,15 @@ function normalizeHttpsUrl(value, name) {
   return normalized;
 }
 
+function normalizeMediaUrl(value, name) {
+  const normalized = normalizeOptionalString(value, name, 2048);
+  if (!normalized) return "";
+  if (!isAllowedMediaUrl(normalized)) {
+    throw new Error(`${name} must be a valid HTTPS URL.`);
+  }
+  return normalized;
+}
+
 export function createAdminPortalService({
   apiClient = api,
   authentication = authService,
@@ -106,10 +117,14 @@ export function createAdminPortalService({
 
   async function request(method, path, body) {
     const options = await getOptions();
-    if (body === undefined) {
-      return apiClient[method.toLowerCase()](path, options);
+    const verb = method.toLowerCase();
+    // get/delete take (path, options); post/patch take (path, body, options)
+    // even when there is no body, or the auth options would be sent as the
+    // body and the request would go out without a token.
+    if (verb === "get" || verb === "delete") {
+      return apiClient[verb](path, options);
     }
-    return apiClient[method.toLowerCase()](path, body, options);
+    return apiClient[verb](path, body, options);
   }
 
   function mutationOnce(key, operation) {
@@ -139,6 +154,17 @@ export function createAdminPortalService({
     return assertArray(await request("GET", "/orders"), "Admin orders");
   }
 
+  async function listOrdersPage({ page, limit, status, search } = {}) {
+    if (status && !ORDER_STATUSES.includes(status)) {
+      throw new Error("Please select a valid order status.");
+    }
+    const query = buildPageQuery({ page, limit, status, search });
+    return parsePageResponse(
+      await request("GET", `/orders${query}`),
+      "Admin orders",
+    );
+  }
+
   async function updateOrderStatus(id, status) {
     const orderId = positiveId(id, "Order");
     if (!ORDER_STATUSES.includes(status)) {
@@ -151,6 +177,14 @@ export function createAdminPortalService({
 
   async function listCustomers() {
     return assertArray(await request("GET", "/customers"), "Customers");
+  }
+
+  async function listCustomersPage({ page, limit, search } = {}) {
+    const query = buildPageQuery({ page, limit, search });
+    return parsePageResponse(
+      await request("GET", `/customers${query}`),
+      "Customers",
+    );
   }
 
   async function getCustomer(id) {
@@ -285,7 +319,7 @@ export function createAdminPortalService({
       throw new Error("Sort order must be a valid non-negative integer.");
     }
     if (id) {
-      const url = normalizeHttpsUrl(form?.url, "Image URL");
+      const url = normalizeMediaUrl(form?.url, "Image URL");
       if (!url) throw new Error("Image URL is required.");
       payload.url = url;
       return mutationOnce(
@@ -343,7 +377,7 @@ export function createAdminPortalService({
     }
     if (payload.link) payload.link = normalizeHttpsUrl(payload.link, "Link");
     if (id) {
-      const url = normalizeHttpsUrl(form?.url, "Image URL");
+      const url = normalizeMediaUrl(form?.url, "Image URL");
       if (url) payload.url = url;
       return mutationOnce(
         `large:${positiveId(id, "Large collection image")}:${JSON.stringify(payload)}`,
@@ -382,8 +416,10 @@ export function createAdminPortalService({
     request,
     getDashboard,
     listOrders,
+    listOrdersPage,
     updateOrderStatus,
     listCustomers,
+    listCustomersPage,
     getCustomer,
     listContacts,
     getContact,

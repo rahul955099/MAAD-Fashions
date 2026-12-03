@@ -7,6 +7,9 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
+  Length,
+  Matches,
   IsString,
   Max,
   MaxLength,
@@ -76,6 +79,25 @@ export class OrderItemDto {
   @Min(1)
   @Max(99)
   quantity: number;
+
+  // Size chosen at checkout (e.g. "M", "XL", "2-3Y", "Free Size").
+  @IsOptional()
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @Length(1, 20)
+  @Matches(/^[A-Za-z0-9 ./+-]+$/, {
+    message: 'size contains unsupported characters',
+  })
+  size?: string;
+}
+
+export class QuoteOrderDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => OrderItemDto)
+  items: OrderItemDto[];
 }
 
 export class CreateOrderDto {
@@ -93,4 +115,13 @@ export class CreateOrderDto {
   @Transform(({ value }) => normalizePaymentMethod(value))
   @IsIn(['COD'])
   paymentMethod: string;
+
+  // One random key per checkout attempt; a retry with the same key returns
+  // the order already placed instead of creating a duplicate.
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{16,64}$/, {
+    message: 'idempotencyKey must be 16-64 letters, digits, - or _.',
+  })
+  idempotencyKey?: string;
 }

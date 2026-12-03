@@ -1,93 +1,6 @@
 <template>
   <div class="min-h-screen overflow-x-hidden bg-[#fffaf8] text-[#302525]">
-    <!-- =========================================================
-         DESKTOP SIDEBAR
-    ========================================================== -->
-    <aside
-      class="fixed left-0 top-0 z-40 hidden h-screen w-64 border-r border-[#eadedb] bg-white lg:block"
-    >
-      <!-- BRAND -->
-      <div class="border-b border-[#eadedb] px-6 py-7">
-        <p
-          class="text-center text-xs font-bold tracking-[0.35em] text-[#9b4056]"
-        >
-          MAAD
-        </p>
-
-        <h1 class="mt-1 text-center font-serif text-2xl font-bold">FASHIONS</h1>
-
-        <p
-          class="mt-2 text-center text-[10px] tracking-[0.25em] text-[#9a8588]"
-        >
-          ADMIN PANEL
-        </p>
-      </div>
-
-      <!-- NAVIGATION -->
-      <nav class="space-y-2 px-4 py-6">
-        <RouterLink
-          to="/admin/dashboard"
-          class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#75686a] transition hover:bg-[#fff0f3] hover:text-[#9b4056]"
-        >
-          <span class="text-lg">⌂</span>
-          Dashboard
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/customers"
-          class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#75686a] transition hover:bg-[#fff0f3] hover:text-[#9b4056]"
-        >
-          <span class="text-lg">♙</span>
-          Customers
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/orders"
-          class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#75686a] transition hover:bg-[#fff0f3] hover:text-[#9b4056]"
-        >
-          <span class="text-lg">▣</span>
-          Orders
-        </RouterLink>
-
-        <!-- ACTIVE -->
-        <RouterLink
-          to="/admin/custom-orders"
-          class="flex items-center gap-3 rounded-xl bg-[#9b4056] px-4 py-3 text-sm font-semibold text-white shadow-sm"
-        >
-          <span class="text-lg">✦</span>
-          Custom Orders
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/products"
-          class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#75686a] transition hover:bg-[#fff0f3] hover:text-[#9b4056]"
-        >
-          <span class="text-lg">◈</span>
-          Products
-        </RouterLink>
-
-        <!-- STORE -->
-        <RouterLink
-          to="/"
-          class="mt-8 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#75686a] transition hover:bg-[#fff0f3] hover:text-[#9b4056]"
-        >
-          <span class="text-lg">↗</span>
-          View Store
-        </RouterLink>
-      </nav>
-
-      <!-- LOGOUT -->
-      <div class="absolute bottom-6 left-4 right-4">
-        <button
-          type="button"
-          @click="logout"
-          class="flex w-full items-center gap-3 rounded-xl border border-[#eadedb] px-4 py-3 text-sm font-medium text-[#75686a] transition hover:border-[#9b4056] hover:text-[#9b4056]"
-        >
-          <span class="text-lg">↪</span>
-          Logout
-        </button>
-      </div>
-    </aside>
+    <AdminSidebar self-managed />
 
     <!-- =========================================================
          MAIN
@@ -1005,12 +918,10 @@
 </template>
 
 <script setup>
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
 import { adminPortalService } from "../../services/adminPortal.js";
 
-const router = useRouter();
 // =====================================================
 // PAGE STATE
 // =====================================================
@@ -1048,51 +959,9 @@ const newOrder = ref({
 // TOKEN
 // =====================================================
 
-function getToken() {
-  return authService.getToken("admin");
-}
-
-function getHeaders(token = getToken()) {
-  return {
-    "Content-Type": "application/json",
-
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-}
-
 // =====================================================
 // CLEAR ADMIN SESSION
 // =====================================================
-
-// =====================================================
-// API REQUEST HELPER
-// =====================================================
-
-async function request(url, options = {}) {
-  let path = String(url);
-  try {
-    const resolved = new URL(url, "http://maad.local");
-    path = `${resolved.pathname}${resolved.search}`;
-  } catch {
-    path = String(url);
-  }
-  const method = String(options.method || "GET").toUpperCase();
-  let body;
-  if (typeof options.body === "string") {
-    try {
-      body = JSON.parse(options.body);
-    } catch {
-      body = options.body;
-    }
-  } else {
-    body = options.body;
-  }
-  return adminPortalService.request(method, path, body);
-}
 
 // =====================================================
 // FORMAT STATUS FROM DATABASE
@@ -1405,10 +1274,6 @@ async function addCustomOrder() {
 // LOGOUT
 // =====================================================
 
-function logout() {
-  authService.logout("admin");
-  router.replace("/admin");
-}
 
 // =====================================================
 // INITIAL LOAD

@@ -743,4 +743,64 @@ describe("authentication service", () => {
     );
     assert.equal(auth.state.admin.user, null);
   });
+
+  it("lets every staff role sign in to the admin area but never a customer", async () => {
+    for (const role of ["SUPER_ADMIN", "PRODUCT_MANAGER", "REPORTS_MANAGER"]) {
+      const profile = { ...adminProfile, role, permissions: ["dashboard.view"] };
+      const { auth } = createService([
+        jsonResponse({ accessToken: `${role}-token`, user: profile }),
+      ]);
+      const user = await auth.loginAdmin({
+        email: "team@example.test",
+        password: "Password123",
+      });
+      assert.equal(user.role, role);
+    }
+
+    const { auth } = createService([
+      jsonResponse({ accessToken: "customer-token", user: customerProfile }),
+    ]);
+    await assert.rejects(
+      auth.loginAdmin({ email: "c@example.test", password: "Password123" }),
+      /valid administrator session/,
+    );
+  });
+
+  it("sends staff without the route permission to the access-denied page", async () => {
+    const productManager = {
+      ...adminProfile,
+      role: "PRODUCT_MANAGER",
+      permissions: ["dashboard.view", "products.manage"],
+    };
+    const stored = {
+      local: {
+        adminAccessToken: "pm-token",
+        adminUser: JSON.stringify(productManager),
+      },
+    };
+
+    const allowed = createService([jsonResponse(productManager)], stored);
+    assert.equal(
+      await authorizeRoute(
+        {
+          meta: { requiresAdmin: true, permission: "products.manage" },
+          fullPath: "/admin/products",
+        },
+        allowed.auth,
+      ),
+      true,
+    );
+
+    const denied = createService([jsonResponse(productManager)], stored);
+    assert.deepEqual(
+      await authorizeRoute(
+        {
+          meta: { requiresAdmin: true, permission: "team.manage" },
+          fullPath: "/admin/team",
+        },
+        denied.auth,
+      ),
+      { name: "AdminForbidden", query: { from: "/admin/team" } },
+    );
+  });
 });

@@ -1596,7 +1596,7 @@ async function toggleCamera() {
     if (videoElement.value) {
       videoElement.value.srcObject = cameraStream.value;
     }
-  } catch (error) {
+  } catch {
     console.error("Camera error");
 
     tryOnError.value =

@@ -31,6 +31,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 
 @Controller('carousel')
 export class CarouselController {
@@ -54,6 +56,7 @@ export class CarouselController {
   @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async getAllImages() {
     return this.carouselService.getAllImages();
   }
@@ -67,6 +70,7 @@ export class CarouselController {
   @Post('upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_CONTENT_IMAGE_SIZE },
@@ -104,6 +108,7 @@ export class CarouselController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async createImage(@Body() body: CreateCarouselImageDto) {
     return this.carouselService.createImage(body);
   }
@@ -116,6 +121,7 @@ export class CarouselController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async updateImage(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateCarouselImageDto,
@@ -131,6 +137,7 @@ export class CarouselController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async deleteImage(@Param('id', ParseIntPipe) id: number) {
     return this.carouselService.deleteImage(id);
   }

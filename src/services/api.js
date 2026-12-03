@@ -1,5 +1,4 @@
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
-const PLACEHOLDER_API_URL = "https://api-url-not-set.example.com";
 
 export function normalizeBaseUrl(value) {
   const normalized = (typeof value === "string" ? value.trim() : "").replace(
@@ -27,12 +26,6 @@ export function resolveApiBaseUrl(
 export const API_BASE_URL = resolveApiBaseUrl(
   import.meta.env?.VITE_API_URL,
 );
-
-if (API_BASE_URL === PLACEHOLDER_API_URL) {
-  console.warn(
-    "[maad-fashions] VITE_API_URL is not configured; using placeholder. Set VITE_API_URL in the deploy environment to connect the storefront to the real API.",
-  );
-}
 
 export class ApiError extends Error {
   constructor(status, serverMessage) {
@@ -73,6 +66,8 @@ function getServerMessage(body, statusText) {
     : typeof message === "string"
       ? message
       : "";
+  // Intentionally strips control characters from server-provided messages.
+  // eslint-disable-next-line no-control-regex
   const safeMessage = text.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 
   return (safeMessage || statusText || "Request failed").slice(0, 500);

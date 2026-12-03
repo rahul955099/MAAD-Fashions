@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -18,6 +19,16 @@ import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { CompleteSetupDto } from './dto/complete-setup.dto';
+
+function loginMeta(req: Request) {
+  const userAgent = req.headers['user-agent'];
+  return {
+    ipAddress: req.ip,
+    userAgent: typeof userAgent === 'string' ? userAgent : undefined,
+  };
+}
 
 type AuthenticatedRequest = Request & {
   user?: {
@@ -45,14 +56,24 @@ export class AuthController {
 
   @Post('login')
   @UseGuards(ThrottlerGuard)
-  login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  login(@Body() loginDto: LoginDto, @Req() req: Request) {
+    return this.authService.login(loginDto, loginMeta(req));
   }
 
   @Post('admin-login')
   @UseGuards(ThrottlerGuard)
-  adminLogin(@Body() loginDto: LoginDto) {
-    return this.authService.adminLogin(loginDto);
+  adminLogin(@Body() loginDto: LoginDto, @Req() req: Request) {
+    return this.authService.adminLogin(loginDto, loginMeta(req));
+  }
+
+  // One-time account setup for invited team members and the bootstrapped
+  // Super Admin (token from the invitation / bootstrap link).
+  @Post('complete-setup')
+  @UseGuards(ThrottlerGuard)
+  completeSetup(@Body() dto: CompleteSetupDto, @Req() req: Request) {
+    return this.authService.completeAccountSetup(dto.token, dto.password, {
+      ipAddress: loginMeta(req).ipAddress,
+    });
   }
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
@@ -85,14 +106,29 @@ export class AuthController {
     return this.authService.getCurrentUser(userId);
   }
 
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  updateProfile(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    const userId = req.user?.sub;
+
+    if (!userId) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    return this.authService.updateProfile(userId, dto);
+  }
+
   // ==========================================
   // FORGOT PASSWORD
   // ==========================================
 
   @Post('forgot-password')
+  @UseGuards(ThrottlerGuard)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
-    void dto;
-    return this.authService.forgotPassword();
+    return this.authService.forgotPassword(dto.email);
   }
 
   // ==========================================
@@ -100,8 +136,8 @@ export class AuthController {
   // ==========================================
 
   @Post('reset-password')
+  @UseGuards(ThrottlerGuard)
   resetPassword(@Body() dto: ResetPasswordDto) {
-    void dto;
-    return this.authService.resetPassword();
+    return this.authService.resetPassword(dto.token, dto.newPassword);
   }
 }

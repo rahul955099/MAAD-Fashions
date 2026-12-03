@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -15,11 +16,14 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 
 import { ProductsService } from './products.service';
+import type { ProductListQuery } from './products.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
-import { ProductInputDto } from './dto/product-input.dto';
+import { ProductInputDto, UpdateProductDto } from './dto/product-input.dto';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -43,15 +47,16 @@ export class ProductsController {
   // GET ALL PRODUCTS
   // =========================================================
   @Get()
-  async findAll() {
-    return this.productsService.findAll();
+  async findAll(@Query() query: ProductListQuery) {
+    return this.productsService.findAll(false, query);
   }
 
   @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  async findAllForAdmin() {
-    return this.productsService.findAll(true);
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  async findAllForAdmin(@Query() query: ProductListQuery) {
+    return this.productsService.findAll(true, query);
   }
 
   // =========================================================
@@ -76,6 +81,7 @@ export class ProductsController {
   @Post('upload-image')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -85,7 +91,9 @@ export class ProductsController {
       fileFilter: (_req, file, callback) => {
         if (!ALLOWED_IMAGE_MIME_TYPES.has(file.mimetype)) {
           return callback(
-            new BadRequestException('Only JPG, PNG and WEBP images are allowed.'),
+            new BadRequestException(
+              'Only JPG, PNG and WEBP images are allowed.',
+            ),
             false,
           );
         }
@@ -111,6 +119,7 @@ export class ProductsController {
   @Post('upload-video')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -148,6 +157,7 @@ export class ProductsController {
   @Post('standalone-video')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   async createStandaloneVideo(@Body() data: CreateStandaloneVideoDto) {
     return this.productsService.createStandaloneVideo(data);
   }
@@ -158,6 +168,7 @@ export class ProductsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   async create(@Body() data: ProductInputDto) {
     return this.productsService.create(data);
   }
@@ -168,9 +179,10 @@ export class ProductsController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   async update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() data: ProductInputDto,
+    @Body() data: UpdateProductDto,
   ) {
     return this.productsService.update(id, data);
   }
@@ -181,6 +193,7 @@ export class ProductsController {
   @Delete('standalone-videos/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   async removeStandaloneVideo(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.removeStandaloneVideo(id);
   }
@@ -191,6 +204,7 @@ export class ProductsController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);
   }

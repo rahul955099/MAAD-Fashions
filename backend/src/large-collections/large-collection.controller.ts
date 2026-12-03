@@ -29,6 +29,8 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
 
 @Controller('large-collections')
 export class LargeCollectionController {
@@ -48,6 +50,7 @@ export class LargeCollectionController {
   @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async getAllImages() {
     return this.largeCollectionService.getAllImages();
   }
@@ -57,6 +60,7 @@ export class LargeCollectionController {
   @Post('upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_CONTENT_IMAGE_SIZE },
@@ -89,6 +93,7 @@ export class LargeCollectionController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async createImage(@Body() body: CreateLargeCollectionImageDto) {
     return this.largeCollectionService.createImage(body);
   }
@@ -98,6 +103,7 @@ export class LargeCollectionController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async updateImage(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateLargeCollectionImageDto,
@@ -110,6 +116,7 @@ export class LargeCollectionController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async deleteImage(@Param('id', ParseIntPipe) id: number) {
     return this.largeCollectionService.deleteImage(id);
   }

@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
 
 function normalizeProduct(product) {
   if (!product || typeof product !== "object") {
@@ -23,6 +24,10 @@ function normalizeProduct(product) {
     category: typeof product.category === "string" ? product.category : "",
     subCategory:
       typeof product.subCategory === "string" ? product.subCategory : "",
+    teluguName:
+      typeof product.teluguName === "string" && product.teluguName
+        ? product.teluguName
+        : null,
     stock: Number.isFinite(stock) ? stock : 0,
     images: Array.isArray(product.images) ? product.images : [],
     videos: Array.isArray(product.videos) ? product.videos : [],
@@ -122,6 +127,17 @@ export function createCatalogService(apiClient = api) {
     );
   }
 
+  function getProductsPage({ page, limit, search, category, sort } = {}) {
+    const query = buildPageQuery({ page, limit, search, category, sort });
+    return requestOnce(`products-page:${query}`, async () =>
+      parsePageResponse(
+        await apiClient.get(`/products${query}`),
+        "Products",
+        normalizeProducts,
+      ),
+    );
+  }
+
   function getProductById(id) {
     const productId = Number(id);
     if (!Number.isSafeInteger(productId) || productId <= 0) {
@@ -139,7 +155,7 @@ export function createCatalogService(apiClient = api) {
     );
   }
 
-  return { getProducts, getProductById, getStandaloneVideos };
+  return { getProducts, getProductsPage, getProductById, getStandaloneVideos };
 }
 
 export const catalogService = createCatalogService();

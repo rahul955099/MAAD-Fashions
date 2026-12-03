@@ -17,12 +17,12 @@ describe('CloudinaryService', () => {
     };
     const uploadSpy = jest
       .spyOn(cloudinary.uploader, 'upload_stream')
-      .mockImplementation(((...args: unknown[]) => {
+      .mockImplementation((...args: unknown[]) => {
         const callback = args[1] as
           ((error?: typeof providerError) => void) | undefined;
         queueMicrotask(() => callback?.(providerError));
         return new PassThrough();
-      }) as typeof cloudinary.uploader.upload_stream);
+      });
     const loggerSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);

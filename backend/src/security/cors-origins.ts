@@ -6,8 +6,13 @@ const DEVELOPMENT_ORIGINS = [
 
 const DEPLOYED_ORIGINS = ['https://maad-fashions.netlify.app'];
 
+type CorsEnvironment = {
+  NODE_ENV?: string;
+  FRONTEND_URL?: string;
+};
+
 export function getAllowedOrigins(
-  env: Pick<NodeJS.ProcessEnv, 'NODE_ENV' | 'FRONTEND_URL'> = process.env,
+  env: CorsEnvironment = process.env,
 ): string[] {
   const origins = [
     ...(env.NODE_ENV === 'production' ? [] : DEVELOPMENT_ORIGINS),

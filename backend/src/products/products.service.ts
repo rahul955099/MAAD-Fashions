@@ -6,11 +6,55 @@ import {
 } from '@nestjs/common';
 
 import { Prisma } from '../generated/prisma/client';
+import {
+  hiddenCategoryNames,
+  isPubliclyAvailable,
+  publicProductConditions,
+} from '../categories/category-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from './cloudinary.service';
-import { ProductInputDto } from './dto/product-input.dto';
+import {
+  ProductInputDto,
+  STOCK_CHANGE_NOT_ALLOWED,
+} from './dto/product-input.dto';
 import { ProductImageDto } from './dto/product-image.dto';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
+import { isAllowedMediaUrl } from '../media/media-url';
+import {
+  PaginationQuery,
+  RawQueryValue,
+  parsePagination,
+  parseSearchTerm,
+  toPaginatedResult,
+} from '../common/pagination';
+
+export type ProductListQuery = PaginationQuery & {
+  search?: RawQueryValue;
+  category?: RawQueryValue;
+  sort?: RawQueryValue;
+};
+
+const PRODUCT_SORTS: Record<string, Prisma.ProductOrderByWithRelationInput[]> =
+  {
+    newest: [{ createdAt: 'desc' }, { id: 'desc' }],
+    price_asc: [{ price: 'asc' }, { id: 'desc' }],
+    price_desc: [{ price: 'desc' }, { id: 'desc' }],
+    name_asc: [{ name: 'asc' }, { id: 'desc' }],
+  };
+
+function parseProductSort(value: RawQueryValue) {
+  if (value === undefined || value === '') return PRODUCT_SORTS.newest;
+  const sort =
+    typeof value === 'string' && Object.hasOwn(PRODUCT_SORTS, value)
+      ? PRODUCT_SORTS[value]
+      : undefined;
+  if (!sort) {
+    throw new BadRequestException(
+      `sort must be one of: ${Object.keys(PRODUCT_SORTS).join(', ')}.`,
+    );
+  }
+  return sort;
+}
 
 const MAX_PRODUCT_STOCK = 2147483647;
 const MAX_PRODUCT_PRICE = 99999999.99;
@@ -32,6 +76,7 @@ const SUBCATEGORIES_BY_CATEGORY: Record<string, string[]> = {
 
 interface NormalizedProductInput {
   name: string;
+  teluguName: string | null | undefined;
   description: string | null;
   price: number;
   category: string;
@@ -55,17 +100,8 @@ function validateHttpsUrl(value: unknown, fieldName: string): string {
 
   const trimmedValue = value.trim();
 
-  try {
-    const url = new URL(trimmedValue);
-    if (
-      url.protocol !== 'https:' ||
-      !url.hostname ||
-      url.username.length > 0 ||
-      url.password.length > 0
-    ) {
-      throw new Error('Invalid URL');
-    }
-  } catch {
+  // HTTPS media URLs, or local /uploads/ files in development only.
+  if (!isAllowedMediaUrl(trimmedValue)) {
     throw new BadRequestException(`Invalid ${fieldName}.`);
   }
 
@@ -79,7 +115,9 @@ function normalizeProductInput(
 ): NormalizedProductInput {
   const name = typeof data.name === 'string' ? data.name.trim() : '';
   if (!name || name.length > 120) {
-    throw new BadRequestException('Product name is required and must be valid.');
+    throw new BadRequestException(
+      'Product name is required and must be valid.',
+    );
   }
 
   if (data.description != null && typeof data.description !== 'string') {
@@ -105,7 +143,8 @@ function normalizeProductInput(
     );
   }
 
-  const category = typeof data.category === 'string' ? data.category.trim() : '';
+  const category =
+    typeof data.category === 'string' ? data.category.trim() : '';
   if (!PRODUCT_CATEGORIES.includes(category)) {
     throw new BadRequestException('Invalid product category.');
   }
@@ -122,12 +161,10 @@ function normalizeProductInput(
   }
 
   const stock = data.stock ?? currentStock;
-  if (
-    !Number.isSafeInteger(stock) ||
-    stock < 0 ||
-    stock > MAX_PRODUCT_STOCK
-  ) {
-    throw new BadRequestException('Product stock must be a non-negative integer.');
+  if (!Number.isSafeInteger(stock) || stock < 0 || stock > MAX_PRODUCT_STOCK) {
+    throw new BadRequestException(
+      'Product stock must be a non-negative integer.',
+    );
   }
 
   const status = data.status ?? 'Active';
@@ -195,6 +232,8 @@ function normalizeProductInput(
 
   return {
     name,
+    // Validated by the DTO; undefined keeps the current value on edit.
+    teluguName: data.teluguName,
     description,
     price: data.price,
     category,
@@ -208,10 +247,7 @@ function normalizeProductInput(
   };
 }
 
-function hasExpectedImageSignature(
-  buffer: Buffer,
-  mimetype: string,
-): boolean {
+function hasExpectedImageSignature(buffer: Buffer, mimetype: string): boolean {
   switch (mimetype) {
     case 'image/jpeg':
     case 'image/jpg':
@@ -222,9 +258,9 @@ function hasExpectedImageSignature(
         buffer[2] === 0xff
       );
     case 'image/png':
-      return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).equals(
-        buffer.subarray(0, 8),
-      );
+      return Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]).equals(buffer.subarray(0, 8));
     case 'image/webp':
       return (
         buffer.length >= 12 &&
@@ -244,23 +280,102 @@ export class ProductsService {
   ) {}
 
   // GET ALL PRODUCTS
-  async findAll(includeInactive = false) {
-    const products = await this.prisma.product.findMany({
-      where: includeInactive ? undefined : { isActive: true },
-      include: {
-        images: {
-          orderBy: {
-            createdAt: 'asc',
-          },
+  // Without `page`/`limit` this returns the full array (original behaviour).
+  // With either, it returns a paginated envelope.
+  async findAll(includeInactive = false, query: ProductListQuery = {}) {
+    const pagination = parsePagination(query);
+    // Public lists also leave out products whose category is hidden.
+    const hiddenCategories = includeInactive
+      ? []
+      : await hiddenCategoryNames(this.prisma);
+    const where = this.buildListWhere(includeInactive, query, hiddenCategories);
+    const orderBy = parseProductSort(query.sort);
+    const include = {
+      images: {
+        orderBy: {
+          createdAt: 'asc' as const,
         },
-        videos: true,
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+      videos: true,
+    };
 
-    return products;
+    if (!pagination) {
+      const products = await this.prisma.product.findMany({
+        where,
+        include,
+        orderBy,
+      });
+
+      return products;
+    }
+
+    const [total, items] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        include,
+        orderBy,
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+    ]);
+
+    return toPaginatedResult(items, total, pagination);
+  }
+
+  private buildListWhere(
+    includeInactive: boolean,
+    query: ProductListQuery,
+    hiddenCategories: readonly string[] = [],
+  ): Prisma.ProductWhereInput | undefined {
+    const search = parseSearchTerm(query.search);
+    const category = this.parseCategoryFilter(query.category);
+    const conditions: Prisma.ProductWhereInput[] = [];
+
+    if (!includeInactive) {
+      conditions.push(...publicProductConditions(hiddenCategories));
+    }
+
+    if (category) {
+      conditions.push({ category });
+    }
+
+    if (search) {
+      conditions.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { teluguName: { contains: search, mode: 'insensitive' } },
+          { description: { contains: search, mode: 'insensitive' } },
+          { subCategory: { contains: search, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (conditions.length === 0) {
+      return undefined;
+    }
+
+    return conditions.length === 1 ? conditions[0] : { AND: conditions };
+  }
+
+  private parseCategoryFilter(value: RawQueryValue): string | undefined {
+    const category = parseSearchTerm(value, 'category');
+
+    if (!category) {
+      return undefined;
+    }
+
+    const match = PRODUCT_CATEGORIES.find(
+      (candidate) => candidate.toLowerCase() === category.toLowerCase(),
+    );
+
+    if (!match) {
+      throw new BadRequestException(
+        `category must be one of: ${PRODUCT_CATEGORIES.join(', ')}.`,
+      );
+    }
+
+    return match;
   }
 
   // GET SINGLE PRODUCT
@@ -277,7 +392,10 @@ export class ProductsService {
       },
     });
 
-    if (!product || !product.isActive) {
+    if (
+      !product ||
+      !isPubliclyAvailable(product, await hiddenCategoryNames(this.prisma))
+    ) {
       throw new NotFoundException('Product not found');
     }
 
@@ -317,6 +435,7 @@ export class ProductsService {
     return this.prisma.product.create({
       data: {
         name: input.name,
+        teluguName: input.teluguName ?? null,
         description: input.description,
         price: input.price,
         category: input.category,
@@ -350,6 +469,12 @@ export class ProductsService {
 
   // UPDATE PRODUCT
   async update(id: number, data: ProductInputDto) {
+    // Stock is changed only through Inventory (reason, history, audit, row
+    // lock). Refuse it here too, not only in the PATCH DTO.
+    if (data.stock !== undefined) {
+      throw new BadRequestException(STOCK_CHANGE_NOT_ALLOWED);
+    }
+
     const existingProduct = await this.findProductById(id);
     if (!existingProduct) {
       throw new NotFoundException('Product not found');
@@ -361,11 +486,13 @@ export class ProductsService {
       where: { id },
       data: {
         name: input.name,
+        teluguName: input.teluguName,
         description: input.description,
         price: input.price,
         category: input.category,
         subCategory: input.subCategory,
-        stock: input.stock,
+        // stock is not written: a stale value must never overwrite a
+        // concurrent inventory change.
         isActive: input.isActive,
       },
     });
