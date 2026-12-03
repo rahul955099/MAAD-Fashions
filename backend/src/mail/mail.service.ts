@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { canonicalFrontendUrl } from '../config/frontend-origins';
 
 export type MailMessage = {
   to: string;
@@ -124,9 +125,8 @@ export class MailService {
 }
 
 /** Storefront base URL for links in e-mails (first FRONTEND_URL origin). */
-export function frontendBaseUrl(env: { FRONTEND_URL?: string } = process.env) {
-  const first = (env.FRONTEND_URL || 'http://localhost:5173')
-    .split(',')[0]
-    .trim();
-  return first.replace(/\/+$/, '');
+export function frontendBaseUrl(
+  env: { NODE_ENV?: string; FRONTEND_URL?: string } = process.env,
+) {
+  return canonicalFrontendUrl(env);
 }

@@ -190,7 +190,7 @@ Customer only. Every call works on the signed-in user's own addresses; another u
 | Admin team | `/admin/team` | Admin (`team.manage`). |
 | Audit log, login history | `/admin/audit-logs`, `/admin/login-history` | Admin (`audit.view`). |
 | Dashboard | `/admin/dashboard`, `/admin/overview` | Admin (`dashboard.view`). |
-| Health | `/health` | Public. |
+| Health | `/health/live` (liveness: 200 while the process runs, checks nothing else); `/health/ready` and `/health` (readiness: PostgreSQL, plus Redis in production; 200 or 503) | Public. Up/down states only. |
 | Try-on | `POST /tryon` | Always **503**: disabled by `TryOnDisabledGuard`. |
 
 ## Endpoints added or changed this round

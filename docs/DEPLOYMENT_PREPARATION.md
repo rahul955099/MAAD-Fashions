@@ -40,7 +40,7 @@ them. The production build fails without `VITE_API_URL` by design.
 
 ## Requirements checklist before going live
 
-- [ ] API reachable over HTTPS; `GET /health` returns `{"status":"ok"}` with database and Redis `up`
+- [ ] API reachable over HTTPS; `GET /health/ready` returns `{"status":"ok"}` with database and Redis `up`; Render's health check path is `/health/live`
 - [ ] Database not publicly exposed (private network or IP allowlist)
 - [ ] Backup taken and a restore tested **before** running `prisma migrate deploy`
 - [ ] Migrations reviewed; applied with `prisma migrate deploy` (never `migrate dev`/`reset`)

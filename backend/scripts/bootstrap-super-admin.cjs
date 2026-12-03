@@ -4,7 +4,7 @@
 // and the owner chooses the password on that page.
 //
 // Local:       npm run local:bootstrap-super-admin -- --email you@example.com
-// Production:  DATABASE_URL=... FRONTEND_URL=https://www.your-domain \
+// Production:  DATABASE_URL=... FRONTEND_URL=https://your-domain,https://www.your-domain \
 //              node scripts/bootstrap-super-admin.cjs --email you@example.com --allow-remote-database
 //
 // Rules: exactly one SUPER_ADMIN may exist (also enforced by a database
@@ -37,7 +37,11 @@ async function main() {
     );
   }
 
-  const frontend = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  // Canonical (first) FRONTEND_URL origin, the same rule as
+  // src/config/frontend-origins.ts (this script runs without the TS build).
+  const frontend =
+    (process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/+$/, '') ||
+    'http://localhost:5173';
   const token = crypto.randomBytes(32).toString('base64url');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const expiresAt = new Date(Date.now() + SETUP_VALID_MINUTES * 60_000);

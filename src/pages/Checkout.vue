@@ -323,14 +323,6 @@
                 Your order remains unpaid until delivery.
               </p>
             </div>
-            <p
-              class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900"
-              role="note"
-            >
-              The current order API does not save selected garment sizes.
-              Selected sizes will not be included in the order record yet.
-            </p>
-
             <!-- SUBMIT -->
 
             <button

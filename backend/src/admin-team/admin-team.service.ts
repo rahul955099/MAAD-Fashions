@@ -18,6 +18,7 @@ import {
   type StaffRole,
 } from '../auth/permissions';
 import { generateSetupToken } from '../auth/setup-token';
+import { canonicalFrontendUrl } from '../config/frontend-origins';
 import { UserRole } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -60,11 +61,9 @@ function presentMember(member: MemberRow) {
   };
 }
 
-function setupUrl(token: string) {
-  const base = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(
-    /\/+$/,
-    '',
-  );
+export function setupUrl(token: string, env = process.env) {
+  // Canonical (first) FRONTEND_URL origin, also when it lists several.
+  const base = canonicalFrontendUrl(env);
   // Token in the fragment: never sent to servers or written to access logs.
   return `${base}/admin/setup-account#token=${token}`;
 }

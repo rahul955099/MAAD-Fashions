@@ -40,7 +40,8 @@ describe('configureApp', () => {
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'production';
-    process.env.FRONTEND_URL = 'https://frontend.example.test';
+    process.env.FRONTEND_URL =
+      'https://maadfashions.com/, https://www.maadfashions.com';
 
     const moduleRef = await Test.createTestingModule({
       imports: [SampleModule],
@@ -85,22 +86,53 @@ describe('configureApp', () => {
     expect(JSON.stringify(response.body)).toContain('role should not exist');
   });
 
-  it('allows configured frontend origins and omits unknown origins', async () => {
-    const allowed = await request(app.getHttpServer() as App)
+  const preflight = (origin: string) =>
+    request(app.getHttpServer() as App)
       .options('/sample')
-      .set('Origin', 'https://frontend.example.test')
+      .set('Origin', origin)
       .set('Access-Control-Request-Method', 'POST');
 
-    expect(allowed.headers['access-control-allow-origin']).toBe(
-      'https://frontend.example.test',
-    );
-    expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+  it.each(['https://maadfashions.com', 'https://www.maadfashions.com'])(
+    'allows the configured storefront origin %s',
+    async (origin) => {
+      const allowed = await preflight(origin);
 
-    const denied = await request(app.getHttpServer() as App)
-      .options('/sample')
-      .set('Origin', 'http://localhost:5173')
-      .set('Access-Control-Request-Method', 'POST');
+      expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+      expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+    },
+  );
+
+  it.each([
+    'http://maadfashions.com',
+    'http://www.maadfashions.com',
+    'https://maadfashions.com.evil.example',
+    'https://evilmaadfashions.com',
+    'https://api.maadfashions.com',
+    'https://maad-fashions.netlify.app',
+    'http://localhost:5173',
+    'https://evil.example',
+    'null',
+  ])('omits CORS headers for %s', async (origin) => {
+    const denied = await preflight(origin);
 
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('applies the allowlist to actual requests, not only preflights', async () => {
+    const denied = await request(app.getHttpServer() as App)
+      .post('/sample')
+      .set('Origin', 'https://evil.example')
+      .send({ name: 'Saree', quantity: 1 });
+
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+
+    const allowed = await request(app.getHttpServer() as App)
+      .post('/sample')
+      .set('Origin', 'https://www.maadfashions.com')
+      .send({ name: 'Saree', quantity: 1 });
+
+    expect(allowed.headers['access-control-allow-origin']).toBe(
+      'https://www.maadfashions.com',
+    );
   });
 });

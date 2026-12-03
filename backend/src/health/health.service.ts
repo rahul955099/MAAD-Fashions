@@ -1,8 +1,21 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import Redis from 'ioredis';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type DependencyStatus = 'up' | 'down' | 'not-configured';
+
+/** Liveness: the process is running. No dependency is contacted. */
+export type LivenessReport = {
+  status: 'ok';
+  uptimeSeconds: number;
+  timestamp: string;
+};
+
+/** Answers true when the Redis at `url` replies PONG in time. */
+export type RedisPing = (url: string) => Promise<boolean>;
+
+/** Optional provider to replace the Redis probe (tests). */
+export const REDIS_PING = Symbol('REDIS_PING');
 
 export type HealthReport = {
   status: 'ok' | 'degraded' | 'error';
@@ -36,13 +49,55 @@ function withTimeout<T>(promise: Promise<T>): Promise<T> {
 }
 
 /**
+ * One short-lived connection per check, so a broken shared client can never
+ * make the probe lie. Never logs the URL or the error.
+ */
+export async function pingRedis(url: string): Promise<boolean> {
+  const client = new Redis(url, {
+    lazyConnect: true,
+    connectTimeout: CHECK_TIMEOUT_MS,
+    maxRetriesPerRequest: 0,
+    retryStrategy: () => null,
+    enableOfflineQueue: false,
+  });
+  client.on('error', () => undefined);
+
+  try {
+    await withTimeout(client.connect());
+    return (await withTimeout(client.ping())) === 'PONG';
+  } catch {
+    return false;
+  } finally {
+    client.disconnect();
+  }
+}
+
+/**
  * Reports dependency reachability only. It never includes connection
  * strings, host names, error messages, or other configuration values.
  */
 @Injectable()
 export class HealthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(REDIS_PING)
+    private readonly redisPing: RedisPing = pingRedis,
+  ) {}
 
+  /** Liveness: answers without touching PostgreSQL or Redis. */
+  live(): LivenessReport {
+    return {
+      status: 'ok',
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Readiness: PostgreSQL is always required; Redis is required in
+   * production (shared rate limiting). status 'error' means not ready.
+   */
   async check(env: NodeJS.ProcessEnv = process.env): Promise<HealthReport> {
     const [database, redis] = await Promise.all([
       this.checkDatabase(),
@@ -80,24 +135,10 @@ export class HealthService {
       return 'not-configured';
     }
 
-    const client = new Redis(url, {
-      lazyConnect: true,
-      connectTimeout: CHECK_TIMEOUT_MS,
-      maxRetriesPerRequest: 0,
-      retryStrategy: () => null,
-      enableOfflineQueue: false,
-    });
-    // Connection errors are reported as "down"; never log the URL.
-    client.on('error', () => undefined);
-
     try {
-      await withTimeout(client.connect());
-      const reply = await withTimeout(client.ping());
-      return reply === 'PONG' ? 'up' : 'down';
+      return (await this.redisPing(url)) ? 'up' : 'down';
     } catch {
       return 'down';
-    } finally {
-      client.disconnect();
     }
   }
 }

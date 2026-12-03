@@ -1,30 +1,29 @@
+import { frontendOrigins } from '../config/frontend-origins';
+
 const DEVELOPMENT_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:5175',
 ];
 
-const DEPLOYED_ORIGINS = ['https://maad-fashions.netlify.app'];
-
 type CorsEnvironment = {
   NODE_ENV?: string;
   FRONTEND_URL?: string;
 };
 
+/**
+ * Exact-match CORS allowlist: the FRONTEND_URL origins, plus the local Vite
+ * ports outside production. No wildcard, no hard-coded deployed origin.
+ */
 export function getAllowedOrigins(
   env: CorsEnvironment = process.env,
 ): string[] {
-  const origins = [
-    ...(env.NODE_ENV === 'production' ? [] : DEVELOPMENT_ORIGINS),
-    ...DEPLOYED_ORIGINS,
-    env.FRONTEND_URL,
-  ];
+  const production = env.NODE_ENV === 'production';
 
   return [
-    ...new Set(
-      origins
-        .filter((origin): origin is string => Boolean(origin?.trim()))
-        .map((origin) => origin.trim()),
-    ),
+    ...new Set([
+      ...(production ? [] : DEVELOPMENT_ORIGINS),
+      ...frontendOrigins(env),
+    ]),
   ];
 }
