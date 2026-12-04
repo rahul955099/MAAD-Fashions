@@ -16,6 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { PHONE_PATTERN, PIN_PATTERN } from '../../addresses/addresses.dto';
 
 function normalizePaymentMethod(value: unknown): unknown {
   return typeof value === 'string' ? value.trim().toUpperCase() : value;
@@ -41,6 +42,8 @@ export class OrderCustomerDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(20)
+  // Same rule as saved addresses: COD delivery needs a reachable mobile.
+  @Matches(PHONE_PATTERN, { message: 'Enter a valid 10-digit mobile number.' })
   phone: string;
 
   @Transform(({ value }) => trimString(value))
@@ -65,6 +68,7 @@ export class OrderCustomerDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(20)
+  @Matches(PIN_PATTERN, { message: 'Enter a valid 6-digit PIN code.' })
   pincode: string;
 }
 

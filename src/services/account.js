@@ -11,6 +11,20 @@ const PIN_PATTERN = /^[1-9]\d{5}$/;
 const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/;
 const RESET_TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
 
+/**
+ * Phone and PIN checks shared by saved addresses and checkout (the API
+ * applies the same rules). Returns { phone, pincode } messages, "" when valid
+ * or empty (required-field checks are done by the form).
+ */
+export function deliveryContactErrors({ phone, pincode } = {}) {
+  const p = text(phone);
+  const pin = text(pincode);
+  return {
+    phone: p && !PHONE_PATTERN.test(p) ? "Enter a valid 10-digit mobile number." : "",
+    pincode: pin && !PIN_PATTERN.test(pin) ? "Enter a valid 6-digit PIN code." : "",
+  };
+}
+
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }

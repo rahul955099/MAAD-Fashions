@@ -21,6 +21,10 @@ describe('CustomOrdersService', () => {
       findUnique: jest.fn(),
       update: jest.fn(),
     },
+    adminActivityLog: {
+      create: jest.fn(),
+    },
+    $transaction: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -33,6 +37,9 @@ describe('CustomOrdersService', () => {
       status: CustomOrderStatus.PENDING,
     });
     prisma.customOrder.update.mockResolvedValue({ id: 21 });
+    prisma.$transaction.mockImplementation(
+      (callback: (tx: typeof prisma) => unknown) => callback(prisma),
+    );
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -114,6 +121,48 @@ describe('CustomOrdersService', () => {
         data: { status: CustomOrderStatus.REVIEWING },
       }),
     );
+  });
+
+  it('audits a staff status change in the same transaction', async () => {
+    await service.updateCustomOrderStatus(21, CustomOrderStatus.ACCEPTED, {
+      actorId: 5,
+      ipAddress: '203.0.113.9',
+    });
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.adminActivityLog.create).toHaveBeenCalledWith({
+      data: {
+        actorId: 5,
+        action: 'CUSTOM_ORDER_STATUS_UPDATED',
+        targetType: 'CustomOrder',
+        targetId: '21',
+        details: {
+          from: CustomOrderStatus.PENDING,
+          to: CustomOrderStatus.ACCEPTED,
+        },
+        ipAddress: '203.0.113.9',
+      },
+    });
+  });
+
+  it('writes no audit entry when the status does not change', async () => {
+    await service.updateCustomOrderStatus(21, CustomOrderStatus.PENDING, {
+      actorId: 5,
+    });
+
+    expect(prisma.adminActivityLog.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing for a missing custom order', async () => {
+    prisma.customOrder.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.updateCustomOrderStatus(404, CustomOrderStatus.ACCEPTED, {
+        actorId: 5,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.customOrder.update).not.toHaveBeenCalled();
+    expect(prisma.adminActivityLog.create).not.toHaveBeenCalled();
   });
 
   it('rejects invalid status-update IDs before database access', async () => {

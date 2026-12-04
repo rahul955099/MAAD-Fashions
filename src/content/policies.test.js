@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   POLICIES,
@@ -69,5 +70,16 @@ describe("customer policies", () => {
     assert.match(shipping, /Online payment is not available/);
     assert.match(allText(findPolicy("returns-policy")), /Pending or Confirmed/);
     assert.match(allText(findPolicy("privacy-policy")), /does not ask for or store card/);
+  });
+});
+
+describe("registration terms", () => {
+  it("links the terms and privacy policy the customer agrees to", () => {
+    const login = readFileSync(new URL("../pages/Login.vue", import.meta.url), "utf8");
+    const paths = POLICIES.map((policy) => policy.path);
+    for (const path of ["/terms-and-conditions", "/privacy-policy"]) {
+      assert.ok(paths.includes(path), `${path} is a policy page`);
+      assert.match(login, new RegExp(`href="${path}"[^>]*target="_blank"`));
+    }
   });
 });

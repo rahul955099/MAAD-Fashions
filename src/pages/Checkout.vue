@@ -492,7 +492,7 @@ import { useCart } from "../context/CartContext.js";
 import { authService } from "../services/auth.js";
 import { createCheckoutCoordinator } from "../services/checkout.js";
 import { createIdempotencyKey, ordersService } from "../services/orders.js";
-import { accountService } from "../services/account.js";
+import { accountService, deliveryContactErrors } from "../services/account.js";
 import { hasValidSize } from "../services/productSizes.js";
 
 const router = useRouter();
@@ -686,6 +686,15 @@ function validateCustomer() {
   ) {
     fieldErrors.email = "Enter a valid email address.";
     valid = false;
+  }
+
+  // Same phone and PIN rules as saved addresses (and the API).
+  const contact = deliveryContactErrors(customer);
+  for (const field of ["phone", "pincode"]) {
+    if (contact[field] && !fieldErrors[field]) {
+      fieldErrors[field] = contact[field];
+      valid = false;
+    }
   }
 
   return valid;

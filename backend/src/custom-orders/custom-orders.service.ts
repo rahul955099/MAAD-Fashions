@@ -145,7 +145,11 @@ export class CustomOrdersService {
   // =====================================================
   // ADMIN - UPDATE CUSTOM ORDER STATUS
   // =====================================================
-  async updateCustomOrderStatus(id: number, status: CustomOrderStatus) {
+  async updateCustomOrderStatus(
+    id: number,
+    status: CustomOrderStatus,
+    actor: { actorId?: number; ipAddress?: string } = {},
+  ) {
     if (
       !Number.isSafeInteger(id) ||
       id < 1 ||
@@ -154,37 +158,56 @@ export class CustomOrdersService {
       throw new BadRequestException('Invalid custom order status.');
     }
 
-    const existingOrder = await this.prisma.customOrder.findUnique({
-      where: {
-        id,
-      },
-    });
+    return this.prisma.$transaction(async (transaction) => {
+      const existingOrder = await transaction.customOrder.findUnique({
+        where: {
+          id,
+        },
+      });
 
-    if (!existingOrder) {
-      throw new NotFoundException('Custom order not found.');
-    }
+      if (!existingOrder) {
+        throw new NotFoundException('Custom order not found.');
+      }
 
-    return this.prisma.customOrder.update({
-      where: {
-        id,
-      },
-
-      data: {
-        status,
-      },
-
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
+      const updated = await transaction.customOrder.update({
+        where: {
+          id,
         },
 
-        images: true,
-      },
+        data: {
+          status,
+        },
+
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+
+          images: true,
+        },
+      });
+
+      // Staff status changes are audited like order status changes, in the
+      // same transaction so a change is never left unrecorded.
+      if (actor.actorId !== undefined && existingOrder.status !== status) {
+        await transaction.adminActivityLog.create({
+          data: {
+            actorId: actor.actorId,
+            action: 'CUSTOM_ORDER_STATUS_UPDATED',
+            targetType: 'CustomOrder',
+            targetId: String(existingOrder.id),
+            details: { from: existingOrder.status, to: status },
+            ipAddress: actor.ipAddress?.slice(0, 64) ?? null,
+          },
+        });
+      }
+
+      return updated;
     });
   }
 }

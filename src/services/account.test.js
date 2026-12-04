@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildAddressPayload,
+  deliveryContactErrors,
   createAccountService,
   readResetToken,
   validateNewPassword,
@@ -70,6 +71,29 @@ describe("account: saved addresses", () => {
     assert.equal(call.path, "/account/addresses");
     assert.equal(call.body.userId, undefined);
     assert.deepEqual(call.options, { auth: { context: "customer", token: "customer-token" } });
+  });
+});
+
+describe("checkout delivery contact", () => {
+  it("uses the saved-address rules for phone and PIN code", () => {
+    assert.deepEqual(deliveryContactErrors({ phone: "9876543210", pincode: "500001" }), {
+      phone: "",
+      pincode: "",
+    });
+    assert.deepEqual(deliveryContactErrors({ phone: " +91 9876543210 ", pincode: " 500001 " }), {
+      phone: "",
+      pincode: "",
+    });
+    for (const phone of ["abc", "1234567890", "98765"]) {
+      assert.match(deliveryContactErrors({ phone, pincode: "500001" }).phone, /mobile/);
+    }
+    for (const pincode of ["12", "012345", "50000A"]) {
+      assert.match(deliveryContactErrors({ phone: "9876543210", pincode }).pincode, /PIN/);
+    }
+  });
+
+  it("leaves empty fields to the required-field check", () => {
+    assert.deepEqual(deliveryContactErrors({}), { phone: "", pincode: "" });
   });
 });
 
