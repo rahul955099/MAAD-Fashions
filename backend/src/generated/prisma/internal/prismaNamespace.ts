@@ -2059,6 +2059,7 @@ export const ProductScalarFieldEnum = {
   price: 'price',
   category: 'category',
   subCategory: 'subCategory',
+  sizes: 'sizes',
   teluguName: 'teluguName',
   stock: 'stock',
   isActive: 'isActive',

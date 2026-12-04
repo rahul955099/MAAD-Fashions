@@ -16,11 +16,13 @@ import Wishlist from "../pages/Wishlist.vue";
 import Account from "../pages/Account.vue";
 import KidsWear from "../pages/KidsWear.vue";
 import { categoryGuard } from "./categoryGuard.js";
+import { createPolicyRoutes, pageTitle, scrollBehavior } from "./siteRoutes.js";
 
 const CategoryUnavailable = () => import("../pages/CategoryUnavailable.vue");
 const Search = () => import("../pages/Search.vue");
 const ResetPassword = () => import("../pages/ResetPassword.vue");
 const NotFound = () => import("../pages/NotFound.vue");
+const PolicyPage = () => import("../pages/PolicyPage.vue");
 
 /* PRODUCT */
 
@@ -66,6 +68,7 @@ function adminRoute(path, name, component, permission) {
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior,
 
   routes: [
     /* CUSTOMER */
@@ -182,6 +185,10 @@ const router = createRouter({
     },
     createCustomerOrdersRoute(Account),
 
+    /* POLICIES (shipping, returns, privacy, terms) */
+
+    ...createPolicyRoutes(PolicyPage),
+
     /* ADMIN LOGIN & ACCOUNT SETUP (public) */
 
     {
@@ -233,6 +240,10 @@ router.beforeEach(async (to) => {
   const allowed = await authorizeRoute(to);
   if (allowed !== true && allowed !== undefined) return allowed;
   return categoryGuard(to);
+});
+
+router.afterEach((to) => {
+  if (typeof document !== "undefined") document.title = pageTitle(to);
 });
 
 export default router;

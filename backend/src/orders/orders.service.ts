@@ -32,6 +32,7 @@ import {
 } from '../settings/store-policies';
 import { MailService } from '../mail/mail.service';
 import { orderPlacedEmail, orderStatusEmail } from './order-emails';
+import { resolveOrderSize } from '../products/product-sizes';
 
 const ORDER_DETAIL_INCLUDE = {
   user: {
@@ -293,11 +294,18 @@ export class OrdersService {
 
         totalAmountCents += lineTotalCents;
 
+        // The size must be one the product is offered in (ignored for
+        // products without sizes).
+        const resolved = resolveOrderSize(product.sizes, item.size);
+        if (resolved.issue) {
+          throw new BadRequestException(`${product.name}: ${resolved.issue}`);
+        }
+
         return {
           productId: product.id,
           quantity: item.quantity,
           price: product.price,
-          size: normalizeSize(item.size),
+          size: resolved.size,
         };
       });
       const totalAmount = (totalAmountCents / 100).toFixed(2);
@@ -555,6 +563,7 @@ export class OrdersService {
           stock: true,
           isActive: true,
           category: true,
+          sizes: true,
         },
       }),
       hiddenCategoryNames(this.prisma),
@@ -573,6 +582,7 @@ export class OrdersService {
           productId: item.id,
           name: product?.name ?? null,
           size,
+          sizes: [],
           quantity: item.quantity,
           unitPrice: null,
           lineTotal: null,
@@ -585,23 +595,26 @@ export class OrdersService {
       const unitPriceCents = toCents(product.price);
       const lineTotalCents = unitPriceCents * item.quantity;
       const totalRequested = requestedQuantities.get(product.id) ?? 0;
-      const available = product.stock >= totalRequested;
+      const inStock = product.stock >= totalRequested;
+      const resolved = resolveOrderSize(product.sizes, item.size);
       subtotalCents += lineTotalCents;
 
       return {
         productId: product.id,
         name: product.name,
-        size,
+        size: resolved.issue ? size : resolved.size,
+        // Sizes this product is offered in, so the bag can offer a choice.
+        sizes: product.sizes,
         quantity: item.quantity,
         unitPrice: unitPriceCents / 100,
         lineTotal: lineTotalCents / 100,
         stock: product.stock,
-        available,
-        issue: available
-          ? null
-          : product.stock === 0
+        available: inStock && !resolved.issue,
+        issue: !inStock
+          ? product.stock === 0
             ? 'Out of stock.'
-            : `Only ${product.stock} left in stock.`,
+            : `Only ${product.stock} left in stock.`
+          : resolved.issue,
       };
     });
 

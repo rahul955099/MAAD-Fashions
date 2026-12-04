@@ -367,7 +367,7 @@
           <div class="mt-5 space-y-3 sm:mt-6 sm:space-y-4">
             <div
               v-for="item in cartItems"
-              :key="item.id"
+              :key="`${item.id}|${item.size || ''}`"
               class="flex items-center justify-between gap-3 border-b border-[#eee1de] pb-3 sm:pb-4"
             >
               <div class="min-w-0">
@@ -377,7 +377,8 @@
                   {{ item.name }}
                 </p>
                 <p class="mt-0.5 text-xs text-[#806d6d] sm:text-sm">
-                  Qty: {{ item.quantity }}
+                  Qty: {{ item.quantity }}<span v-if="item.size">
+                    · Size: {{ item.size }}</span>
                 </p>
               </div>
               <p
@@ -492,6 +493,7 @@ import { authService } from "../services/auth.js";
 import { createCheckoutCoordinator } from "../services/checkout.js";
 import { createIdempotencyKey, ordersService } from "../services/orders.js";
 import { accountService } from "../services/account.js";
+import { hasValidSize } from "../services/productSizes.js";
 
 const router = useRouter();
 const {
@@ -499,6 +501,7 @@ const {
   cartTotal,
   clearCart,
   cartRecoveryRequired,
+  updateOfferedSizes,
 } = useCart();
 const checkoutCoordinator = createCheckoutCoordinator({
   orderClient: ordersService,
@@ -614,7 +617,15 @@ async function refreshQuote() {
   quoteError.value = "";
   try {
     const quote = await ordersService.quoteCart(cartItems.value);
-    if (requestId === quoteRequestId) serverQuote.value = quote;
+    if (requestId === quoteRequestId) {
+      serverQuote.value = quote;
+      // Keep each line's offered sizes in step with the product.
+      for (const line of quote.items) {
+        if (Array.isArray(line.sizes) && (line.sizes.length || line.available)) {
+          updateOfferedSizes(line.productId, line.sizes);
+        }
+      }
+    }
   } catch (error) {
     if (requestId === quoteRequestId) {
       serverQuote.value = null;
@@ -730,9 +741,9 @@ async function submitOrder() {
     errorMessage.value = "Review the delivery details highlighted above.";
     return;
   }
-  if (cartItems.value.some((item) => !item?.size)) {
+  if (cartItems.value.some((item) => !hasValidSize(item))) {
     errorMessage.value =
-      "Select a size for every cart item before placing your COD order.";
+      "Select an available size for every product that has sizes before placing your COD order.";
     return;
   }
 

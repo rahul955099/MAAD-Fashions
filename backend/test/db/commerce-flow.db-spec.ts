@@ -107,6 +107,7 @@ describe('MAAD commerce flow against PostgreSQL (maad_local_test)', () => {
         price: '1250.50',
         category: 'Sarees',
         stock: 5,
+        sizes: ['S', 'M', 'L', 'XL'],
       },
     });
     productId = product.id;
@@ -218,6 +219,47 @@ describe('MAAD commerce flow against PostgreSQL (maad_local_test)', () => {
       .post('/orders/quote')
       .send({ items: [{ id: productId, quantity: 1, price: 1 }] });
     expect(tampered.status).toBe(400);
+  });
+
+  it('quotes and refuses sizes the product is not offered in', async () => {
+    const quote = await request(server)
+      .post('/orders/quote')
+      .send({
+        items: [
+          { id: productId, quantity: 1, size: 'XXL' },
+          { id: productId, quantity: 1 },
+          { id: productId, quantity: 1, size: 'm' },
+        ],
+      });
+    expect(quote.status).toBe(200);
+    const lines = (
+      quote.body as {
+        valid: boolean;
+        items: Array<{
+          size: string | null;
+          sizes: string[];
+          available: boolean;
+          issue: string | null;
+        }>;
+      }
+    ).items;
+    expect((quote.body as { valid: boolean }).valid).toBe(false);
+    expect(lines[0]).toMatchObject({
+      available: false,
+      issue: 'Size XXL is not available for this product.',
+      sizes: ['S', 'M', 'L', 'XL'],
+    });
+    expect(lines[1]).toMatchObject({
+      available: false,
+      issue: 'Choose a size for this product.',
+    });
+    expect(lines[2]).toMatchObject({ size: 'M', available: true, issue: null });
+
+    for (const size of ['XXL', '']) {
+      const refused = await placeOrder(tokenA, 1, size);
+      expect(refused.status).toBe(400);
+    }
+    expect(await stockOf(productId)).toBe(5);
   });
 
   let firstOrder: OrderBody;

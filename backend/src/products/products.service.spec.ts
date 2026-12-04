@@ -132,6 +132,45 @@ describe('ProductsService', () => {
     });
   });
 
+  it('saves the offered sizes (normalized), or none when omitted', async () => {
+    prisma.product.create.mockResolvedValue({ id: 1 });
+
+    await service.create({ ...validProduct(), sizes: [' S ', 'M', 's'] });
+    await service.create(validProduct());
+
+    const calls = prisma.product.create.mock.calls as Array<
+      [{ data: { sizes: string[] } }]
+    >;
+    expect(calls[0][0].data.sizes).toEqual(['S', 'M']);
+    expect(calls[1][0].data.sizes).toEqual([]);
+  });
+
+  it('keeps sizes unchanged when an update omits them, and replaces them when sent', async () => {
+    const existingProduct = {
+      id: 1,
+      name: 'Silk Dress',
+      price: 1299.5,
+      category: 'Dresses',
+      stock: 7,
+      isActive: true,
+      sizes: ['S', 'M'],
+      images: [],
+      videos: [],
+    };
+    prisma.product.findUnique.mockResolvedValue(existingProduct);
+    prisma.product.update.mockResolvedValue(existingProduct);
+    const edit = { ...validProduct(), stock: undefined, images: undefined };
+
+    await service.update(1, edit);
+    await service.update(1, { ...edit, sizes: ['Free Size'] });
+
+    const calls = prisma.product.update.mock.calls as Array<
+      [{ data: { sizes?: string[] } }]
+    >;
+    expect(calls[0][0].data.sizes).toBeUndefined();
+    expect(calls[1][0].data.sizes).toEqual(['Free Size']);
+  });
+
   it('rejects invalid price, stock, category, subcategory, or image URL before writing', async () => {
     await expect(
       service.create({ ...validProduct(), price: -1 }),

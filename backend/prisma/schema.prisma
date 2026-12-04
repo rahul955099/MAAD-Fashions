@@ -111,6 +111,9 @@ model Product {
   price       Decimal @db.Decimal(10, 2)
   category    String
   subCategory String?
+  // Sizes this product is offered in (e.g. S, M, L or Free Size). Empty: no
+  // size choice. Stock is still per product, not per size.
+  sizes       String[] @default([])
   // Optional product name in Telugu script, shown beside the English name.
   teluguName  String?
   stock       Int     @default(0)

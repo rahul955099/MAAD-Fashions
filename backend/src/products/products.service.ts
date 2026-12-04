@@ -20,6 +20,7 @@ import {
 import { ProductImageDto } from './dto/product-image.dto';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
 import { isAllowedMediaUrl } from '../media/media-url';
+import { normalizeProductSizes } from './product-sizes';
 import {
   PaginationQuery,
   RawQueryValue,
@@ -81,6 +82,8 @@ interface NormalizedProductInput {
   price: number;
   category: string;
   subCategory: string | null;
+  // undefined: not sent (unchanged on edit).
+  sizes: string[] | undefined;
   stock: number;
   isActive: boolean;
   images: Array<{
@@ -238,6 +241,8 @@ function normalizeProductInput(
     price: data.price,
     category,
     subCategory,
+    sizes:
+      data.sizes === undefined ? undefined : normalizeProductSizes(data.sizes),
     stock,
     isActive: status !== 'Draft',
     images,
@@ -440,6 +445,7 @@ export class ProductsService {
         price: input.price,
         category: input.category,
         subCategory: input.subCategory,
+        sizes: input.sizes ?? [],
         stock: input.stock,
         isActive: input.isActive,
         images: {
@@ -491,6 +497,7 @@ export class ProductsService {
         price: input.price,
         category: input.category,
         subCategory: input.subCategory,
+        sizes: input.sizes,
         // stock is not written: a stale value must never overwrite a
         // concurrent inventory change.
         isActive: input.isActive,

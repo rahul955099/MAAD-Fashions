@@ -46,6 +46,39 @@ describe('product DTOs', () => {
     );
   });
 
+  it('accepts offered sizes on create and update (whitelisted)', async () => {
+    const options = { whitelist: true, forbidNonWhitelisted: true };
+    const base = {
+      name: 'Silk Dress',
+      price: 1299.5,
+      category: 'Dresses',
+      sizes: ['S', 'M', 'Free Size', '2-3Y'],
+    };
+    await expect(
+      validate(plainToInstance(ProductInputDto, base), options),
+    ).resolves.toHaveLength(0);
+    await expect(
+      validate(plainToInstance(UpdateProductDto, base), options),
+    ).resolves.toHaveLength(0);
+  });
+
+  it.each([
+    ['not a list', 'S,M'],
+    ['an empty size', ['S', '']],
+    ['unsupported characters', ['<M>']],
+    ['too many sizes', Array.from({ length: 13 }, (_, i) => `S${i}`)],
+  ])('rejects sizes that are %s', async (_, sizes) => {
+    const errors = await validate(
+      plainToInstance(ProductInputDto, {
+        name: 'Silk Dress',
+        price: 10,
+        category: 'Dresses',
+        sizes,
+      }),
+    );
+    expect(errors.map(({ property }) => property)).toContain('sizes');
+  });
+
   it('update DTO rejects any stock value but accepts other fields', async () => {
     const base = {
       name: 'Silk Dress',

@@ -237,16 +237,18 @@
             </div>
           </div>
 
-          <!-- SIZE -->
-          <div class="border-b border-[#e8dfdc] py-6">
+          <!-- SIZE (only when this product is offered in sizes) -->
+          <div v-if="sizes.length" class="border-b border-[#e8dfdc] py-6">
             <div class="flex items-center justify-between">
               <p class="text-xs font-semibold uppercase tracking-[0.2em]">
                 Select Size
               </p>
 
               <button
+                v-if="sizeChart.length"
                 type="button"
                 class="text-xs font-medium text-[#9b4056] underline underline-offset-4"
+                :aria-expanded="showSizeGuide"
                 @click="showSizeGuide = !showSizeGuide"
               >
                 Size Guide
@@ -258,7 +260,8 @@
                 v-for="size in sizes"
                 :key="size"
                 type="button"
-                class="h-11 border text-sm transition"
+                class="h-11 border px-1 text-sm transition"
+                :aria-pressed="selectedSize === size"
                 :class="
                   selectedSize === size
                     ? 'border-[#302525] bg-[#302525] text-white'
@@ -275,7 +278,7 @@
             </p>
 
             <div
-              v-if="showSizeGuide"
+              v-if="showSizeGuide && sizeChart.length"
               class="mt-5 overflow-hidden border border-[#e8dfdc]"
             >
               <table class="w-full text-center text-xs">
@@ -478,6 +481,7 @@ import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
 import { catalogService } from "../services/catalog.js";
 import { API_BASE_URL } from "../services/api.js";
+import { offeredSizes, sizeChartRows } from "../services/productSizes.js";
 
 /* ROUTER */
 
@@ -508,36 +512,12 @@ const deliveryMessage = ref("");
 const showSizeGuide = ref(false);
 const sizeError = ref(false);
 
-const sizes = ["S", "M", "L", "XL"];
+// Only the sizes this product is offered in (none for e.g. free-size items).
+const sizes = computed(() => offeredSizes(product.value));
 
 const colors = ["Default", "Black", "White", "Pink"];
 
-const sizeChart = [
-  {
-    size: "S",
-    bust: '34"',
-    waist: '28"',
-    hip: '36"',
-  },
-  {
-    size: "M",
-    bust: '36"',
-    waist: '30"',
-    hip: '38"',
-  },
-  {
-    size: "L",
-    bust: '38"',
-    waist: '32"',
-    hip: '40"',
-  },
-  {
-    size: "XL",
-    bust: '40"',
-    waist: '34"',
-    hip: '42"',
-  },
-];
+const sizeChart = computed(() => sizeChartRows(product.value));
 
 /* CATEGORY */
 
@@ -709,6 +689,10 @@ async function loadProduct(id = route.params.id) {
   error.value = "";
   product.value = null;
   activeImage.value = 0;
+  // A size chosen for the previous product may not exist on this one.
+  selectedSize.value = "";
+  sizeError.value = false;
+  showSizeGuide.value = false;
 
   try {
     const result = await catalogService.getProductById(id);
@@ -772,7 +756,7 @@ function selectSize(size) {
 /* CART */
 
 function validateProduct() {
-  if (!selectedSize.value) {
+  if (sizes.value.length && !sizes.value.includes(selectedSize.value)) {
     sizeError.value = true;
     return false;
   }

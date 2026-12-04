@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Length,
   Matches,
   Max,
   MaxLength,
@@ -19,6 +20,11 @@ import {
 import { ProductImageDto } from './product-image.dto';
 import { IsMediaUrl } from '../../media/media-url';
 import { TELUGU_TEXT } from '../../categories/categories.dto';
+import {
+  MAX_PRODUCT_SIZES,
+  MAX_SIZE_LENGTH,
+  PRODUCT_SIZE_PATTERN,
+} from '../product-sizes';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -89,6 +95,19 @@ export class ProductFieldsDto {
   @IsIn(PRODUCT_SUBCATEGORIES)
   @MaxLength(100)
   subCategory?: string | null;
+
+  // Sizes offered, e.g. ["S", "M", "L"]. Omitted: unchanged on edit (none on
+  // create). Empty list: the product has no size choice.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PRODUCT_SIZES)
+  @IsString({ each: true })
+  @Length(1, MAX_SIZE_LENGTH, { each: true })
+  @Matches(PRODUCT_SIZE_PATTERN, {
+    each: true,
+    message: 'Each size may contain letters, numbers, spaces and . / + -',
+  })
+  sizes?: string[] | null;
 
   @IsOptional()
   @IsArray()

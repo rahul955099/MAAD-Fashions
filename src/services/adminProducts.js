@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { authService } from "./auth.js";
 import { buildPageQuery, parsePageResponse } from "./pagination.js";
 import { isAllowedMediaUrl } from "./mediaUrl.js";
+import { normalizeSizeList } from "./productSizes.js";
 
 const PRODUCT_CATEGORIES = ["Dresses", "Sarees", "Kids Wear", "Customised"];
 const SUBCATEGORIES_BY_CATEGORY = {
@@ -158,6 +159,10 @@ export function buildProductPayload(
     };
   });
 
+  // Sizes the product is offered in; an empty list means no size choice.
+  // Left out when the form has no sizes field, so an edit keeps them.
+  const sizes = form.sizes === undefined ? undefined : normalizeSizeList(form.sizes);
+
   const payload = {
     name,
     teluguName: teluguName || null,
@@ -166,6 +171,7 @@ export function buildProductPayload(
     category,
     ...(allowedSubcategories ? { subCategory } : {}),
     ...(includeStock ? { stock } : {}),
+    ...(sizes !== undefined ? { sizes } : {}),
     images,
     status: form.status,
   };

@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { offeredSizes } from "./productSizes.js";
 
 function normalizeProduct(product) {
   if (!product || typeof product !== "object") {
@@ -31,6 +32,7 @@ function normalizeProduct(product) {
     stock: Number.isFinite(stock) ? stock : 0,
     images: Array.isArray(product.images) ? product.images : [],
     videos: Array.isArray(product.videos) ? product.videos : [],
+    sizes: offeredSizes(product),
   };
 }
 

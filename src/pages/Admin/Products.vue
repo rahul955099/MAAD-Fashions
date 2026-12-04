@@ -833,6 +833,57 @@
               </div>
             </div>
 
+            <!-- Sizes offered -->
+            <fieldset>
+              <legend class="mb-1.5 block text-xs font-medium text-gray-600">
+                Sizes offered
+              </legend>
+              <p class="mb-2 text-[11px] text-gray-500">
+                Customers can only choose these sizes. Leave all unselected for
+                products without sizes (for example sarees or fabric).
+              </p>
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="size in sizeOptions"
+                  :key="size"
+                  type="button"
+                  :aria-pressed="hasFormSize(size)"
+                  class="rounded-full border px-3 py-1.5 text-xs font-medium transition"
+                  :class="
+                    hasFormSize(size)
+                      ? 'border-[#9b4056] bg-[#9b4056] text-white'
+                      : 'border-[#ead9d8] bg-[#fffaf8] text-[#302525] hover:border-[#9b4056]'
+                  "
+                  @click="toggleFormSize(size)"
+                >
+                  {{ size }}
+                </button>
+              </div>
+
+              <div class="mt-2 flex gap-2">
+                <input
+                  v-model="customSize"
+                  type="text"
+                  maxlength="20"
+                  placeholder="Other size, e.g. 32 or 2-3 Y"
+                  aria-label="Add another size"
+                  class="min-w-0 flex-1 rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-2 text-sm outline-none focus:border-[#9b4056]"
+                  @keydown.enter.prevent="addCustomSize"
+                />
+                <button
+                  type="button"
+                  class="rounded-xl border border-[#9b4056] px-4 py-2 text-xs font-semibold text-[#9b4056] transition hover:bg-[#9b4056] hover:text-white"
+                  @click="addCustomSize"
+                >
+                  Add
+                </button>
+              </div>
+              <p v-if="sizeFormError" class="mt-1.5 text-xs text-red-500">
+                {{ sizeFormError }}
+              </p>
+            </fieldset>
+
             <!-- Price / Stock -->
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
@@ -1229,6 +1280,7 @@ import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { adminProductsService } from "../../services/adminProducts.js";
+import { SIZE_PRESETS, normalizeSizeList } from "../../services/productSizes.js";
 
 
 /* UI */
@@ -1277,6 +1329,7 @@ const createEmptyForm = () => ({
   description: "",
   category: "Dresses",
   subCategory: "",
+  sizes: [],
   price: "",
   stock: "",
   image: "",
@@ -1288,6 +1341,55 @@ const createEmptyForm = () => ({
 });
 
 const form = ref(createEmptyForm());
+
+/* SIZES OFFERED */
+const customSize = ref("");
+const sizeFormError = ref("");
+// Presets first, then any other sizes this product already offers.
+const sizeOptions = computed(() => {
+  const options = [...SIZE_PRESETS];
+  for (const size of form.value.sizes || []) {
+    if (!options.some((option) => option.toLowerCase() === size.toLowerCase())) {
+      options.push(size);
+    }
+  }
+  return options;
+});
+
+function hasFormSize(size) {
+  return (form.value.sizes || []).some(
+    (entry) => entry.toLowerCase() === size.toLowerCase(),
+  );
+}
+
+function toggleFormSize(size) {
+  sizeFormError.value = "";
+  const current = form.value.sizes || [];
+  const next = hasFormSize(size)
+    ? current.filter((entry) => entry.toLowerCase() !== size.toLowerCase())
+    : [...current, size];
+  try {
+    form.value.sizes = normalizeSizeList(next);
+  } catch (error) {
+    sizeFormError.value = error.message;
+  }
+}
+
+function addCustomSize() {
+  const size = customSize.value.trim();
+  if (!size) return;
+  if (hasFormSize(size)) {
+    customSize.value = "";
+    return;
+  }
+  sizeFormError.value = "";
+  try {
+    form.value.sizes = normalizeSizeList([...(form.value.sizes || []), size]);
+    customSize.value = "";
+  } catch (error) {
+    sizeFormError.value = error.message;
+  }
+}
 
 /* HELPERS */
 function formatPrice(value) {
@@ -1433,6 +1535,8 @@ function handleCategoryChange() {
 function openAddProduct() {
   editingProduct.value = null;
   form.value = createEmptyForm();
+  customSize.value = "";
+  sizeFormError.value = "";
   imagePreview.value = "";
   videoPreview.value = "";
   productVideoChanged.value = false;
@@ -1462,6 +1566,7 @@ function editProduct(product) {
     description: product.description || "",
     category: product.category || "Dresses",
     subCategory: product.subCategory || "",
+    sizes: Array.isArray(product.sizes) ? [...product.sizes] : [],
     price: product.price ?? "",
     stock: product.stock ?? "",
     image: product.image || existingImages[0]?.url || "",
@@ -1475,6 +1580,8 @@ function editProduct(product) {
   imagePreview.value = product.image || existingImages[0]?.url || "";
 
   videoPreview.value = product.video || "";
+  customSize.value = "";
+  sizeFormError.value = "";
   productVideoChanged.value = false;
   errorMessage.value = "";
   successMessage.value = "";
@@ -1701,6 +1808,8 @@ function closeModal() {
   showModal.value = false;
   editingProduct.value = null;
   form.value = createEmptyForm();
+  customSize.value = "";
+  sizeFormError.value = "";
   imagePreview.value = "";
   videoPreview.value = "";
   productVideoChanged.value = false;

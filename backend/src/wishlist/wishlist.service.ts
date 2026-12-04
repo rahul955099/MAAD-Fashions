@@ -19,6 +19,7 @@ const PRODUCT_SELECT = {
   price: true,
   category: true,
   subCategory: true,
+  sizes: true,
   stock: true,
   isActive: true,
   images: {

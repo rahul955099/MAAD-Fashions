@@ -142,6 +142,23 @@ describe("catalog service", () => {
     assert.deepEqual(result.videos, []);
   });
 
+  it("keeps only the sizes a product is offered in", async () => {
+    const { apiClient } = createApiMock([
+      [
+        { id: 1, name: "Dress", category: "Dresses", sizes: [" M ", "XL", "m"] },
+        { id: 2, name: "Saree", category: "Sarees", sizes: [] },
+        { id: 3, name: "Old", category: "Dresses" },
+      ],
+    ]);
+    const catalog = createCatalogService(apiClient);
+
+    const [dress, saree, old] = await catalog.getProducts();
+
+    assert.deepEqual(dress.sizes, ["M", "XL"]);
+    assert.deepEqual(saree.sizes, []);
+    assert.deepEqual(old.sizes, []);
+  });
+
   it("deduplicates concurrent requests without caching completed results", async () => {
     const pending = deferred();
     const { apiClient, calls } = createApiMock([pending.promise, [product]]);

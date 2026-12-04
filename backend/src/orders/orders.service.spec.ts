@@ -12,6 +12,7 @@ type TestProduct = {
   price: number;
   stock: number;
   isActive: boolean;
+  sizes?: string[];
 };
 
 type TestOrder = {
@@ -322,10 +323,11 @@ describe('OrdersService', () => {
   });
 
   it('stores the selected size on each order item', async () => {
+    inventory[0].sizes = ['M', 'XL'];
     await service.createOrder(
       4,
       orderPayload([
-        { id: 8, quantity: 1, size: ' XL ' },
+        { id: 8, quantity: 1, size: ' xl ' },
         { id: 8, quantity: 1, size: 'M' },
       ]),
     );
@@ -343,6 +345,56 @@ describe('OrdersService', () => {
         data: { stock: { decrement: 2 } },
       }),
     );
+  });
+
+  it.each([
+    [
+      'a size the product is not offered in',
+      'XXL',
+      'Size XXL is not available',
+    ],
+    ['no size for a product that has sizes', undefined, 'Choose a size'],
+  ])(
+    'rejects %s, without creating an order or changing stock',
+    async (_, size, message) => {
+      inventory[0].sizes = ['M', 'XL'];
+      await expect(
+        service.createOrder(4, orderPayload([{ id: 8, quantity: 1, size }])),
+      ).rejects.toThrow(message);
+
+      expect(storedOrders).toHaveLength(0);
+      expect(inventory[0].stock).toBe(10);
+      expect(movements).toHaveLength(0);
+    },
+  );
+
+  it('ignores a size sent for a product that has no sizes', async () => {
+    inventory[1].sizes = [];
+    await service.createOrder(
+      4,
+      orderPayload([{ id: 9, quantity: 1, size: 'M' }]),
+    );
+
+    const [[createArgs]] = transactions[0].order.create.mock.calls as Array<
+      [{ data: { items: { create: Array<{ size: string | null }> } } }]
+    >;
+    expect(createArgs.data.items.create[0].size).toBeNull();
+  });
+
+  it('never lets stock go below zero, also across several sizes', async () => {
+    inventory[0].sizes = ['M', 'XL'];
+    await expect(
+      service.createOrder(
+        4,
+        orderPayload([
+          { id: 8, quantity: 6, size: 'M' },
+          { id: 8, quantity: 5, size: 'XL' },
+        ]),
+      ),
+    ).rejects.toThrow('do not have sufficient stock');
+
+    expect(inventory[0].stock).toBe(10);
+    expect(storedOrders).toHaveLength(0);
   });
 
   it('rejects duplicate item quantities above the per-product limit', async () => {

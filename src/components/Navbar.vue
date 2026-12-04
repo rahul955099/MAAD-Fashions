@@ -602,7 +602,7 @@
                 </RouterLink>
 
                 <RouterLink
-                  v-if="shown('customised-dresses')"
+                  v-if="tryOnEnabled && shown('customised-dresses')"
                   to="/customised-dresses"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -719,6 +719,10 @@ import { useWishlist } from "../context/WishlistContext.js";
 import { authService } from "../services/auth.js";
 import { slugForPath, storefront } from "../services/storefrontState.js";
 import { catalogService } from "../services/catalog.js";
+import { isFeatureEnabled } from "../services/features.js";
+
+// Hidden while the try-on service is switched off (see services/features.js).
+const tryOnEnabled = isFeatureEnabled("virtualTryOn");
 
 // Categories hidden by an admin are left out of the menu and search.
 // Unknown or non-category routes (slug null) are always shown.

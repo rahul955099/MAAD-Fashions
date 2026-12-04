@@ -77,6 +77,7 @@ export type ProductCountAggregateOutputType = {
   price: number
   category: number
   subCategory: number
+  sizes: number
   teluguName: number
   stock: number
   isActive: number
@@ -138,6 +139,7 @@ export type ProductCountAggregateInputType = {
   price?: true
   category?: true
   subCategory?: true
+  sizes?: true
   teluguName?: true
   stock?: true
   isActive?: true
@@ -240,6 +242,7 @@ export type ProductGroupByOutputType = {
   price: runtime.Decimal
   category: string
   subCategory: string | null
+  sizes: string[]
   teluguName: string | null
   stock: number
   isActive: boolean
@@ -278,6 +281,7 @@ export type ProductWhereInput = {
   price?: Prisma.DecimalFilter<"Product"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFilter<"Product"> | string
   subCategory?: Prisma.StringNullableFilter<"Product"> | string | null
+  sizes?: Prisma.StringNullableListFilter<"Product">
   teluguName?: Prisma.StringNullableFilter<"Product"> | string | null
   stock?: Prisma.IntFilter<"Product"> | number
   isActive?: Prisma.BoolFilter<"Product"> | boolean
@@ -299,6 +303,7 @@ export type ProductOrderByWithRelationInput = {
   price?: Prisma.SortOrder
   category?: Prisma.SortOrder
   subCategory?: Prisma.SortOrderInput | Prisma.SortOrder
+  sizes?: Prisma.SortOrder
   teluguName?: Prisma.SortOrderInput | Prisma.SortOrder
   stock?: Prisma.SortOrder
   isActive?: Prisma.SortOrder
@@ -323,6 +328,7 @@ export type ProductWhereUniqueInput = Prisma.AtLeast<{
   price?: Prisma.DecimalFilter<"Product"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFilter<"Product"> | string
   subCategory?: Prisma.StringNullableFilter<"Product"> | string | null
+  sizes?: Prisma.StringNullableListFilter<"Product">
   teluguName?: Prisma.StringNullableFilter<"Product"> | string | null
   stock?: Prisma.IntFilter<"Product"> | number
   isActive?: Prisma.BoolFilter<"Product"> | boolean
@@ -344,6 +350,7 @@ export type ProductOrderByWithAggregationInput = {
   price?: Prisma.SortOrder
   category?: Prisma.SortOrder
   subCategory?: Prisma.SortOrderInput | Prisma.SortOrder
+  sizes?: Prisma.SortOrder
   teluguName?: Prisma.SortOrderInput | Prisma.SortOrder
   stock?: Prisma.SortOrder
   isActive?: Prisma.SortOrder
@@ -367,6 +374,7 @@ export type ProductScalarWhereWithAggregatesInput = {
   price?: Prisma.DecimalWithAggregatesFilter<"Product"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringWithAggregatesFilter<"Product"> | string
   subCategory?: Prisma.StringNullableWithAggregatesFilter<"Product"> | string | null
+  sizes?: Prisma.StringNullableListFilter<"Product">
   teluguName?: Prisma.StringNullableWithAggregatesFilter<"Product"> | string | null
   stock?: Prisma.IntWithAggregatesFilter<"Product"> | number
   isActive?: Prisma.BoolWithAggregatesFilter<"Product"> | boolean
@@ -381,6 +389,7 @@ export type ProductCreateInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -402,6 +411,7 @@ export type ProductUncheckedCreateInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -422,6 +432,7 @@ export type ProductUpdateInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -443,6 +454,7 @@ export type ProductUncheckedUpdateInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -464,6 +476,7 @@ export type ProductCreateManyInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -478,6 +491,7 @@ export type ProductUpdateManyMutationInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -493,6 +507,7 @@ export type ProductUncheckedUpdateManyInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -508,6 +523,7 @@ export type ProductCountOrderByAggregateInput = {
   price?: Prisma.SortOrder
   category?: Prisma.SortOrder
   subCategory?: Prisma.SortOrder
+  sizes?: Prisma.SortOrder
   teluguName?: Prisma.SortOrder
   stock?: Prisma.SortOrder
   isActive?: Prisma.SortOrder
@@ -570,12 +586,21 @@ export type ProductNullableScalarRelationFilter = {
   isNot?: Prisma.ProductWhereInput | null
 }
 
+export type ProductCreatesizesInput = {
+  set: string[]
+}
+
 export type DecimalFieldUpdateOperationsInput = {
   set?: runtime.Decimal | runtime.DecimalJsLike | number | string
   increment?: runtime.Decimal | runtime.DecimalJsLike | number | string
   decrement?: runtime.Decimal | runtime.DecimalJsLike | number | string
   multiply?: runtime.Decimal | runtime.DecimalJsLike | number | string
   divide?: runtime.Decimal | runtime.DecimalJsLike | number | string
+}
+
+export type ProductUpdatesizesInput = {
+  set?: string[]
+  push?: string | string[]
 }
 
 export type ProductCreateNestedOneWithoutImagesInput = {
@@ -670,6 +695,7 @@ export type ProductCreateWithoutImagesInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -690,6 +716,7 @@ export type ProductUncheckedCreateWithoutImagesInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -725,6 +752,7 @@ export type ProductUpdateWithoutImagesInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -745,6 +773,7 @@ export type ProductUncheckedUpdateWithoutImagesInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -764,6 +793,7 @@ export type ProductCreateWithoutVideosInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -784,6 +814,7 @@ export type ProductUncheckedCreateWithoutVideosInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -819,6 +850,7 @@ export type ProductUpdateWithoutVideosInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -839,6 +871,7 @@ export type ProductUncheckedUpdateWithoutVideosInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -858,6 +891,7 @@ export type ProductCreateWithoutOrderItemsInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -878,6 +912,7 @@ export type ProductUncheckedCreateWithoutOrderItemsInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -913,6 +948,7 @@ export type ProductUpdateWithoutOrderItemsInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -933,6 +969,7 @@ export type ProductUncheckedUpdateWithoutOrderItemsInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -952,6 +989,7 @@ export type ProductCreateWithoutStyleStoriesInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -972,6 +1010,7 @@ export type ProductUncheckedCreateWithoutStyleStoriesInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -1007,6 +1046,7 @@ export type ProductUpdateWithoutStyleStoriesInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1027,6 +1067,7 @@ export type ProductUncheckedUpdateWithoutStyleStoriesInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1046,6 +1087,7 @@ export type ProductCreateWithoutStockMovementsInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -1066,6 +1108,7 @@ export type ProductUncheckedCreateWithoutStockMovementsInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -1101,6 +1144,7 @@ export type ProductUpdateWithoutStockMovementsInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1121,6 +1165,7 @@ export type ProductUncheckedUpdateWithoutStockMovementsInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1140,6 +1185,7 @@ export type ProductCreateWithoutWishlistItemsInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -1160,6 +1206,7 @@ export type ProductUncheckedCreateWithoutWishlistItemsInput = {
   price: runtime.Decimal | runtime.DecimalJsLike | number | string
   category: string
   subCategory?: string | null
+  sizes?: Prisma.ProductCreatesizesInput | string[]
   teluguName?: string | null
   stock?: number
   isActive?: boolean
@@ -1195,6 +1242,7 @@ export type ProductUpdateWithoutWishlistItemsInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1215,6 +1263,7 @@ export type ProductUncheckedUpdateWithoutWishlistItemsInput = {
   price?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   category?: Prisma.StringFieldUpdateOperationsInput | string
   subCategory?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizes?: Prisma.ProductUpdatesizesInput | string[]
   teluguName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   stock?: Prisma.IntFieldUpdateOperationsInput | number
   isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1311,6 +1360,7 @@ export type ProductSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   price?: boolean
   category?: boolean
   subCategory?: boolean
+  sizes?: boolean
   teluguName?: boolean
   stock?: boolean
   isActive?: boolean
@@ -1333,6 +1383,7 @@ export type ProductSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   price?: boolean
   category?: boolean
   subCategory?: boolean
+  sizes?: boolean
   teluguName?: boolean
   stock?: boolean
   isActive?: boolean
@@ -1348,6 +1399,7 @@ export type ProductSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   price?: boolean
   category?: boolean
   subCategory?: boolean
+  sizes?: boolean
   teluguName?: boolean
   stock?: boolean
   isActive?: boolean
@@ -1363,6 +1415,7 @@ export type ProductSelectScalar = {
   price?: boolean
   category?: boolean
   subCategory?: boolean
+  sizes?: boolean
   teluguName?: boolean
   stock?: boolean
   isActive?: boolean
@@ -1371,7 +1424,7 @@ export type ProductSelectScalar = {
   updatedAt?: boolean
 }
 
-export type ProductOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "description" | "price" | "category" | "subCategory" | "teluguName" | "stock" | "isActive" | "lowStockThreshold" | "createdAt" | "updatedAt", ExtArgs["result"]["product"]>
+export type ProductOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "description" | "price" | "category" | "subCategory" | "sizes" | "teluguName" | "stock" | "isActive" | "lowStockThreshold" | "createdAt" | "updatedAt", ExtArgs["result"]["product"]>
 export type ProductInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   images?: boolean | Prisma.Product$imagesArgs<ExtArgs>
   videos?: boolean | Prisma.Product$videosArgs<ExtArgs>
@@ -1401,6 +1454,7 @@ export type $ProductPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     price: runtime.Decimal
     category: string
     subCategory: string | null
+    sizes: string[]
     teluguName: string | null
     stock: number
     isActive: boolean
@@ -1842,6 +1896,7 @@ export interface ProductFieldRefs {
   readonly price: Prisma.FieldRef<"Product", 'Decimal'>
   readonly category: Prisma.FieldRef<"Product", 'String'>
   readonly subCategory: Prisma.FieldRef<"Product", 'String'>
+  readonly sizes: Prisma.FieldRef<"Product", 'String[]'>
   readonly teluguName: Prisma.FieldRef<"Product", 'String'>
   readonly stock: Prisma.FieldRef<"Product", 'Int'>
   readonly isActive: Prisma.FieldRef<"Product", 'Boolean'>
