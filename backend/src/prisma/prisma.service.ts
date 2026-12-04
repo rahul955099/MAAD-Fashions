@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
+import { assertSafeDatabaseUrl } from './database-url';
 
 @Injectable()
 export class PrismaService
@@ -19,6 +20,8 @@ export class PrismaService
         'DATABASE_URL must be configured before starting the API.',
       );
     }
+
+    assertSafeDatabaseUrl(connectionString);
 
     const adapter = new PrismaPg({
       connectionString,

@@ -62,7 +62,8 @@ npm run build
 npm test -- --runInBand
 ```
 
-The backend `start` and `start:prod` scripts run `prisma migrate deploy` before
-starting the API. Review the intended database and migration state, and obtain
-explicit authorization before using either script. No database or migration
-commands are needed for the build and unit-test checks above.
+The backend `start` and `start:prod` scripts only start the API; they never
+change the database. Migrations are a separate, approved operation:
+`npm run db:migrate:deploy -- --confirm-database=<name> --backup-verified`
+(see `docs/PRODUCTION_DATABASE_SAFETY.md`). No database or migration commands
+are needed for the build and unit-test checks above.

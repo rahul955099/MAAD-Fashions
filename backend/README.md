@@ -39,9 +39,10 @@ The development command sets `NODE_ENV=development` when it is not already
 set. Tests use in-memory throttling with `NODE_ENV=test`.
 
 Starting the API initializes Prisma and connects to the configured database.
-The backend `start` and `start:prod` scripts also run `prisma migrate deploy`;
-do not use them until the database and migration state have been reviewed and
-the project owner has authorized the migration.
+The `start` and `start:prod` scripts never run migrations (a unit test,
+`src/deployment-config.spec.ts`, enforces this). Migrations run only through
+`npm run db:migrate:deploy -- --confirm-database=<name> --backup-verified`,
+after a verified backup and the project owner's approval.
 
 ## Checks
 

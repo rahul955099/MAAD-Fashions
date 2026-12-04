@@ -379,7 +379,8 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
       .get('/admin/dashboard')
       .set(auth('super'));
     const stats = (dashboard.body as { stats: Record<string, unknown> }).stats;
-    const products = await prisma.product.count();
+    // The dashboard counts active products only (inactive ones are hidden).
+    const products = await prisma.product.count({ where: { isActive: true } });
     const orders = await prisma.order.count();
     expect(JSON.stringify(stats)).toContain(String(products));
     expect(JSON.stringify(stats)).toContain(String(orders));

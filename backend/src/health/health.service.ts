@@ -29,6 +29,15 @@ export type HealthReport = {
 
 const CHECK_TIMEOUT_MS = 2_000;
 
+/**
+ * Dependency results are reused for this long, so frequent polling (or many
+ * monitors at once) opens at most one PostgreSQL query and one Redis
+ * connection per window. Status, uptime and timestamp are always fresh.
+ */
+export const READINESS_CACHE_MS = 5_000;
+
+type DependencyChecks = HealthReport['checks'];
+
 function withTimeout<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(
@@ -78,6 +87,12 @@ export async function pingRedis(url: string): Promise<boolean> {
  */
 @Injectable()
 export class HealthService {
+  private cached?: {
+    key: string;
+    expiresAt: number;
+    checks: Promise<DependencyChecks>;
+  };
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional()
@@ -98,11 +113,11 @@ export class HealthService {
    * Readiness: PostgreSQL is always required; Redis is required in
    * production (shared rate limiting). status 'error' means not ready.
    */
-  async check(env: NodeJS.ProcessEnv = process.env): Promise<HealthReport> {
-    const [database, redis] = await Promise.all([
-      this.checkDatabase(),
-      this.checkRedis(env.REDIS_URL),
-    ]);
+  async check(
+    env: NodeJS.ProcessEnv = process.env,
+    now: number = Date.now(),
+  ): Promise<HealthReport> {
+    const { database, redis } = await this.dependencyChecks(env, now);
 
     // Production rate limiting depends on Redis, so it is required there.
     const redisRequired = env.NODE_ENV === 'production';
@@ -119,6 +134,29 @@ export class HealthService {
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };
+  }
+
+  /** Forgets the cached dependency results (tests, or after config changes). */
+  clearCache() {
+    this.cached = undefined;
+  }
+
+  private dependencyChecks(
+    env: NodeJS.ProcessEnv,
+    now: number,
+  ): Promise<DependencyChecks> {
+    // Kept in memory only; never returned or logged.
+    const key = `${env.NODE_ENV ?? ''}|${env.REDIS_URL ?? ''}`;
+    if (this.cached && this.cached.key === key && now < this.cached.expiresAt) {
+      return this.cached.checks;
+    }
+
+    const checks = Promise.all([
+      this.checkDatabase(),
+      this.checkRedis(env.REDIS_URL),
+    ]).then(([database, redis]) => ({ database, redis }));
+    this.cached = { key, expiresAt: now + READINESS_CACHE_MS, checks };
+    return checks;
   }
 
   private async checkDatabase(): Promise<DependencyStatus> {

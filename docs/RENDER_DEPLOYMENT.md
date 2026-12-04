@@ -33,7 +33,7 @@
 - Never paste a password, API key or database URL into chat, tickets, screenshots or Git.
 - Do not click **Create Database** on Render for production. The existing database must be kept.
 - Do not set a **Pre-Deploy Command** until the database migration is approved (§7).
-- Do not use `npm start` or `npm run start:prod` as the start command. Both run database migrations on every start.
+- Use `node dist/main` as the start command. (`npm run start:prod` is the same thing; neither runs migrations any more. A unit test keeps it that way.)
 
 ---
 
@@ -106,27 +106,27 @@ Enter them in **Service → Environment → Add Environment Variable**. Use **Ad
 |---|---|---|
 | `NODE_ENV` | `production` | Required. The server refuses to start without it. |
 | `NODE_VERSION` | `24` | Same as local development. |
-| `DATABASE_URL` | Existing production database URL | Set **only after §7 is approved**. Add `?sslmode=require` if the provider needs TLS. |
+| `DATABASE_URL` | Existing production database URL | Set **only after §7 is approved**. If the provider needs TLS, add `?sslmode=verify-full` (full certificate check). If the provider uses its own certificate authority, see §7.3. The API refuses `sslmode=no-verify` and other settings that switch certificate checks off. |
 | `REDIS_URL` | Internal Key Value URL from §3 | Required in production. |
 | `JWT_SECRET` | A **new** random value, at least 32 characters | Never reuse an old value: old ones are public in Git history. |
 | `FRONTEND_URL` | `https://maadfashions.com,https://www.maadfashions.com` | Comma-separated, `https://` only, no paths. The **first** entry (the apex) is used in e-mail, invitation and Super Admin setup links. The API refuses to start if an entry is invalid. |
 | `TRUST_PROXY_HOPS` | **Measured on staging** (§11.2); never guessed | Number of proxies in front of the API (0–3). The API refuses to start in production without it. Never `true`. |
-| `MAIL_PROVIDER` | `resend` | |
-| `RESEND_API_KEY` | From Resend | |
-| `MAIL_FROM` | For example `MAAD Fashions <orders@maadfashions.com>` | The domain must be verified in Resend (§9). |
-| `CLOUDINARY_CLOUD_NAME` | From Cloudinary | |
-| `CLOUDINARY_API_KEY` | From Cloudinary | |
+| `MAIL_PROVIDER` | `resend` | **Required.** The API refuses to start in production when it is missing. `disabled` turns e-mail off on purpose (password reset and order e-mails then stop). `log` is refused in production. |
+| `RESEND_API_KEY` | From Resend (starts with `re_`) | Checked at startup; the value is never printed. |
+| `MAIL_FROM` | For example `MAAD Fashions <orders@maadfashions.com>` | The domain must be verified in Resend (§9). Test domains such as `example.com` are refused. |
+| `CLOUDINARY_CLOUD_NAME` | From Cloudinary | **All three are required.** The API refuses to start if one is missing or malformed, and names the variable (never its value). |
+| `CLOUDINARY_API_KEY` | From Cloudinary (digits only) | |
 | `CLOUDINARY_API_SECRET` | From Cloudinary | |
 
 **Do not set** `PORT`, `MEDIA_STORAGE`, `PUBLIC_API_URL`, `LOCAL_UPLOADS_DIR` or `HUGGINGFACE_TOKEN`. Production refuses `MEDIA_STORAGE=local`.
 
-**How to create a strong `JWT_SECRET` on your own computer** (prints a random value only on your screen):
+**How to create a strong `JWT_SECRET` on your own computer** (64 random characters, copied to the clipboard and never shown on screen):
 
 ```powershell
-node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+node -e "process.stdout.write(require('crypto').randomBytes(48).toString('base64url'))" | Set-Clipboard
 ```
 
-Copy the value straight into Render. Do not save it anywhere else.
+Paste it straight into Render's value field, then copy something harmless to clear the clipboard. Do not save it anywhere else.
 
 ### Frontend (`maad-web`)
 
@@ -202,12 +202,18 @@ So the database must be migrated **before** the new backend serves real users. T
    - `prisma migrate status` and `prisma migrate diff`;
    - the data checks.
 6. **Rehearse.** Restore the backup into a separate, temporary database and apply the 6 new migrations there first.
-7. **Production migration window.** Take a fresh backup, then run `npx prisma migrate deploy` **once**, either from the Render Shell or as a one-time Pre-Deploy Command. Then remove the Pre-Deploy Command again.
+7. **Production migration window.** Take a fresh backup, then run the guarded migration command **once**, from the Render Shell of `maad-api`:
+
+   ```bash
+   npm run db:migrate:deploy -- --confirm-database=<database name> --backup-verified
+   ```
+
+   It refuses to run unless the name matches `DATABASE_URL`. Prisma's own output shows the database host: do not paste it into chat or tickets. Never use a Pre-Deploy Command for this, because it would run on every deploy.
 8. Only then set `DATABASE_URL` on `maad-api` and deploy.
 
 ### 7.3 Connecting Render to an external database
 
-- **SSL:** if the provider requires it, the URL usually ends in `?sslmode=require`.
+- **SSL:** if the provider requires it, use `?sslmode=verify-full`. With the `pg` driver used by the app (8.x), `require` already means full verification, but `verify-full` says so explicitly and avoids a warning. Prisma's migration command treats `require` as "encrypt, don't verify", so migrations can succeed while the app fails with a certificate error. That happens when the provider uses its own certificate authority. **The fix is the provider's CA certificate, never `no-verify`:** download it from the provider and add it on Render as a **Secret File** (for example `db-ca.pem`, available at `/etc/secrets/db-ca.pem`). Then add `&sslrootcert=/etc/secrets/db-ca.pem` to the URL. Test this on staging first (`/health/ready` must show `database: up`).
 - **Allow-list:** if the provider uses an IP allow-list, add the Web Service's outbound IP ranges. In Render, open the service and choose **Connect → Outbound**.
 - **Pooling:** use the provider's **direct** (non-pooled) URL for migrations. A pooled URL (PgBouncer) is fine for the app, but never use it for `migrate deploy`.
 - **Same region:** put the Render services in the region nearest the database.
@@ -263,7 +269,7 @@ The API has three public health addresses. None of them needs a login, and their
 | Address | Question it answers | Checks | Answers |
 |---|---|---|---|
 | `/health/live` | **Liveness:** is the process running? | Nothing else | Always **200** while the process runs |
-| `/health/ready` | **Readiness:** can it serve real requests? | PostgreSQL; Redis (required in production) | **200** when ready, **503** when a required dependency is down |
+| `/health/ready` | **Readiness:** can it serve real requests? | PostgreSQL; Redis (required in production). Results are reused for 5 seconds, so frequent polling costs at most one database query and one Redis connection per 5 seconds. | **200** when ready, **503** when a required dependency is down |
 | `/health` | Same as `/health/ready` (the original address, kept for existing monitors) | Same | Same |
 
 **Why Render uses `/health/live`:** Render restarts or stops routing to an instance whose health check fails. A Redis or database outage is not fixed by restarting the API, and with a readiness check as the health check an outage would also take down browsing, which keeps working while only Redis is down. Liveness only fails when the process itself is stuck.
@@ -380,6 +386,10 @@ node scripts/bootstrap-super-admin.cjs --email <your e-mail> --allow-remote-data
 | New version is broken | **Events** → previous successful deploy → **Rollback**. Do the same for `maad-web`. |
 | CORS errors in the browser | Check `FRONTEND_URL`: exact `https://` origins, comma-separated. Redeploy `maad-api`. |
 | API does not start: "TRUST_PROXY_HOPS must be set" or "FRONTEND_URL …" | A required production setting is missing or invalid. Fix it in Environment. These checks are deliberate. |
+| API does not start: "MAIL_PROVIDER must be set in production", "RESEND_API_KEY …" or "MAIL_FROM …" | Set the e-mail variables from §5. The sender domain must be your own, verified in Resend. |
+| API does not start: "Cloudinary is not configured correctly. Missing or invalid: …" | The message names the variable. Copy it again from the Cloudinary dashboard. |
+| API does not start: "DATABASE_URL uses sslmode=no-verify …" | Certificate checks were switched off. Use `sslmode=verify-full`, plus `sslrootcert` for a private CA (§7.3). |
+| `/health/ready` shows `database: down` with a certificate error in the log | The provider uses its own certificate authority. Add its CA as a Secret File (§7.3). Do not switch verification off. |
 | Sign-in answers 503 "temporarily unavailable" | Redis is unreachable. Check `maad-redis` and `REDIS_URL`. It recovers automatically. |
 | Everyone gets "too many attempts" after a few logins | `TRUST_PROXY_HOPS` is too low. Repeat §11.2. |
 | Pages show 404 after refresh | The rewrite rule from §6 is missing. |

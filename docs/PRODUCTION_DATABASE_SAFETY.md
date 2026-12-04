@@ -276,9 +276,11 @@ Run these against the **restored copy only**:
 
 ```bash
 # DATABASE_URL points at the restored copy only (127.0.0.1:5440/maad_restore)
-npx prisma migrate deploy
-npx prisma migrate status   # expect: up to date, 16 migrations
+npm run db:migrate:deploy -- --confirm-database=maad_restore --backup-verified
+npm run db:migrate:status   # expect: up to date, 16 migrations
 ```
+
+`db:migrate:deploy` (`backend/scripts/migrate-deploy.cjs`) is the only command that applies migrations. The app's `start` and `start:prod` never migrate, and a unit test (`src/deployment-config.spec.ts`) enforces that. It refuses to run unless the typed name matches the database in `DATABASE_URL` and `--backup-verified` is given.
 
 Then confirm the new application can read the data:
 
@@ -291,7 +293,23 @@ Then confirm the new application can read the data:
 
 Record how long `migrate deploy` took; that is the expected maintenance window. Delete the temporary container and the decrypted dump afterwards.
 
-### 8.4 Recovery and rollback strategy
+### 8.4 Post-migration verification
+
+Run [`docs/sql/post-migration-checks.sql`](sql/post-migration-checks.sql) with `psql` in a read-only session (`SET default_transaction_read_only = on;`). Every statement only reads. These queries were checked against the local test database on 2026-12-04.
+
+1. **Before** the migration, run section 2 (row counts) and keep the numbers.
+2. **After** it, run the whole file and expect:
+   - 16 finished migrations, and no unfinished or rolled-back rows;
+   - the same row counts as before;
+   - the seven new tables, and the `User_protect_super_admin` trigger;
+   - every product with sizes `S, M, L, XL` and `lowStockThreshold` 5;
+   - the 4 categories, and exactly 1 `StoreSettings` row;
+   - zero orphans.
+3. Section 5 lists product categories with no `Category` row. They stay visible to customers but can't be managed. Decide with the owner whether to add them as categories.
+
+Do this first on the restored copy (§8.3), then on production right after the real migration.
+
+### 8.5 Recovery and rollback strategy
 
 - **Before production migration:** a fresh encrypted backup from §7, taken minutes before, with its checksum and table of contents verified. Storefront ordering paused (Store Settings → accepting orders off) during the window.
 - **If `migrate deploy` fails part-way:** stop. Do not re-run commands or "fix" by hand. Prisma records the failed migration, and further deploys refuse until it is resolved.
@@ -390,8 +408,9 @@ All of these must be true before `prisma migrate deploy` runs against production
 8. [ ] Migration rehearsed on the restored copy, and the new backend reads it correctly (§8.3).
 9. [ ] Leaked `JWT_SECRET` contained (§10, R1).
 10. [ ] Maintenance window agreed, ordering paused, fresh backup taken just before.
-11. [ ] Migration run **once**, using the direct (non-pooled) URL, never through `npm start` or `npm run start:prod` (both auto-migrate).
-12. [ ] After migration: `migrate status` up to date; Super Admin bootstrapped; owner reviews product sizes.
+11. [ ] Migration run **once** with `npm run db:migrate:deploy -- --confirm-database=<name> --backup-verified`, using the direct (non-pooled) URL. (`start` / `start:prod` no longer migrate.)
+12. [ ] `docs/sql/post-migration-checks.sql` gives the expected results (§8.4).
+13. [ ] After migration: `migrate status` up to date; Super Admin bootstrapped; owner reviews product sizes.
 
 ---
 
@@ -407,5 +426,16 @@ Each of these needs a **separate, explicit approval** from the owner. None has b
 - Stopping, restarting or changing the old Railway / Netlify deployments.
 - Changing Render environment variables, deploying, or changing DNS.
 - Bootstrapping the production Super Admin.
+
+---
+
+## 13. Connection security (TLS) and the `pg` driver
+
+- The app connects through `@prisma/adapter-pg`, which uses `pg` 8.23. In this version, `sslmode=require`, `prefer` and `verify-ca` all mean **full verification**: the certificate and the host name are checked. `pg` 9 will change this to the libpq meaning.
+- Prisma's **migration command** uses libpq meanings: `require` encrypts but does **not** check the certificate. So with the same URL, a migration can succeed while the app refuses to connect (certificate error). That happens when the provider uses a private certificate authority.
+- **Correct setting:** `sslmode=verify-full`. For a private certificate authority, also add `sslrootcert=<path to the provider's CA file>`. On Render, upload the CA as a Secret File.
+- **Never** fix a certificate error with `sslmode=no-verify`, `uselibpqcompat=true&sslmode=require` (without a CA), or `sslaccept=accept_invalid_certs`. In production the API refuses to start with these (`src/prisma/database-url.ts`). Error messages never include the URL.
+- A provider's private-network URL without TLS (for example a database in the same Render region) is allowed.
+- **Staging test**, once the provider is known: deploy with the real URL format and check that `/health/ready` shows `database: up` and the log has no certificate warning. Also run `npm run db:migrate:status` from the same environment. Both must succeed before the production window.
 
 Related documents: `RENDER_DEPLOYMENT.md` (§7 database, §15 backups), `DATABASE_SETUP.md` (migrations and rollback SQL), `SECURITY_AUDIT.md`.

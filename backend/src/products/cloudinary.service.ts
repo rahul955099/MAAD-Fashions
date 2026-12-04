@@ -2,6 +2,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 
 import { v2 as cloudinary } from 'cloudinary';
@@ -12,16 +13,82 @@ import {
 } from '../media/local-media-storage';
 import { isLocalMediaEnabled } from '../media/media-url';
 
+type CloudinaryEnv = {
+  NODE_ENV?: string;
+  MEDIA_STORAGE?: string;
+  PUBLIC_API_URL?: string;
+  CLOUDINARY_CLOUD_NAME?: string;
+  CLOUDINARY_API_KEY?: string;
+  CLOUDINARY_API_SECRET?: string;
+};
+
+export type CloudinaryCredentials = {
+  cloud_name: string;
+  api_key: string;
+  api_secret: string;
+};
+
+/**
+ * Reads the Cloudinary settings. Returns the credentials, or null when
+ * uploads go to local disk (development) or Cloudinary is not configured
+ * outside production. In production a missing or malformed value is a
+ * startup error. Messages name the variable, never its value.
+ */
+export function resolveCloudinaryConfig(
+  env: CloudinaryEnv = process.env,
+): CloudinaryCredentials | null {
+  if (isLocalMediaEnabled(env)) {
+    return null;
+  }
+
+  const cloudName = (env.CLOUDINARY_CLOUD_NAME ?? '').trim();
+  const apiKey = (env.CLOUDINARY_API_KEY ?? '').trim();
+  const apiSecret = (env.CLOUDINARY_API_SECRET ?? '').trim();
+
+  if (!cloudName && !apiKey && !apiSecret && env.NODE_ENV !== 'production') {
+    return null;
+  }
+
+  const problems: string[] = [];
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(cloudName)) {
+    problems.push('CLOUDINARY_CLOUD_NAME');
+  }
+  if (!/^\d{6,32}$/.test(apiKey)) {
+    problems.push('CLOUDINARY_API_KEY (digits only)');
+  }
+  if (!/^[A-Za-z0-9_-]{10,128}$/.test(apiSecret)) {
+    problems.push('CLOUDINARY_API_SECRET');
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `Cloudinary is not configured correctly. Missing or invalid: ${problems.join(', ')}.`,
+    );
+  }
+
+  return { cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret };
+}
+
 @Injectable()
 export class CloudinaryService {
   private readonly logger = new Logger(CloudinaryService.name);
+  private readonly configured: boolean;
 
   constructor() {
-    cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET,
-    });
+    const credentials = resolveCloudinaryConfig();
+    this.configured = credentials !== null;
+    if (credentials) {
+      cloudinary.config({ ...credentials, secure: true });
+    }
+  }
+
+  /** Outside production, a missing Cloudinary setup fails clearly per upload. */
+  private requireCloud(operation: string) {
+    if (!this.configured) {
+      this.logger.error(`${operation} failed: Cloudinary is not configured`);
+      throw new ServiceUnavailableException(
+        'Image uploads are not configured on this server.',
+      );
+    }
   }
 
   // UPLOAD IMAGE
@@ -33,6 +100,8 @@ export class CloudinaryService {
     if (isLocalMediaEnabled()) {
       return this.saveLocally(file, 'products', 'Product image upload');
     }
+
+    this.requireCloud('Product image upload');
 
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
@@ -64,6 +133,8 @@ export class CloudinaryService {
       return this.saveLocally(file, 'videos', 'Video upload');
     }
 
+    this.requireCloud('Video upload');
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
@@ -93,6 +164,8 @@ export class CloudinaryService {
     if (isLocalMediaEnabled()) {
       return this.saveLocally(file, 'carousel', 'Carousel image upload');
     }
+
+    this.requireCloud('Carousel image upload');
 
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
@@ -127,6 +200,8 @@ export class CloudinaryService {
         'Large collection image upload',
       );
     }
+
+    this.requireCloud('Large collection image upload');
 
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
