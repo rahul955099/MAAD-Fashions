@@ -69,7 +69,7 @@
             </div>
 
             <p class="mt-4 font-serif text-3xl font-semibold">
-              {{ orders.length }}
+              {{ totalOrders }}
             </p>
           </div>
 
@@ -184,7 +184,7 @@
             </div>
 
             <p class="text-xs text-[#9a8588]">
-              {{ filteredOrders.length }} orders
+              {{ pageInfo.total }} {{ pageInfo.total === 1 ? "order" : "orders" }}
             </p>
           </div>
 
@@ -473,6 +473,16 @@
               </table>
             </div>
           </template>
+
+          <div class="px-6 pb-5">
+            <AdminPagination
+              :page="pageInfo.page"
+              :total-pages="pageInfo.totalPages"
+              :total="pageInfo.total"
+              :disabled="loading"
+              @change="goToPage"
+            />
+          </div>
         </section>
 
         <footer
@@ -701,7 +711,8 @@
 
 <script setup>
 import AdminSidebar from "../../components/admin/AdminSidebar.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import AdminPagination from "../../components/admin/AdminPagination.vue";
 import { adminPortalService } from "../../services/adminPortal.js";
 import { API_BASE_URL } from "../../services/api.js";
 
@@ -716,6 +727,10 @@ const selectedPayment = ref("All");
 const selectedOrder = ref(null);
 
 const orders = ref([]);
+// Orders are loaded one page at a time; search and filters run on the server.
+const PAGE_SIZE = 20;
+const pageInfo = ref({ page: 1, totalPages: 0, total: 0 });
+const statusCounts = ref({});
 const loading = ref(false);
 const errorMessage = ref("");
 const updatingOrderId = ref(null);
@@ -917,14 +932,46 @@ function formatOrder(order) {
 // FETCH ORDERS
 // ============================================================
 
-async function fetchOrders() {
-  loading.value = true;
+// Only the newest request may update the list (fast typing in the search box).
+let latestRequest = 0;
+
+async function fetchOrders({ page = pageInfo.value.page, quiet = false } = {}) {
+  const requestId = ++latestRequest;
+  if (!quiet) loading.value = true;
   errorMessage.value = "";
 
   try {
-    const data = await adminPortalService.listOrders();
-    orders.value = data.map(formatOrder);
+    const result = await adminPortalService.listOrdersPage({
+      page,
+      limit: PAGE_SIZE,
+      search: search.value.trim() || undefined,
+      status:
+        selectedStatus.value === "All"
+          ? undefined
+          : selectedStatus.value.toUpperCase(),
+      payment:
+        selectedPayment.value === "All"
+          ? undefined
+          : selectedPayment.value.toLowerCase(),
+    });
+    if (requestId !== latestRequest) return;
+
+    // A page past the end (for example after the last order on it changed
+    // status) falls back to the last page that exists.
+    if (result.items.length === 0 && result.page > 1 && result.totalPages > 0) {
+      await fetchOrders({ page: result.totalPages, quiet });
+      return;
+    }
+
+    orders.value = result.items.map(formatOrder);
+    pageInfo.value = {
+      page: result.page,
+      totalPages: result.totalPages,
+      total: result.total,
+    };
+    statusCounts.value = result.statusCounts;
   } catch (error) {
+    if (requestId !== latestRequest) return;
     console.error("Orders fetch error");
 
     errorMessage.value =
@@ -933,51 +980,43 @@ async function fetchOrders() {
 
     orders.value = [];
   } finally {
-    loading.value = false;
+    if (requestId === latestRequest) loading.value = false;
   }
 }
+
+function goToPage(page) {
+  fetchOrders({ page });
+}
+
+// Filters: back to page 1. Search waits until typing pauses.
+let searchTimer;
+watch(search, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => fetchOrders({ page: 1 }), 300);
+});
+watch([selectedStatus, selectedPayment], () => fetchOrders({ page: 1 }));
 
 // ============================================================
 // FILTERED ORDERS
 // ============================================================
 
-const filteredOrders = computed(() => {
-  const searchText = search.value.trim().toLowerCase();
-
-  return orders.value.filter((order) => {
-    const matchesSearch =
-      !searchText ||
-      String(order.id).toLowerCase().includes(searchText) ||
-      String(order.customer).toLowerCase().includes(searchText) ||
-      String(order.email).toLowerCase().includes(searchText) ||
-      String(order.phone).toLowerCase().includes(searchText);
-
-    const matchesStatus =
-      selectedStatus.value === "All" || order.status === selectedStatus.value;
-
-    const matchesPayment =
-      selectedPayment.value === "All" ||
-      order.payment === selectedPayment.value;
-
-    return matchesSearch && matchesStatus && matchesPayment;
-  });
-});
+// The server already applied search and filters to this page.
+const filteredOrders = computed(() => orders.value);
 
 // ============================================================
 // STATISTICS
 // ============================================================
 
-const pendingOrders = computed(() => {
-  return orders.value.filter((order) => order.status === "Pending").length;
-});
+// Store-wide totals from the server (not just the visible page).
+const totalOrders = computed(() =>
+  Object.values(statusCounts.value).reduce((sum, count) => sum + count, 0),
+);
 
-const processingOrders = computed(() => {
-  return orders.value.filter((order) => order.status === "Processing").length;
-});
+const pendingOrders = computed(() => statusCounts.value.PENDING ?? 0);
 
-const completedOrders = computed(() => {
-  return orders.value.filter((order) => order.status === "Delivered").length;
-});
+const processingOrders = computed(() => statusCounts.value.PROCESSING ?? 0);
+
+const completedOrders = computed(() => statusCounts.value.DELIVERED ?? 0);
 
 // ============================================================
 // VIEW ORDER
@@ -1031,6 +1070,9 @@ async function updateOrderStatus(order) {
     ) {
       selectedOrder.value = formattedOrder;
     }
+
+    // Refresh the summary cards and the current page without a spinner.
+    await fetchOrders({ quiet: true });
   } catch (error) {
     console.error("Order status update error");
 
@@ -1116,6 +1158,6 @@ function paymentClass(payment) {
 // ============================================================
 
 onMounted(() => {
-  fetchOrders();
+  fetchOrders({ page: 1 });
 });
 </script>

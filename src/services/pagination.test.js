@@ -121,6 +121,48 @@ describe("admin portal paginated lists", () => {
     assert.equal(result.totalPages, 3);
   });
 
+  it("passes the payment filter and keeps the per-status totals", async () => {
+    const { apiClient, calls } = createApiMock({
+      "/orders": {
+        ...envelope([{ id: 9 }], { total: 1, totalPages: 1 }),
+        statusCounts: { PENDING: 3, DELIVERED: 7, SHIPPED: -1, CANCELLED: "x" },
+      },
+    });
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    const result = await service.listOrdersPage({ page: 2, payment: "paid" });
+
+    assert.equal(calls[0].path, "/orders?page=2&limit=20&payment=paid");
+    assert.deepEqual(result.statusCounts, {
+      PENDING: 3,
+      CONFIRMED: 0,
+      PROCESSING: 0,
+      SHIPPED: 0,
+      DELIVERED: 7,
+      CANCELLED: 0,
+    });
+  });
+
+  it("treats missing per-status totals as zero", async () => {
+    const { apiClient } = createApiMock({ "/orders": envelope([]) });
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    const result = await service.listOrdersPage({ page: 1 });
+
+    assert.equal(result.statusCounts.PENDING, 0);
+  });
+
+  it("rejects unknown payment filters before calling the API", async () => {
+    const { apiClient, calls } = createApiMock({});
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    await assert.rejects(
+      service.listOrdersPage({ payment: "refunded" }),
+      /valid payment status/,
+    );
+    assert.equal(calls.length, 0);
+  });
+
   it("rejects unknown order statuses before calling the API", async () => {
     const { apiClient, calls } = createApiMock({});
     const service = createAdminPortalService({ apiClient, authentication });

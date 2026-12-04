@@ -30,7 +30,12 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
     product: { findMany: jest.fn(), count: jest.fn() },
     // No hidden categories here; hiding is covered by the DB tests.
     category: { findMany: jest.fn(), count: jest.fn() },
-    order: { findMany: jest.fn(), count: jest.fn() },
+    order: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+      // Per-status totals added to the admin order page.
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
     user: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -186,13 +191,23 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({
+      const { statusCounts, ...envelope } = response.body as Record<
+        string,
+        unknown
+      >;
+      expect(envelope).toEqual({
         items: [{ id: 1 }],
         page: 2,
         limit: 10,
         total: 30,
         totalPages: 3,
       });
+      // Only the order list adds store-wide totals per status.
+      if (model === 'order') {
+        expect(statusCounts).toMatchObject({ PENDING: 0, DELIVERED: 0 });
+      } else {
+        expect(statusCounts).toBeUndefined();
+      }
     });
 
     it('rejects invalid pagination from administrators with 400', async () => {

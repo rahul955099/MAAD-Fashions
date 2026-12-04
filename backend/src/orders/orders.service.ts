@@ -58,7 +58,12 @@ const ORDER_DETAIL_INCLUDE = {
 export type OrderListQuery = PaginationQuery & {
   search?: RawQueryValue;
   status?: RawQueryValue;
+  /** Payment label shown in the admin list: paid, failed or pending. */
+  payment?: RawQueryValue;
 };
+
+/** Admin payment filter values. "pending" is everything not paid or failed. */
+const PAYMENT_FILTERS = ['paid', 'failed', 'pending'] as const;
 
 const MAX_ORDER_AMOUNT_CENTS = 9_999_999_999;
 
@@ -443,7 +448,7 @@ export class OrdersService {
     };
 
     if (pagination) {
-      const [total, items] = await Promise.all([
+      const [total, items, groups] = await Promise.all([
         this.prisma.order.count({ where }),
         this.prisma.order.findMany({
           where,
@@ -452,9 +457,21 @@ export class OrdersService {
           skip: pagination.skip,
           take: pagination.take,
         }),
+        // Store-wide totals per status for the summary cards (unfiltered).
+        this.prisma.order.groupBy({
+          by: ['status'],
+          _count: { _all: true },
+        }),
       ]);
 
-      return toPaginatedResult(items, total, pagination);
+      const statusCounts = Object.fromEntries(
+        Object.values(OrderStatus).map((status) => [status, 0]),
+      ) as Record<OrderStatus, number>;
+      for (const group of groups) {
+        statusCounts[group.status] = group._count._all;
+      }
+
+      return { ...toPaginatedResult(items, total, pagination), statusCounts };
     }
 
     const orders = await this.prisma.order.findMany({
@@ -488,6 +505,32 @@ export class OrdersService {
       }
 
       conditions.push({ status });
+    }
+
+    const paymentFilter = parseSearchTerm(query.payment, 'payment');
+    if (paymentFilter) {
+      const payment = PAYMENT_FILTERS.find(
+        (candidate) => candidate === paymentFilter.toLowerCase(),
+      );
+      if (!payment) {
+        throw new BadRequestException(
+          `payment must be one of: ${PAYMENT_FILTERS.join(', ')}.`,
+        );
+      }
+      if (payment === 'paid') {
+        conditions.push({ payment: { is: { status: 'PAID' } } });
+      } else if (payment === 'failed') {
+        conditions.push({ payment: { is: { status: 'FAILED' } } });
+      } else {
+        // Same rule as the admin page label: no payment record, or any
+        // status other than paid or failed, shows as "Pending".
+        conditions.push({
+          OR: [
+            { payment: { is: null } },
+            { payment: { is: { status: { notIn: ['PAID', 'FAILED'] } } } },
+          ],
+        });
+      }
     }
 
     if (search) {

@@ -12,6 +12,9 @@ export const ORDER_STATUSES = [
   "CANCELLED",
 ];
 
+// Payment labels the admin order list can filter by ("pending" = not paid or failed).
+export const ORDER_PAYMENT_FILTERS = ["paid", "pending", "failed"];
+
 export const CUSTOM_ORDER_STATUSES = [
   "PENDING",
   "REVIEWING",
@@ -154,15 +157,26 @@ export function createAdminPortalService({
     return assertArray(await request("GET", "/orders"), "Admin orders");
   }
 
-  async function listOrdersPage({ page, limit, status, search } = {}) {
+  async function listOrdersPage({ page, limit, status, search, payment } = {}) {
     if (status && !ORDER_STATUSES.includes(status)) {
       throw new Error("Please select a valid order status.");
     }
-    const query = buildPageQuery({ page, limit, status, search });
-    return parsePageResponse(
-      await request("GET", `/orders${query}`),
-      "Admin orders",
+    if (payment && !ORDER_PAYMENT_FILTERS.includes(payment)) {
+      throw new Error("Please select a valid payment status.");
+    }
+    const query = buildPageQuery({ page, limit, status, payment, search });
+    const response = await request("GET", `/orders${query}`);
+    const result = parsePageResponse(response, "Admin orders");
+    // Store-wide totals per status (summary cards). Missing or malformed
+    // values count as 0 rather than breaking the page.
+    const counts = response?.statusCounts;
+    result.statusCounts = Object.fromEntries(
+      ORDER_STATUSES.map((name) => {
+        const value = counts && typeof counts === "object" ? counts[name] : 0;
+        return [name, Number.isSafeInteger(value) && value >= 0 ? value : 0];
+      }),
     );
+    return result;
   }
 
   async function updateOrderStatus(id, status) {
