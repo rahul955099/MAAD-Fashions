@@ -9,7 +9,8 @@ import * as bcrypt from 'bcrypt';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
-import { AuthService } from './auth.service';
+import { AuthService, sessionLifetime } from './auth.service';
+import { STAFF_ROLES } from './permissions';
 import { hashSetupToken } from './setup-token';
 
 describe('AuthService', () => {
@@ -122,12 +123,15 @@ describe('AuthService', () => {
       password: 'StrongPass1',
     });
 
-    expect(jwtService.signAsync).toHaveBeenCalledWith({
-      sub: 7,
-      email: 'customer@example.com',
-      role: 'CUSTOMER',
-      tv: 3,
-    });
+    expect(jwtService.signAsync).toHaveBeenCalledWith(
+      {
+        sub: 7,
+        email: 'customer@example.com',
+        role: 'CUSTOMER',
+        tv: 3,
+      },
+      { expiresIn: '7d' },
+    );
     expect(loginEventModel.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ userId: 7, success: true }) as unknown,
     });
@@ -172,12 +176,15 @@ describe('AuthService', () => {
       password: 'StrongPass1',
     });
 
-    expect(jwtService.signAsync).toHaveBeenCalledWith({
-      sub: 8,
-      email: 'admin@example.com',
-      role: 'ADMIN',
-      tv: 0,
-    });
+    expect(jwtService.signAsync).toHaveBeenCalledWith(
+      {
+        sub: 8,
+        email: 'admin@example.com',
+        role: 'ADMIN',
+        tv: 0,
+      },
+      { expiresIn: '12h' },
+    );
     expect(result.user.role).toBe('ADMIN');
     expect(result.user).not.toHaveProperty('passwordHash');
   });
@@ -425,6 +432,7 @@ describe('AuthService', () => {
     expect(updateCall.data.tokenVersion).toEqual({ increment: 1 });
     expect(jwtService.signAsync).toHaveBeenCalledWith(
       expect.objectContaining({ sub: 7, tv: 3 }),
+      { expiresIn: expect.stringMatching(/^(7d|12h)$/) as unknown },
     );
     expect(
       await bcrypt.compare('NewStrongPass2', updateCall.data.passwordHash),
@@ -494,6 +502,84 @@ describe('AuthService', () => {
         targetId: '9',
         ipAddress: '203.0.113.9',
       },
+    });
+  });
+
+  describe('session lifetime and logout', () => {
+    async function signInAs(role: string) {
+      const passwordHash = await bcrypt.hash('StrongPass1', 4);
+      userModel.findUnique.mockResolvedValue({
+        id: 30,
+        name: 'Someone',
+        email: 'someone@example.com',
+        phone: null,
+        role,
+        passwordHash,
+        isActive: true,
+        tokenVersion: 2,
+        permissions: [],
+      });
+    }
+    const lifetime = () =>
+      (jwtService.signAsync.mock.calls as unknown[][])[0][1] as {
+        expiresIn: string;
+      };
+
+    it.each(STAFF_ROLES)('%s sessions last 12 hours', async (role) => {
+      await signInAs(role);
+      await service.adminLogin({
+        email: 'someone@example.com',
+        password: 'StrongPass1',
+      });
+      expect(lifetime()).toEqual({ expiresIn: '12h' });
+    });
+
+    it('a staff member signing in on the shop page also gets 12 hours', async () => {
+      await signInAs('ORDER_MANAGER');
+      await service.login({
+        email: 'someone@example.com',
+        password: 'StrongPass1',
+      });
+      expect(lifetime()).toEqual({ expiresIn: '12h' });
+    });
+
+    it('customer sessions stay at 7 days', () => {
+      expect(sessionLifetime('CUSTOMER')).toBe('7d');
+      expect(sessionLifetime(undefined)).toBe('7d');
+      expect(sessionLifetime('SUPER_ADMIN')).toBe('12h');
+    });
+
+    it('staff logout ends the sign-in on every device', async () => {
+      userModel.findUnique.mockResolvedValue({ role: 'PRODUCT_MANAGER' });
+      userModel.update.mockResolvedValue({});
+
+      await expect(service.logout(30)).resolves.toEqual({
+        message: 'Signed out on all devices.',
+        allDevices: true,
+      });
+      expect(userModel.update).toHaveBeenCalledWith({
+        where: { id: 30 },
+        data: { tokenVersion: { increment: 1 } },
+      });
+    });
+
+    it('customer logout changes nothing on the server', async () => {
+      userModel.findUnique.mockResolvedValue({ role: 'CUSTOMER' });
+
+      await expect(service.logout(7)).resolves.toEqual({
+        message: 'Signed out.',
+        allDevices: false,
+      });
+      expect(userModel.update).not.toHaveBeenCalled();
+    });
+
+    it('logout of an account that no longer exists is refused', async () => {
+      userModel.findUnique.mockResolvedValue(null);
+
+      await expect(service.logout(99)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(userModel.update).not.toHaveBeenCalled();
     });
   });
 });

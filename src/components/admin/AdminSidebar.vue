@@ -153,8 +153,9 @@ function isActive(path) {
   return route.path === path || route.path.startsWith(`${path}/`);
 }
 
+// Staff sign-out ends the session on every device (server side too).
 function logout() {
-  authService.logout("admin");
+  void authService.logoutEverywhere("admin");
   router.replace("/admin");
 }
 </script>

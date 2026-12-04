@@ -119,8 +119,9 @@ function toggleCollapsed() {
   window.localStorage?.setItem(COLLAPSE_KEY, collapsed.value ? "1" : "0");
 }
 
+// Staff sign-out ends the session on every device (server side too).
 function logout() {
-  authService.logout("admin");
+  void authService.logoutEverywhere("admin");
   router.replace("/admin");
 }
 

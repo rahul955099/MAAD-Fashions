@@ -207,6 +207,7 @@
             >
               <option value="All">All Status</option>
               <option value="New">New</option>
+              <option value="Reviewing">Reviewing</option>
               <option value="In Progress">In Progress</option>
               <option value="Approved">Approved</option>
               <option value="Completed">Completed</option>
@@ -353,16 +354,18 @@
                   <td class="px-6 py-5">
                     <select
                       :value="order.status"
-                      :disabled="savingStatus"
+                      :disabled="savingStatus || statusChoices(order.status).length < 2"
                       @change="changeStatus(order, $event.target.value)"
                       :class="statusClass(order.status)"
                       class="rounded-full border-0 px-3 py-1.5 text-xs font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      <option>New</option>
-                      <option>In Progress</option>
-                      <option>Approved</option>
-                      <option>Completed</option>
-                      <option>Cancelled</option>
+                      <option
+                        v-for="label in statusChoices(order.status)"
+                        :key="label"
+                        :value="label"
+                      >
+                        {{ label }}
+                      </option>
                     </select>
                   </td>
 
@@ -473,16 +476,18 @@
 
                 <select
                   :value="order.status"
-                  :disabled="savingStatus"
+                  :disabled="savingStatus || statusChoices(order.status).length < 2"
                   @change="changeStatus(order, $event.target.value)"
                   :class="statusClass(order.status)"
                   class="min-w-[42px] rounded-xl border-0 px-2.5 py-2 text-[10px] font-semibold outline-none disabled:opacity-60"
                 >
-                  <option>New</option>
-                  <option>In Progress</option>
-                  <option>Approved</option>
-                  <option>Completed</option>
-                  <option>Cancelled</option>
+                  <option
+                    v-for="label in statusChoices(order.status)"
+                    :key="label"
+                    :value="label"
+                  >
+                    {{ label }}
+                  </option>
                 </select>
               </div>
             </div>
@@ -710,15 +715,20 @@
 
             <select
               :value="selectedOrder.status"
-              :disabled="savingStatus"
+              :disabled="
+                savingStatus || statusChoices(selectedOrder.status).length < 2
+              "
               @change="updateSelectedStatus($event.target.value)"
               class="mt-1 w-full rounded-full bg-white/15 px-4 py-2 text-xs font-semibold text-white outline-none disabled:opacity-60 sm:w-auto sm:text-sm"
             >
-              <option class="text-[#302525]">New</option>
-              <option class="text-[#302525]">In Progress</option>
-              <option class="text-[#302525]">Approved</option>
-              <option class="text-[#302525]">Completed</option>
-              <option class="text-[#302525]">Cancelled</option>
+              <option
+                v-for="label in statusChoices(selectedOrder.status)"
+                :key="label"
+                :value="label"
+                class="text-[#302525]"
+              >
+                {{ label }}
+              </option>
             </select>
           </div>
         </div>
@@ -920,7 +930,10 @@
 <script setup>
 import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { adminPortalService } from "../../services/adminPortal.js";
+import {
+  adminPortalService,
+  customOrderStatusChoices,
+} from "../../services/adminPortal.js";
 
 // =====================================================
 // PAGE STATE
@@ -972,7 +985,7 @@ function displayStatus(status) {
 
   const statusMap = {
     PENDING: "New",
-    REVIEWING: "In Progress",
+    REVIEWING: "Reviewing",
     ACCEPTED: "Approved",
     IN_PROGRESS: "In Progress",
     COMPLETED: "Completed",
@@ -989,6 +1002,7 @@ function displayStatus(status) {
 function databaseStatus(status) {
   const statusMap = {
     New: "PENDING",
+    Reviewing: "REVIEWING",
     "In Progress": "IN_PROGRESS",
     Approved: "ACCEPTED",
     Completed: "COMPLETED",
@@ -1120,8 +1134,11 @@ const newCount = computed(() => {
   return orders.value.filter((order) => order.status === "New").length;
 });
 
+// Being worked on: under review or in production.
 const progressCount = computed(() => {
-  return orders.value.filter((order) => order.status === "In Progress").length;
+  return orders.value.filter((order) =>
+    ["Reviewing", "In Progress"].includes(order.status),
+  ).length;
 });
 
 const approvedCount = computed(() => {
@@ -1159,6 +1176,8 @@ function statusClass(status) {
   const styles = {
     New: "bg-[#f3dfdf] text-[#9b4056]",
 
+    Reviewing: "bg-[#fdf1dc] text-[#9a6a1c]",
+
     "In Progress": "bg-[#eee7f8] text-[#76539b]",
 
     Approved: "bg-[#e8eefb] text-[#526da8]",
@@ -1174,6 +1193,12 @@ function statusClass(status) {
 // =====================================================
 // UPDATE STATUS
 // =====================================================
+
+// The current status plus the moves staff are allowed to make (approved
+// rules; Completed and Cancelled are final).
+function statusChoices(label) {
+  return customOrderStatusChoices(databaseStatus(label)).map(displayStatus);
+}
 
 async function changeStatus(order, status) {
   if (!order?.databaseId) {

@@ -24,6 +24,25 @@ export const CUSTOM_ORDER_STATUSES = [
   "CANCELLED",
 ];
 
+// Allowed staff moves for custom orders. Must match the server table
+// (backend/src/custom-orders/custom-orders.service.ts). Completed and
+// Cancelled are final.
+export const CUSTOM_ORDER_NEXT_STATUSES = Object.freeze({
+  PENDING: ["REVIEWING", "CANCELLED"],
+  REVIEWING: ["ACCEPTED", "CANCELLED"],
+  ACCEPTED: ["IN_PROGRESS", "CANCELLED"],
+  IN_PROGRESS: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+});
+
+/** The current status followed by the statuses staff may move it to. */
+export function customOrderStatusChoices(current) {
+  const status = String(current || "").toUpperCase();
+  if (!CUSTOM_ORDER_STATUSES.includes(status)) return [];
+  return [status, ...CUSTOM_ORDER_NEXT_STATUSES[status]];
+}
+
 export const STYLE_STORY_STATUSES = ["PENDING", "APPROVED", "REJECTED"];
 
 function positiveId(id, name) {

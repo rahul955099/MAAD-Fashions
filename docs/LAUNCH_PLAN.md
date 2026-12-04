@@ -1,6 +1,6 @@
 # MAAD Fashions: production launch plan
 
-Status on 2026-12-04, branch `feature/maad-vue-backend-migration` (based on `c9f6dab`). This is the overview. The details are in:
+Status on 2026-12-04, branch `feature/maad-vue-backend-migration`. GitHub has `c9f6dab`; the local commits `c96efe9` and `fde6a3c` are **not pushed**, and the round in §2.3 is **not committed yet**. This is the overview. The details are in:
 
 - [`RENDER_DEPLOYMENT.md`](RENDER_DEPLOYMENT.md): step-by-step hosting, environment variables, domains and DNS;
 - [`PRODUCTION_DATABASE_SAFETY.md`](PRODUCTION_DATABASE_SAFETY.md): database identification, backup, restore, migration and credential rotation;
@@ -26,8 +26,12 @@ Status on 2026-12-04, branch `feature/maad-vue-backend-migration` (based on `c9f
 
 | Area | Status |
 |---|---|
-| Code: startup never migrates; production refuses missing e-mail, Cloudinary or unsafe database TLS settings; readiness cache | **COMPLETE** (locally tested, not committed) |
+| Code: startup never migrates; production refuses missing e-mail, Cloudinary or unsafe database TLS settings; readiness cache | **COMPLETE**: local commit `c96efe9`, not pushed |
+| Admin Orders loads page by page, with server-side filters and counts | **COMPLETE**: local commit `fde6a3c`, not pushed |
+| Custom-order status rules, staff sessions of 12 hours with "log out everywhere", `effect` 3.22.6 security fix | **COMPLETE** and tested locally; **NEEDS MY APPROVAL** to commit (§2.3) |
+| Pushing the local commits to GitHub | **NEEDS MY APPROVAL** |
 | Customer, admin and security features | **COMPLETE** locally (Parts 2 and 3, re-tested in this round) |
+| Live site and old Railway backend (public view only) | Checked from outside, §5.0. Account access **NOT VERIFIED** |
 | Production database provider and owner access | **NEEDS MY ACTION**: dashboard checks, §5 |
 | Old backend with the leaked `JWT_SECRET` | **NEEDS MY ACTION** (check), then **NEEDS MY APPROVAL** (rotate or stop), §6 |
 | Backup and restore of production | **NEEDS MY APPROVAL**. Not verified. |
@@ -36,7 +40,11 @@ Status on 2026-12-04, branch `feature/maad-vue-backend-migration` (based on `c9f
 | Real e-mail (Resend), real Cloudinary uploads, `TRUST_PROXY_HOPS` | **NOT VERIFIED**. Needs staging. |
 | GoDaddy DNS | **NEEDS MY APPROVAL**. Last step. |
 
-## 2. Code fixes in this round
+## 2. Code fixes
+
+Production was not touched by any of these: no deploy, push, database connection, migration or DNS change. All tests ran on the local `maad-local` stack only.
+
+### 2.1 Fail-safe startup and configuration (commit `c96efe9`, 19 files)
 
 | Fix | Files |
 |---|---|
@@ -47,21 +55,51 @@ Status on 2026-12-04, branch `feature/maad-vue-backend-migration` (based on `c9f
 | `/health/ready` reuses dependency results for 5 seconds and shares one check between simultaneous requests. `/health/live` still touches nothing. | `backend/src/health/health.service.ts` (+ spec) |
 | A database test compared the dashboard's **active** product count with **all** products. It is fixed to match the dashboard's definition. Test only; there was no product bug. | `backend/test/db/rbac.db-spec.ts` |
 
+### 2.2 Admin Orders page by page (commit `fde6a3c`, 6 files)
+
+| Change | Files |
+|---|---|
+| The Orders page asks for 20 orders at a time instead of every order. Search (after a short pause in typing), the status filter and the new payment filter (paid, failed, pending) run on the server. | `src/pages/Admin/Orders.vue`, `src/services/adminPortal.js` |
+| `GET /orders?page=…` also returns `statusCounts`, so the summary cards show store-wide totals even while a filter is on. | `backend/src/orders/orders.service.ts` |
+| Tests | `backend/src/orders/orders.pagination.spec.ts`, `backend/src/common/list-endpoints.http.spec.ts`, `src/services/pagination.test.js` |
+
+### 2.3 Approved on 2026-12-04, done, **not committed yet**
+
+| Change (your decision) | Files |
+|---|---|
+| **Custom-order status rules (B).** Orders move only forward: New → Reviewing → Approved → In Progress → Completed. Cancelled is allowed from any step before Completed. **Completed and Cancelled are final; reopening is refused.** The server enforces it (400 with a clear message); if two admins change the same order at once, the second gets 409 "reload and try again". The admin page only offers the allowed next steps and locks the dropdown on final orders. "Reviewing" now has its own label, filter and colour. | `backend/src/custom-orders/custom-orders.service.ts` (+ spec), `src/pages/Admin/Custom Orders.vue`, `src/services/adminPortal.js` (+ test) |
+| **`effect` 3.22.6 (C).** Dependency override that removes the 3 high advisories from the Prisma build tool. `npm audit --omit=dev`: 0 vulnerabilities. | `backend/package.json`, `backend/package-lock.json` |
+| **Sessions (D).** Staff (admin, manager, Super Admin) sign-ins last **12 hours**; customer sign-ins still last **7 days**. New `POST /auth/logout`: for staff it ends the session **on every device** (token version +1); for customers it only signs out this browser. The admin Log out button calls it. | `backend/src/auth/auth.service.ts`, `auth.controller.ts` (+ spec), `src/services/auth.js` (+ test), `src/components/admin/AdminLayout.vue`, `AdminSidebar.vue` |
+| End-to-end database tests for both rules with real tokens | `backend/test/db/functional-verification.db-spec.ts` |
+| Documentation | `docs/API_DOCUMENTATION.md`, `docs/PRODUCTION_DATABASE_SAFETY.md`, this file |
+
+Effect on existing users when this is deployed: staff who are signed in with an older 7-day token keep it until it expires or they log out; new staff sign-ins get 12 hours. Customers notice nothing. No database change is needed.
+
 ## 3. Tests and results (2026-12-04, local only)
+
+Latest run, with all of §2.1–2.3 in place:
 
 | Check | Result |
 |---|---|
-| Backend unit tests (Jest) | 507 passed, 0 failed (66 suites) |
-| Backend database tests (`maad_local_test`) | 115 passed, 0 failed (after the test fix above; 1 failed before it) |
-| Backend build and type check (including tests) | Passed |
-| Frontend unit tests | 213 passed, 0 failed |
+| Backend unit tests (Jest) | 561 passed, 0 failed. The first full run had 3 sign-in tests time out (password hashing while the computer was very busy); the rerun passed all 561 with no code change. |
+| Backend database tests (`maad_local_test`) | 117 passed, 0 failed |
+| Backend type check (including tests) | Passed |
+| `npm audit --omit=dev` (backend) | 0 vulnerabilities |
+| Frontend unit tests | 223 passed, 0 failed |
 | Frontend lint and production build (`VITE_API_URL=https://api.maadfashions.com`) | Passed |
+| Backend lint on changed files | 0 new errors (24 older errors in those files, unchanged) |
+| Browser: Admin Orders pages, filters, search, cards, status change, 375 and 768 px | 18 of 18 checks passed |
+| Browser: custom-order steps and locked final status, API refuses reopening, 12-hour staff token, log out on one device ends the other | 17 of 17 checks passed |
+
+Earlier results for §2.1 only:
+
+| Check | Result |
+|---|---|
 | Live servers (dev and production mode, with and without Redis) | 14 of 14 checks passed: rate limiting in memory and in Redis, Redis outage fails closed with 503, spoofed client IP ignored, security headers |
 | Production-mode startup with a bad Cloudinary key, then without `MAIL_PROVIDER` | Refused to start both times, with a clear message and no secret value |
 | Readiness cache with real Redis | 30 quick calls opened about one Redis connection (previously one per call) |
 | Guarded migration command | Refused without flags; with flags it ran on `maad_local_test` only ("No pending migrations") |
 | Post-migration SQL | All queries run, read-only, on `maad_local_test` |
-| Browser and responsive check (320–1440 px) | Not re-run: no frontend code changed since Part 3, where it passed |
 
 ## 4. Findings by severity
 
@@ -74,15 +112,36 @@ Status on 2026-12-04, branch `feature/maad-vue-backend-migration` (based on `c9f
 | High | If the old Railway service deploys from `feature/maad-vue-backend-migration`, its old start command would migrate production on a deploy. Branches `main` have only migrations 1–10. | NEEDS MY ACTION (§5, check 1) |
 | Medium | `TRUST_PROXY_HOPS` must be measured on staging. A wrong value breaks rate limiting. | NOT VERIFIED |
 | Medium | Real e-mail delivery and Cloudinary uploads have never been tested with real accounts. | NOT VERIFIED |
-| Medium | 3 high advisories in `effect` ≤ 3.22, pulled in by the Prisma CLI (`@prisma/config`). Build and migration tool only, not the running API; the fix needs a dependency override approval. | NEEDS MY APPROVAL |
-| Medium | Admin Orders page loads every order at once. Fine now; slow with thousands of orders. The API already supports pages. | Open (later improvement) |
-| Low | Sign-in lasts 7 days and there is no server-side "log out". Changing the password, disabling a staff account or changing a role ends existing sessions (token version). | Accepted for launch |
-| Low | Custom-order status can move freely (for example from completed back to pending). | Business decision |
+| High | The live site `maad-fashions.netlify.app` uses an old Railway backend that runs old code (§5.0). Who owns that Railway account is unknown. | NEEDS MY ACTION (§5) |
+| Medium | 3 high advisories in `effect` ≤ 3.22, pulled in by the Prisma CLI (`@prisma/config`). | COMPLETE (§2.3, override to 3.22.6; not committed yet) |
+| Medium | Admin Orders page loaded every order at once. | COMPLETE (`fde6a3c`) |
+| Low | Sign-in lasted 7 days for everyone and there was no server-side "log out". | COMPLETE (§2.3): staff 12 hours with log out on all devices; customers 7 days |
+| Low | Custom-order status could move freely (for example from completed back to pending). | COMPLETE (§2.3): forward only; Completed and Cancelled final |
 | Low | `razorpay` is installed but unused: checkout is cash on delivery only. | Informational; can be removed later |
 | Low | Local test data contains broken image URLs (old localhost uploads). | Local only |
 | Informational | `backend/netlify.toml` and the Netlify Function from the old setup remain. | See §5 |
 
 ## 5. Dashboard checks: one at a time
+
+### 5.0 What the public addresses show (checked from outside on 2026-12-04, read-only)
+
+| Address | What it shows |
+|---|---|
+| `maad-fashions.netlify.app` (the live site) | Calls the backend `maad-fashions-production.up.railway.app` (Railway, Singapore region). |
+| That Railway backend | Runs the **old** code: its home page says "Hello World!", it sends an `X-Powered-By` header, and `/health/live` does not exist. It does **not** run this branch. |
+| Public lists on it (products, carousel, collections, style stories) | All empty. This does **not** prove there are no customers or orders: those are private and were not checked. |
+| `maadfashions.com` | Parked at GoDaddy. No `api` record. |
+
+Not known from outside: who owns the Railway account, where the database is hosted, and whether it holds customer data. Only the dashboard checks below can answer that.
+
+**Hosting recommendation:**
+
+- **A. Keep Railway (backend and database) + Netlify (site)**, if the Railway account is yours or is transferred to you. The data stays where it is and needs no move.
+- **C. Start fresh in your own accounts** (Render, as in [`RENDER_DEPLOYMENT.md`](RENDER_DEPLOYMENT.md)), if the Railway account is not yours and cannot be transferred. Any real data must first come out as a backup from whoever owns it.
+
+The choice waits for your Railway check.
+
+### 5.1 The checks
 
 Do these yourself, in this order. Only read and report; do not click Save, Redeploy, Delete or Disconnect. **Never** send a value of any password, key, token or URL. Report only "yes / no / unsure" and names.
 
@@ -175,4 +234,8 @@ The full steps are in [`RENDER_DEPLOYMENT.md`](RENDER_DEPLOYMENT.md) §8–10.
 
 ## 11. Next action
 
-Do check 1 of §5 (Railway → backend service → Settings → Source) and report the repository and branch.
+1. You: the Railway check (§5.1, starting with check 1: Railway → backend service → Settings → Source). Report the repository and branch, and whether the account is yours.
+2. Your approval: commit the §2.3 work locally.
+3. Your approval, separately: push the local commits to GitHub.
+
+No production work starts before step 1 is reported and the matching approval is given.

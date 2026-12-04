@@ -18,6 +18,18 @@ import { hashSetupToken } from './setup-token';
 import { MailService, frontendBaseUrl } from '../mail/mail.service';
 import { randomBytes } from 'node:crypto';
 
+/**
+ * How long a sign-in lasts (approved by the owner on 2026-12-04): staff
+ * accounts 12 hours, customers 7 days. Decided by the account's role, not
+ * by which login page was used.
+ */
+export const STAFF_SESSION_LIFETIME = '12h';
+export const CUSTOMER_SESSION_LIFETIME = '7d';
+
+export function sessionLifetime(role: unknown) {
+  return isStaffRole(role) ? STAFF_SESSION_LIFETIME : CUSTOMER_SESSION_LIFETIME;
+}
+
 const RESET_TOKEN_MINUTES = 30;
 const RESET_REQUEST_MESSAGE =
   'If an account exists with this email, password reset instructions have been sent.';
@@ -133,12 +145,7 @@ export class AuthService {
       );
     }
 
-    const accessToken = await this.jwtService.signAsync({
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      tv: user.tokenVersion,
-    });
+    const accessToken = await this.signSession(user);
 
     await this.prisma.user.update({
       where: { id: user.id },
@@ -468,16 +475,54 @@ export class AuthService {
       select: { id: true, email: true, role: true, tokenVersion: true },
     });
 
-    const accessToken = await this.jwtService.signAsync({
-      sub: updated.id,
-      email: updated.email,
-      role: updated.role,
-      tv: updated.tokenVersion,
-    });
+    const accessToken = await this.signSession(updated);
 
     return {
       message: 'Password changed successfully',
       accessToken,
     };
+  }
+  // ==========================================
+  // LOGOUT
+  // Staff: ends the sign-in on every device (token version). Customers:
+  // nothing changes on the server; the app forgets the sign-in locally.
+  // ==========================================
+  async logout(userId: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Please login first.');
+    }
+
+    if (!isStaffRole(user.role)) {
+      return { message: 'Signed out.', allDevices: false };
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+
+    return { message: 'Signed out on all devices.', allDevices: true };
+  }
+
+  private signSession(user: {
+    id: number;
+    email: string;
+    role: unknown;
+    tokenVersion: number;
+  }) {
+    return this.jwtService.signAsync(
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        tv: user.tokenVersion,
+      },
+      { expiresIn: sessionLifetime(user.role) },
+    );
   }
 }

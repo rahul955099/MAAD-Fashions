@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ApiError, ApiNetworkError } from "./api.js";
-import { createAdminPortalService } from "./adminPortal.js";
+import {
+  CUSTOM_ORDER_NEXT_STATUSES,
+  CUSTOM_ORDER_STATUSES,
+  createAdminPortalService,
+  customOrderStatusChoices,
+} from "./adminPortal.js";
 
 const authentication = {
   restoreSession: async () => ({ status: "authenticated", hasToken: true }),
@@ -208,5 +213,39 @@ describe("admin portal service", () => {
       service.listCustomers(),
       /could not be verified/,
     );
+  });
+});
+
+describe("custom order status rules", () => {
+  it("offers only the current status and the approved next steps", () => {
+    assert.deepEqual(customOrderStatusChoices("PENDING"), [
+      "PENDING",
+      "REVIEWING",
+      "CANCELLED",
+    ]);
+    assert.deepEqual(customOrderStatusChoices("accepted"), [
+      "ACCEPTED",
+      "IN_PROGRESS",
+      "CANCELLED",
+    ]);
+  });
+
+  it("keeps Completed and Cancelled final", () => {
+    assert.deepEqual(customOrderStatusChoices("COMPLETED"), ["COMPLETED"]);
+    assert.deepEqual(customOrderStatusChoices("CANCELLED"), ["CANCELLED"]);
+  });
+
+  it("covers every status and only known targets", () => {
+    assert.deepEqual(
+      Object.keys(CUSTOM_ORDER_NEXT_STATUSES).sort(),
+      [...CUSTOM_ORDER_STATUSES].sort(),
+    );
+    for (const next of Object.values(CUSTOM_ORDER_NEXT_STATUSES)) {
+      for (const status of next) assert.ok(CUSTOM_ORDER_STATUSES.includes(status));
+    }
+  });
+
+  it("returns nothing for an unknown status", () => {
+    assert.deepEqual(customOrderStatusChoices("SHIPPED"), []);
   });
 });

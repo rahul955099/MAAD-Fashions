@@ -448,6 +448,26 @@ export function createAuthService(options = {}) {
   }
 
   /**
+   * Signs out and asks the server to end this account's other sign-ins.
+   * For staff the server revokes every device; for customers it changes
+   * nothing. The local sign-in is cleared first, so a network failure can
+   * never leave someone signed in on this device.
+   */
+  async function logoutEverywhere(context) {
+    const token = getToken(context);
+    logout(context);
+    if (!token) {
+      return false;
+    }
+    try {
+      await apiClient.post("/auth/logout", {}, { auth: { context, token } });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Swaps in a new token for the signed-in account (the API issues one after
    * a password change, which ends every other session). Keeps the same
    * storage and user profile.
@@ -516,6 +536,7 @@ export function createAuthService(options = {}) {
     replaceToken,
     invalidate,
     logout,
+    logoutEverywhere,
   };
 }
 

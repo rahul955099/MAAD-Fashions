@@ -45,6 +45,9 @@
 | POST | `/auth/change-password` | Customer/Admin | Body `{ currentPassword, newPassword }`. Increments `tokenVersion`, which ends all other sessions. Returns `{ message, accessToken }` with a **new** token. |
 | POST | `/auth/forgot-password` | Public, throttled | Body `{ email }`. See "Forgot password" below. |
 | POST | `/auth/reset-password` | Public, throttled | Body `{ token, newPassword }`. See "Reset password" below. |
+| POST | `/auth/logout` | Customer/Admin | Staff accounts: increments `tokenVersion`, so every sign-in on every device ends. Returns `{ message, allDevices: true }`. Customers: nothing is revoked on the server (`allDevices: false`); the app forgets the token locally. |
+
+**Session length:** tokens for staff roles (Super Admin and every team role) expire after **12 hours**; customer tokens after **7 days**. The account's role decides this, not the login page used.
 
 ### Forgot password
 
@@ -110,7 +113,7 @@
 | POST | `/orders` | Customer | Places a cash-on-delivery order. See below. |
 | GET | `/orders/my-orders` | Customer | Your own orders only. |
 | PATCH | `/orders/my-orders/:id/cancel` | Customer | Allowed only while the status is PENDING or CONFIRMED. Puts the stock back. |
-| GET | `/orders` | Admin (`orders.view`) | |
+| GET | `/orders` | Admin (`orders.view`) | Without `page`/`limit`: the full array (kept for compatibility). With them: `{ items, page, limit, total, totalPages, statusCounts }`. Filters: `status`, `payment` (`paid`, `failed` or `pending` = everything else), `search` (order number, shipping name, e-mail or phone). `statusCounts` holds store-wide totals per status and ignores the filters. The admin Orders page uses pages of 20. |
 | PATCH | `/orders/:id/status` | Admin (`orders.manage`) | See below. |
 
 ### Placing an order (`POST /orders`)
@@ -181,7 +184,7 @@ Customer only. Every call works on the signed-in user's own addresses; another u
 | Stalls | `/stalls/active` | Public. Admin (`content.manage`) for the rest. |
 | Style stories | `/style-stories` | Public lists. Customer upload and `my-stories`. Admin (`content.manage`) approves and deletes. |
 | Contact | `/contact` | `POST` is public and throttled. `GET` and `DELETE` need Admin (`support.manage`). |
-| Custom orders | `/custom-orders` | Customer create and `my-orders`. Admin (`orders.view`, `orders.manage`). |
+| Custom orders | `/custom-orders` | Customer create and `my-orders`. Admin (`orders.view`, `orders.manage`). Status changes follow fixed steps: PENDING → REVIEWING → ACCEPTED → IN_PROGRESS → COMPLETED, and any of the first four → CANCELLED. COMPLETED and CANCELLED are final. Any other move answers 400 ("Custom order cannot move from X to Y."); a simultaneous change by another staff member answers 409. |
 | Customers | `/customers` | Admin (`customers.view`). |
 | Categories | `/categories` (public); `/admin/categories` | Admin (`products.manage`). |
 | Inventory | `/admin/inventory` | Admin (`inventory.manage`). |
@@ -211,3 +214,10 @@ Customer only. Every call works on the signed-in user's own addresses; another u
 - `PATCH /orders/:id/status`: adds an audit log entry and a customer e-mail.
 - `POST /auth/forgot-password` and `POST /auth/reset-password`: previously always returned 503; they now work and are throttled.
 - `POST /auth/change-password`: now ends other sessions and returns a new token.
+
+**Changed on 2026-12-04**
+
+- `POST /auth/logout`: new. Staff sign-out ends every session.
+- Sign-in tokens: staff 12 hours (was 7 days); customers unchanged at 7 days.
+- `GET /orders` page response: added `statusCounts` and the `payment` filter.
+- `PATCH /custom-orders/:id/status`: only the approved status steps are accepted.

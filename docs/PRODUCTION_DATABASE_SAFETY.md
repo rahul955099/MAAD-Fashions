@@ -382,7 +382,7 @@ These relationships were read from `backend/prisma/schema.prisma` and checked on
 
 ### 10.3 Effects and safeguards
 
-- **Sessions:** a new `JWT_SECRET` signs everyone out of that backend (tokens are valid for 7 days otherwise). Customers simply sign in again. Do it at launch, when there are no sessions on the new backend anyway.
+- **Sessions:** a new `JWT_SECRET` signs everyone out of that backend (otherwise staff tokens are valid for 12 hours and customer tokens for 7 days; old backends may use other lengths). Customers simply sign in again. Do it at launch, when there are no sessions on the new backend anyway.
 - **Downtime:** R3–R5 keep the old and new credentials valid at the same time, so the app never loses its database.
 - **Verification:** each step has a check (R4, R5). If a check fails, put back the previous value on Render and redeploy; the old credential still works until R5.
 - **Keeping secrets out of Git and logs:**

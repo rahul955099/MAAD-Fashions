@@ -253,6 +253,57 @@ describe('Part 3 functional verification (maad_local_test)', () => {
 
   // ------------------------------------------------------------------
   describe('authentication', () => {
+    it('staff sessions last 12 hours, customers 7 days; staff logout ends every session', async () => {
+      const lifetime = (token: string) => {
+        const claims = jwt.decode<{ iat: number; exp: number }>(token);
+        return claims.exp - claims.iat;
+      };
+      expect(lifetime(tokens.a)).toBe(7 * 24 * 3600);
+
+      // A real staff account signing in twice (two devices).
+      const bcrypt = await import('bcrypt');
+      await prisma.user.create({
+        data: {
+          name: 'Verify logout staff',
+          email: email('logout-staff'),
+          passwordHash: await bcrypt.hash(PASSWORD, 4),
+          role: 'PRODUCT_MANAGER',
+        },
+      });
+      const signIn = async () =>
+        (
+          await http('post', '/auth/admin-login', undefined, {
+            email: email('logout-staff'),
+            password: PASSWORD,
+          }).expect(201)
+        ).body.accessToken as string;
+      const deviceOne = await signIn();
+      const deviceTwo = await signIn();
+      expect(lifetime(deviceOne)).toBe(12 * 3600);
+
+      const asToken = (token: string) =>
+        request(server).get('/auth/me').set('Authorization', `Bearer ${token}`);
+      await asToken(deviceTwo).expect(200);
+
+      const out = await request(server)
+        .post('/auth/logout')
+        .set('Authorization', `Bearer ${deviceOne}`)
+        .expect(200);
+      expect(out.body).toEqual({
+        message: 'Signed out on all devices.',
+        allDevices: true,
+      });
+      await asToken(deviceOne).expect(401);
+      await asToken(deviceTwo).expect(401);
+
+      // Customers: logout does not revoke anything on the server.
+      const customerOut = await http('post', '/auth/logout', 'a').expect(200);
+      expect(customerOut.body.allDevices).toBe(false);
+      await http('get', '/auth/me', 'a').expect(200);
+
+      await request(server).post('/auth/logout').expect(401);
+    });
+
     it('refuses a second account for the same e-mail, in any letter case', async () => {
       for (const address of [email('a'), email('a').toUpperCase()]) {
         const res = await http('post', '/auth/register', undefined, {
@@ -768,6 +819,27 @@ describe('Part 3 functional verification (maad_local_test)', () => {
       expect(entry).not.toBeNull();
       expect(entry?.action).toBe('CUSTOM_ORDER_STATUS_UPDATED');
       expect(JSON.stringify(entry?.details)).toContain('ACCEPTED');
+    });
+
+    it('follows the approved status rules; Completed is final', async () => {
+      const move = (status: string) =>
+        http('patch', `/custom-orders/${ids.custom}/status`, 'om', { status });
+
+      // ACCEPTED (from the previous test): skipping a step is refused.
+      expect((await move('COMPLETED')).status).toBe(400);
+      expect((await move('PENDING')).status).toBe(400);
+      await move('IN_PROGRESS').expect(200);
+      await move('COMPLETED').expect(200);
+
+      for (const status of ['PENDING', 'REVIEWING', 'CANCELLED']) {
+        const refused = await move(status);
+        expect(refused.status).toBe(400);
+        expect(JSON.stringify(refused.body)).toContain('cannot move from');
+      }
+      const row = await prisma.customOrder.findUnique({
+        where: { id: ids.custom },
+      });
+      expect(row?.status).toBe('COMPLETED');
     });
   });
 

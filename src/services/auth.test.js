@@ -478,6 +478,54 @@ describe("authentication service", () => {
     assert.equal(sessionStorage.getItem("user"), null);
   });
 
+  it("admin logoutEverywhere clears this device first, then asks the server to end other sessions", async () => {
+    const { auth, calls, localStorage } = createService(
+      [jsonResponse({ message: "Signed out on all devices.", allDevices: true })],
+      {
+        local: {
+          accessToken: "customer-token",
+          adminAccessToken: "admin-token",
+          adminUser: JSON.stringify(adminProfile),
+          adminLoggedIn: "true",
+        },
+      },
+    );
+
+    const pending = auth.logoutEverywhere("admin");
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(await pending, true);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/logout");
+    assert.equal(calls[0].options.method, "POST");
+    assert.equal(
+      new Headers(calls[0].options.headers).get("Authorization"),
+      "Bearer admin-token",
+    );
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+  });
+
+  it("admin logoutEverywhere still signs out locally when the server is unreachable", async () => {
+    const { auth, localStorage } = createService([new TypeError("offline")], {
+      local: {
+        adminAccessToken: "admin-token",
+        adminUser: JSON.stringify(adminProfile),
+        adminLoggedIn: "true",
+      },
+    });
+
+    assert.equal(await auth.logoutEverywhere("admin"), false);
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(auth.isAuthenticated("admin"), false);
+  });
+
+  it("logoutEverywhere without a session makes no request", async () => {
+    const { auth, calls } = createService([]);
+
+    assert.equal(await auth.logoutEverywhere("admin"), false);
+    assert.equal(calls.length, 0);
+  });
+
   it("admin logout preserves the customer session", () => {
     const { auth, localStorage, sessionStorage } = createService([], {
       local: {
