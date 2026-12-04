@@ -178,7 +178,7 @@ Everything that starts with `VITE_` becomes **public** inside the website's Java
 
 ## 7. The existing production database — **APPROVAL, STOP HERE FIRST**
 
-The database provider is **not yet confirmed**. Railway is only a lead from another developer's commit messages. Until it is confirmed:
+The database provider is **not yet confirmed**. Railway is only a lead from another developer's commit messages. The full evidence, the backup and restore plan, and the credential rotation plan are in [PRODUCTION_DATABASE_SAFETY.md](PRODUCTION_DATABASE_SAFETY.md). Until the provider is confirmed:
 
 - Do **not** set `DATABASE_URL` on Render.
 - Do **not** create a Render PostgreSQL database for production.
@@ -186,7 +186,7 @@ The database provider is **not yet confirmed**. Railway is only a lead from anot
 
 ### 7.1 Why this matters
 
-The new code expects all **15** migrations. The existing database probably has only the first **10**: those 10 are byte-identical to the other developer's repository, which built it. If the new backend runs against a 10-migration database, sign-in and orders will fail, because the code reads new columns such as `User.isActive` and `User.tokenVersion`.
+The new code expects all **16** migrations. The existing database probably has only the first **10**: those 10 are byte-identical to the other developer's repository, which built it. If the new backend runs against a 10-migration database, sign-in and orders will fail, because the code reads new columns such as `User.isActive` and `User.tokenVersion`.
 
 So the database must be migrated **before** the new backend serves real users. That needs its own approval.
 
@@ -201,7 +201,7 @@ So the database must be migrated **before** the new backend serves real users. T
    - checksums;
    - `prisma migrate status` and `prisma migrate diff`;
    - the data checks.
-6. **Rehearse.** Restore the backup into a separate, temporary database and apply the 5 new migrations there first.
+6. **Rehearse.** Restore the backup into a separate, temporary database and apply the 6 new migrations there first.
 7. **Production migration window.** Take a fresh backup, then run `npx prisma migrate deploy` **once**, either from the Render Shell or as a one-time Pre-Deploy Command. Then remove the Pre-Deploy Command again.
 8. Only then set `DATABASE_URL` on `maad-api` and deploy.
 

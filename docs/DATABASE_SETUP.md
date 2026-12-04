@@ -39,7 +39,14 @@ npm run local:bootstrap-super-admin
 
 ## Migrations
 
-There are 15 migrations in total. The two added in this round are both additive only: no columns or tables are dropped, and existing rows are untouched.
+There are 16 migrations in total. The three newest are additive only: no columns or tables are dropped. Only the product-sizes migration changes existing rows (it fills the new column). For the production risk of each migration, see [PRODUCTION_DATABASE_SAFETY.md](PRODUCTION_DATABASE_SAFETY.md).
+
+**`20261203120000_add_product_sizes`**
+
+| Change | Details |
+|---|---|
+| `Product.sizes TEXT[]` | Default: an empty list. Stock stays per product (no per-size stock). |
+| Data update | Every existing product is set to `S, M, L, XL`, the sizes the storefront showed before. The owner can then edit each product. |
 
 **`20261203110000_separate_password_reset_token`** (pre-commit hardening)
 
@@ -67,6 +74,12 @@ The SQL for both migrations was generated with `prisma migrate diff` from the co
 ## Rolling back
 
 Prisma has no automatic down migrations. Roll back newest first, and remove each migration's row from `_prisma_migrations`.
+
+Undo `20261203120000_add_product_sizes`. This removes the sizes chosen per product:
+
+```sql
+ALTER TABLE "Product" DROP COLUMN "sizes";
+```
 
 Undo `20261203110000_separate_password_reset_token`. This only cancels pending reset links:
 
