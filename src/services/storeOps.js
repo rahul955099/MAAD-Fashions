@@ -256,8 +256,12 @@ export function buildReportQuery({ range = "30d", from = "", to = "" } = {}, ext
   return `?${params.toString()}`;
 }
 
+// CSV exports are the one admin read allowed to run past the default timeout.
+export const EXPORT_TIMEOUT_MS = 120_000;
+
 export function createStoreOpsService({ apiClient = api, portal = adminPortalService } = {}) {
-  const request = (method, path, body) => portal.request(method, path, body);
+  const request = (method, path, body, options) =>
+    portal.request(method, path, body, options);
 
   return {
     // ---- Inventory
@@ -329,7 +333,13 @@ export function createStoreOpsService({ apiClient = api, portal = adminPortalSer
       if (!REPORT_DATASETS.includes(dataset)) {
         throw new RangeError("Choose a valid export.");
       }
-      const csv = await request("GET", `/admin/reports/export${buildReportQuery(range, { dataset })}`);
+      // A large export can take longer than the 20 s default for GET requests.
+      const csv = await request(
+        "GET",
+        `/admin/reports/export${buildReportQuery(range, { dataset })}`,
+        undefined,
+        { timeoutMs: EXPORT_TIMEOUT_MS },
+      );
       if (typeof csv !== "string") {
         throw new TypeError("The export did not return a CSV file.");
       }

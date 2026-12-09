@@ -53,7 +53,8 @@ describe("catalog service", () => {
     const products = await catalog.getProducts();
 
     assert.equal(calls[0].path, "/products");
-    assert.equal(calls[0].options, undefined);
+    // Public read: no auth, and safe to retry while the backend wakes up.
+    assert.deepEqual(calls[0].options, { retries: 2 });
     assert.equal(products[0].id, 8);
     assert.equal(products[0].price, 2499.5);
     assert.equal(products[0].images[0].url, product.images[0].url);

@@ -526,7 +526,6 @@
         </section>
       </div>
     </main>
-    ```
   </div>
 </template>
 

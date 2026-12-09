@@ -9,6 +9,7 @@ import {
   buildSettingsPayload,
   buildThresholdPayload,
   createStoreOpsService,
+  EXPORT_TIMEOUT_MS,
   stockStatus,
 } from "./storeOps.js";
 
@@ -16,8 +17,8 @@ function fakePortal(responses = []) {
   const calls = [];
   return {
     calls,
-    request: async (method, path, body) => {
-      calls.push({ method, path, body });
+    request: async (method, path, body, options) => {
+      calls.push({ method, path, body, options });
       return responses.shift();
     },
   };
@@ -184,6 +185,18 @@ describe("store operations service", () => {
       ],
     );
     assert.deepEqual(portal.calls[2].body, { lowStockThreshold: 2 });
+  });
+
+  it("gives CSV exports a 120 s timeout and leaves other requests on the default", async () => {
+    const portal = fakePortal([{ orders: {}, trend: [] }, "Metric,Value\r\n"]);
+    const service = createStoreOpsService({ portal });
+
+    await service.reportOverview({ range: "7d" });
+    await service.exportReport({ range: "7d" }, "summary");
+
+    assert.equal(EXPORT_TIMEOUT_MS, 120_000);
+    assert.equal(portal.calls[0].options, undefined);
+    assert.deepEqual(portal.calls[1].options, { timeoutMs: 120_000 });
   });
 
   it("rejects bad ids, empty updates and malformed responses", async () => {

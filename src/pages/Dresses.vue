@@ -1,4 +1,3 @@
-```vue
 <template>
   <div class="min-h-screen bg-white text-[#302525]">
     <main class="px-4 pb-16 pt-24 sm:px-6 sm:pt-28 lg:px-8">
@@ -359,4 +358,3 @@ onMounted(() => {
   fetchDresses();
 });
 </script>
-```

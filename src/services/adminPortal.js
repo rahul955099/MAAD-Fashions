@@ -137,8 +137,10 @@ export function createAdminPortalService({
     return { auth: { context: "admin", token } };
   }
 
-  async function request(method, path, body) {
-    const options = await getOptions();
+  // requestOptions carries API client options such as timeoutMs. The admin
+  // auth is applied last, so a caller can never replace or drop the token.
+  async function request(method, path, body, requestOptions = {}) {
+    const options = { ...requestOptions, ...(await getOptions()) };
     const verb = method.toLowerCase();
     // get/delete take (path, options); post/patch take (path, body, options)
     // even when there is no body, or the auth options would be sent as the

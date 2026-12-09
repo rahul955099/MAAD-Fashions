@@ -1,14 +1,19 @@
-```vue
 <template>
   <main class="min-h-screen bg-white text-[#302525]">
     <!-- LOADING -->
     <section
       v-if="loading"
-      class="flex min-h-[70vh] items-center justify-center"
+      class="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center"
+      role="status"
+      aria-live="polite"
     >
       <div
         class="h-9 w-9 animate-spin rounded-full border-2 border-[#ead9d5] border-t-[#9b4056]"
       ></div>
+      <p v-if="slowLoading" class="mt-5 max-w-sm text-sm text-[#79676a]">
+        {{ SLOW_LOAD_MESSAGE }}
+      </p>
+      <span v-else class="sr-only">Loading product</span>
     </section>
 
     <!-- ERROR -->
@@ -26,7 +31,7 @@
         {{ error ? "Unable to load product" : "Product not found" }}
       </h1>
 
-      <p class="mt-3 text-sm text-[#79676a]">
+      <p class="mt-3 text-sm text-[#79676a]" :role="error ? 'alert' : undefined">
         {{
           error ||
           "This product may no longer be available."
@@ -481,6 +486,11 @@ import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
 import { catalogService } from "../services/catalog.js";
 import { API_BASE_URL } from "../services/api.js";
+import {
+  SLOW_LOAD_MESSAGE,
+  SLOW_LOAD_NOTICE_MS,
+  describeProductLoadError,
+} from "../services/productLoadState.js";
 import { offeredSizes, sizeChartRows } from "../services/productSizes.js";
 
 /* ROUTER */
@@ -502,6 +512,8 @@ const API_URL = API_BASE_URL;
 const product = ref(null);
 const loading = ref(true);
 const error = ref("");
+const slowLoading = ref(false);
+let slowLoadingTimer;
 let loadRevision = 0;
 
 const activeImage = ref(0);
@@ -687,6 +699,11 @@ async function loadProduct(id = route.params.id) {
   const revision = ++loadRevision;
   loading.value = true;
   error.value = "";
+  slowLoading.value = false;
+  clearTimeout(slowLoadingTimer);
+  slowLoadingTimer = setTimeout(() => {
+    if (revision === loadRevision) slowLoading.value = true;
+  }, SLOW_LOAD_NOTICE_MS);
   product.value = null;
   activeImage.value = 0;
   // A size chosen for the previous product may not exist on this one.
@@ -703,11 +720,13 @@ async function loadProduct(id = route.params.id) {
     if (revision !== loadRevision) return;
     // 404: draft, deleted, or in a hidden category. Show "Product not found"
     // instead of a connection error with a retry button.
-    if (err?.status === 404) return;
-    error.value =
-      err?.message || "Please check your connection and try again.";
+    const failure = describeProductLoadError(err);
+    if (failure.kind === "not-found") return;
+    error.value = failure.message;
   } finally {
     if (revision === loadRevision) {
+      clearTimeout(slowLoadingTimer);
+      slowLoading.value = false;
       loading.value = false;
     }
   }
@@ -827,7 +846,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  clearTimeout(slowLoadingTimer);
   loadRevision += 1;
 });
 </script>
-```

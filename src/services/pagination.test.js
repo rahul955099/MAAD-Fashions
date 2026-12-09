@@ -241,7 +241,8 @@ describe("product paginated lists", () => {
     const result = await service.getProductsPage({ search: "silk" });
 
     assert.equal(calls[0].path, "/products?page=1&limit=20&search=silk");
-    assert.equal(calls[0].options, undefined);
+    // Public read: no auth, and safe to retry while the backend wakes up.
+    assert.deepEqual(calls[0].options, { retries: 2 });
     assert.equal(result.items[0].id, 5);
     assert.equal(result.items[0].price, 1499);
     assert.equal(result.totalPages, 2);

@@ -103,6 +103,10 @@ export function filterCatalogItems(
   });
 }
 
+// Public catalogue reads are safe to repeat, so they ride out a backend that
+// is waking up or briefly unavailable (network error, timeout, 502/503/504).
+export const CATALOG_REQUEST_OPTIONS = Object.freeze({ retries: 2 });
+
 export function createCatalogService(apiClient = api) {
   const pendingRequests = new Map();
 
@@ -125,7 +129,7 @@ export function createCatalogService(apiClient = api) {
 
   function getProducts() {
     return requestOnce("products", async () =>
-      normalizeProducts(await apiClient.get("/products")),
+      normalizeProducts(await apiClient.get("/products", CATALOG_REQUEST_OPTIONS)),
     );
   }
 
@@ -133,7 +137,7 @@ export function createCatalogService(apiClient = api) {
     const query = buildPageQuery({ page, limit, search, category, sort });
     return requestOnce(`products-page:${query}`, async () =>
       parsePageResponse(
-        await apiClient.get(`/products${query}`),
+        await apiClient.get(`/products${query}`, CATALOG_REQUEST_OPTIONS),
         "Products",
         normalizeProducts,
       ),
@@ -147,13 +151,13 @@ export function createCatalogService(apiClient = api) {
     }
 
     return requestOnce(`product:${productId}`, async () =>
-      normalizeProduct(await apiClient.get(`/products/${productId}`)),
+      normalizeProduct(await apiClient.get(`/products/${productId}`, CATALOG_REQUEST_OPTIONS)),
     );
   }
 
   function getStandaloneVideos() {
     return requestOnce("standalone-videos", async () =>
-      normalizeVideos(await apiClient.get("/products/standalone-videos")),
+      normalizeVideos(await apiClient.get("/products/standalone-videos", CATALOG_REQUEST_OPTIONS)),
     );
   }
 

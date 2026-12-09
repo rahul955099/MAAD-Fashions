@@ -78,6 +78,25 @@ describe("admin portal service", () => {
     );
   });
 
+  it("passes request options such as timeoutMs through, but never lets them replace admin auth", async () => {
+    const { apiClient, calls } = createApiMock({ default: "csv" });
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    await service.request("GET", "/admin/reports/export", undefined, { timeoutMs: 120_000 });
+    await service.request("GET", "/admin/reports/export", undefined, {
+      timeoutMs: 5_000,
+      auth: { context: "customer", token: "other-token" },
+    });
+    await service.request("GET", "/admin/dashboard");
+
+    assert.deepEqual(calls[0].options, {
+      timeoutMs: 120_000,
+      auth: { context: "admin", token: "admin-token" },
+    });
+    assert.deepEqual(calls[1].options.auth, { context: "admin", token: "admin-token" });
+    assert.deepEqual(calls[2].options, { auth: { context: "admin", token: "admin-token" } });
+  });
+
   it("loads and updates customer and order details", async () => {
     const { apiClient, calls } = createApiMock({
       GET: { "/customers/7": { id: 7, name: "Customer" } },

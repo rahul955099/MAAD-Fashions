@@ -3,7 +3,10 @@ import { describe, it } from "node:test";
 import {
   ApiError,
   ApiNetworkError,
+  ApiTimeoutError,
+  DEFAULT_GET_TIMEOUT_MS,
   createApiClient,
+  isRetryableApiError,
   normalizeBaseUrl,
   resolveApiBaseUrl,
 } from "./api.js";
@@ -261,5 +264,211 @@ describe("API client", () => {
       TypeError,
     );
     assert.equal(calls.length, 0);
+  });
+});
+
+function sequenceFetch(steps) {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    const step = steps[Math.min(calls.length - 1, steps.length - 1)];
+    if (typeof step === "function") {
+      return step(url, options);
+    }
+    if (step instanceof Error) {
+      throw step;
+    }
+    return step.clone();
+  };
+  return { calls, fetchImpl };
+}
+
+function hangUntilAborted(_url, options) {
+  return new Promise((_, reject) => {
+    options.signal?.addEventListener("abort", () =>
+      reject(new DOMException("Aborted", "AbortError")),
+    );
+  });
+}
+
+const ok = () => createResponse(JSON.stringify({ ok: true }));
+const status = (code) =>
+  createResponse(JSON.stringify({ message: "Unavailable" }), {
+    status: code,
+    statusText: "Error",
+  });
+
+describe("API client timeouts and retries", () => {
+  it("times out a GET that never answers and aborts the fetch", async () => {
+    let aborted = false;
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl: (url, options) => {
+        options.signal.addEventListener("abort", () => {
+          aborted = true;
+        });
+        return hangUntilAborted(url, options);
+      },
+    });
+
+    await assert.rejects(client.get("/slow", { timeoutMs: 20 }), (error) => {
+      assert.ok(error instanceof ApiTimeoutError);
+      // Existing "connection problem" handling still recognises it.
+      assert.ok(error instanceof ApiNetworkError);
+      assert.equal(error.timeoutMs, 20);
+      return true;
+    });
+    assert.equal(aborted, true);
+  });
+
+  it("times out even when fetch ignores the abort signal", async () => {
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl: () => new Promise(() => {}),
+    });
+
+    await assert.rejects(
+      client.get("/stuck", { timeoutMs: 15 }),
+      ApiTimeoutError,
+    );
+  });
+
+  it("times out a response body that stops streaming", async () => {
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl: async () => ({ ok: true, text: () => new Promise(() => {}) }),
+    });
+
+    await assert.rejects(
+      client.get("/partial", { timeoutMs: 15 }),
+      ApiTimeoutError,
+    );
+  });
+
+  it("applies a default timeout to GET only", async () => {
+    const { calls, fetchImpl } = sequenceFetch([ok()]);
+    const client = createApiClient({ baseUrl: "https://api.test", fetchImpl });
+
+    await client.get("/products");
+    await client.post("/orders", { id: 1 });
+
+    assert.ok(DEFAULT_GET_TIMEOUT_MS >= 10_000);
+    assert.ok(calls[0].options.signal, "GET should carry an abort signal");
+    assert.equal(calls[1].options.signal, undefined);
+  });
+
+  it("does not retry unless the caller asks", async () => {
+    const { calls, fetchImpl } = sequenceFetch([new TypeError("offline")]);
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl,
+      sleep: async () => {},
+    });
+
+    await assert.rejects(client.get("/products"), ApiNetworkError);
+    assert.equal(calls.length, 1);
+  });
+
+  it("retries a GET through network errors and 503 until it succeeds", async () => {
+    const delays = [];
+    const { calls, fetchImpl } = sequenceFetch([
+      new TypeError("offline"),
+      status(503),
+      ok(),
+    ]);
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl,
+      sleep: async (ms) => delays.push(ms),
+      retryDelaysMs: [10, 30],
+    });
+
+    assert.deepEqual(await client.get("/products", { retries: 2 }), {
+      ok: true,
+    });
+    assert.equal(calls.length, 3);
+    assert.deepEqual(delays, [10, 30]);
+  });
+
+  it("retries a GET after a timeout", async () => {
+    const { calls, fetchImpl } = sequenceFetch([hangUntilAborted, ok()]);
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl,
+      sleep: async () => {},
+    });
+
+    assert.deepEqual(
+      await client.get("/products", { retries: 1, timeoutMs: 15 }),
+      { ok: true },
+    );
+    assert.equal(calls.length, 2);
+  });
+
+  it("gives up after the retry limit with the last error", async () => {
+    const { calls, fetchImpl } = sequenceFetch([status(502)]);
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl,
+      sleep: async () => {},
+    });
+
+    await assert.rejects(
+      client.get("/products", { retries: 2 }),
+      (error) => error instanceof ApiError && error.status === 502,
+    );
+    assert.equal(calls.length, 3);
+  });
+
+  for (const code of [400, 401, 404, 429, 500]) {
+    it(`does not retry HTTP ${code}`, async () => {
+      const { calls, fetchImpl } = sequenceFetch([status(code)]);
+      const client = createApiClient({
+        baseUrl: "https://api.test",
+        fetchImpl,
+        sleep: async () => {},
+      });
+
+      await assert.rejects(
+        client.get("/products", { retries: 2 }),
+        (error) => error instanceof ApiError && error.status === code,
+      );
+      assert.equal(calls.length, 1);
+    });
+  }
+
+  it("refuses to retry requests that change data", async () => {
+    const { calls, fetchImpl } = sequenceFetch([ok()]);
+    const client = createApiClient({ baseUrl: "https://api.test", fetchImpl });
+
+    for (const send of [
+      () => client.post("/orders", {}, { retries: 1 }),
+      () => client.patch("/orders/1", {}, { retries: 1 }),
+      () => client.delete("/orders/1", { retries: 1 }),
+    ]) {
+      await assert.rejects(send(), TypeError);
+    }
+    assert.equal(calls.length, 0);
+  });
+
+  it("rejects invalid timeout and retry options", async () => {
+    const { fetchImpl } = sequenceFetch([ok()]);
+    const client = createApiClient({ baseUrl: "https://api.test", fetchImpl });
+
+    await assert.rejects(client.get("/x", { timeoutMs: -1 }), TypeError);
+    await assert.rejects(client.get("/x", { retries: 1.5 }), TypeError);
+    await assert.rejects(client.get("/x", { retries: 99 }), TypeError);
+  });
+
+  it("classifies which errors are worth retrying", () => {
+    assert.equal(isRetryableApiError(new ApiNetworkError()), true);
+    assert.equal(isRetryableApiError(new ApiTimeoutError(1000)), true);
+    for (const code of [502, 503, 504]) {
+      assert.equal(isRetryableApiError(new ApiError(code, "x")), true);
+    }
+    for (const code of [400, 404, 429, 500]) {
+      assert.equal(isRetryableApiError(new ApiError(code, "x")), false);
+    }
+    assert.equal(isRetryableApiError(new TypeError("bug")), false);
   });
 });
