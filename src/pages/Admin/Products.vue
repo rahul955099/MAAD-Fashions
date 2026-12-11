@@ -1,95 +1,6 @@
 <template>
   <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
-    <!-- SIDEBAR -->
-    <aside
-      class="fixed inset-y-0 left-0 z-50 w-64 border-r border-[#ead9d8] bg-white transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-    >
-      <div class="flex h-full flex-col">
-        <!-- Logo -->
-        <div class="flex h-[92px] items-center border-b border-[#ead9d8] px-6">
-          <div
-            class="flex h-12 w-12 items-center justify-center rounded-full bg-[#9b4056] text-lg font-bold text-white"
-          >
-            M
-          </div>
-          <div class="ml-3">
-            <h1 class="text-lg font-semibold tracking-[0.18em]">MAAD</h1>
-            <p class="text-[9px] tracking-[0.35em] text-[#9b4056]">FASHIONS</p>
-          </div>
-        </div>
-
-        <!-- Navigation -->
-        <nav class="flex-1 space-y-1 px-4 py-6">
-          <RouterLink
-            to="/admin/dashboard"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>⌂</span>
-            Dashboard
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/products"
-            class="flex items-center gap-3 rounded-xl bg-[#fff1f3] px-4 py-3 text-sm font-medium text-[#9b4056]"
-          >
-            <span>◈</span>
-            Products
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/orders"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>▣</span>
-            Orders
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/customers"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>♙</span>
-            Customers
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/custom-orders"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>✦</span>
-            Custom Orders
-          </RouterLink>
-
-          <RouterLink
-            to="/"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>↗</span>
-            View Store
-          </RouterLink>
-        </nav>
-
-        <!-- Logout -->
-        <div class="border-t border-[#ead9d8] p-4">
-          <button
-            type="button"
-            @click="logout"
-            class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-600 transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>⇥</span>
-            Logout
-          </button>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Mobile overlay -->
-    <div
-      v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-black/30 lg:hidden"
-      @click="sidebarOpen = false"
-    ></div>
+    <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <!-- MAIN -->
     <div class="lg:pl-64">
@@ -830,6 +741,29 @@
               />
             </div>
 
+            <!-- Telugu name (optional) -->
+            <div>
+              <label
+                for="product-telugu-name"
+                class="mb-1.5 block text-xs font-medium text-gray-600"
+              >
+                Telugu Name (తెలుగు పేరు)
+              </label>
+
+              <input
+                id="product-telugu-name"
+                v-model="form.teluguName"
+                type="text"
+                lang="te"
+                maxlength="120"
+                placeholder="ఉదా: పట్టు చీర"
+                class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm outline-none focus:border-[#9b4056]"
+              />
+              <p class="mt-1 text-[11px] text-gray-500">
+                Optional. Shown below the product name and found by search.
+              </p>
+            </div>
+
             <!-- Description -->
             <div>
               <label class="mb-1.5 block text-xs font-medium text-gray-600">
@@ -899,6 +833,57 @@
               </div>
             </div>
 
+            <!-- Sizes offered -->
+            <fieldset>
+              <legend class="mb-1.5 block text-xs font-medium text-gray-600">
+                Sizes offered
+              </legend>
+              <p class="mb-2 text-[11px] text-gray-500">
+                Customers can only choose these sizes. Leave all unselected for
+                products without sizes (for example sarees or fabric).
+              </p>
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="size in sizeOptions"
+                  :key="size"
+                  type="button"
+                  :aria-pressed="hasFormSize(size)"
+                  class="rounded-full border px-3 py-1.5 text-xs font-medium transition"
+                  :class="
+                    hasFormSize(size)
+                      ? 'border-[#9b4056] bg-[#9b4056] text-white'
+                      : 'border-[#ead9d8] bg-[#fffaf8] text-[#302525] hover:border-[#9b4056]'
+                  "
+                  @click="toggleFormSize(size)"
+                >
+                  {{ size }}
+                </button>
+              </div>
+
+              <div class="mt-2 flex gap-2">
+                <input
+                  v-model="customSize"
+                  type="text"
+                  maxlength="20"
+                  placeholder="Other size, e.g. 32 or 2-3 Y"
+                  aria-label="Add another size"
+                  class="min-w-0 flex-1 rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-2 text-sm outline-none focus:border-[#9b4056]"
+                  @keydown.enter.prevent="addCustomSize"
+                />
+                <button
+                  type="button"
+                  class="rounded-xl border border-[#9b4056] px-4 py-2 text-xs font-semibold text-[#9b4056] transition hover:bg-[#9b4056] hover:text-white"
+                  @click="addCustomSize"
+                >
+                  Add
+                </button>
+              </div>
+              <p v-if="sizeFormError" class="mt-1.5 text-xs text-red-500">
+                {{ sizeFormError }}
+              </p>
+            </fieldset>
+
             <!-- Price / Stock -->
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
@@ -926,10 +911,25 @@
 
               <div>
                 <label class="mb-1.5 block text-xs font-medium text-gray-600">
-                  Stock *
+                  {{ editingProduct ? "Stock" : "Opening stock *" }}
                 </label>
 
+                <template v-if="editingProduct">
+                  <p
+                    class="w-full rounded-xl border border-[#ead9d8] bg-[#f7efef] px-4 py-3 text-sm text-gray-700"
+                    aria-live="polite"
+                  >
+                    {{ form.stock }} in stock
+                  </p>
+                  <RouterLink
+                    :to="{ path: '/admin/inventory', query: { product: editingProduct.id } }"
+                    class="mt-1 inline-block text-[11px] font-semibold text-[#9b4056] hover:underline"
+                  >
+                    Change stock in Inventory →
+                  </RouterLink>
+                </template>
                 <input
+                  v-else
                   v-model="form.stock"
                   type="number"
                   min="0"
@@ -1276,12 +1276,12 @@
 </template>
 
 <script setup>
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
+import { RouterLink } from "vue-router";
 import { adminProductsService } from "../../services/adminProducts.js";
+import { SIZE_PRESETS, normalizeSizeList } from "../../services/productSizes.js";
 
-const router = useRouter();
 
 /* UI */
 const sidebarOpen = ref(false);
@@ -1325,9 +1325,11 @@ let standaloneVideosRequest = null;
 /* FORM */
 const createEmptyForm = () => ({
   name: "",
+  teluguName: "",
   description: "",
   category: "Dresses",
   subCategory: "",
+  sizes: [],
   price: "",
   stock: "",
   image: "",
@@ -1339,6 +1341,55 @@ const createEmptyForm = () => ({
 });
 
 const form = ref(createEmptyForm());
+
+/* SIZES OFFERED */
+const customSize = ref("");
+const sizeFormError = ref("");
+// Presets first, then any other sizes this product already offers.
+const sizeOptions = computed(() => {
+  const options = [...SIZE_PRESETS];
+  for (const size of form.value.sizes || []) {
+    if (!options.some((option) => option.toLowerCase() === size.toLowerCase())) {
+      options.push(size);
+    }
+  }
+  return options;
+});
+
+function hasFormSize(size) {
+  return (form.value.sizes || []).some(
+    (entry) => entry.toLowerCase() === size.toLowerCase(),
+  );
+}
+
+function toggleFormSize(size) {
+  sizeFormError.value = "";
+  const current = form.value.sizes || [];
+  const next = hasFormSize(size)
+    ? current.filter((entry) => entry.toLowerCase() !== size.toLowerCase())
+    : [...current, size];
+  try {
+    form.value.sizes = normalizeSizeList(next);
+  } catch (error) {
+    sizeFormError.value = error.message;
+  }
+}
+
+function addCustomSize() {
+  const size = customSize.value.trim();
+  if (!size) return;
+  if (hasFormSize(size)) {
+    customSize.value = "";
+    return;
+  }
+  sizeFormError.value = "";
+  try {
+    form.value.sizes = normalizeSizeList([...(form.value.sizes || []), size]);
+    customSize.value = "";
+  } catch (error) {
+    sizeFormError.value = error.message;
+  }
+}
 
 /* HELPERS */
 function formatPrice(value) {
@@ -1484,6 +1535,8 @@ function handleCategoryChange() {
 function openAddProduct() {
   editingProduct.value = null;
   form.value = createEmptyForm();
+  customSize.value = "";
+  sizeFormError.value = "";
   imagePreview.value = "";
   videoPreview.value = "";
   productVideoChanged.value = false;
@@ -1509,9 +1562,11 @@ function editProduct(product) {
 
   form.value = {
     name: product.name || "",
+    teluguName: product.teluguName || "",
     description: product.description || "",
     category: product.category || "Dresses",
     subCategory: product.subCategory || "",
+    sizes: Array.isArray(product.sizes) ? [...product.sizes] : [],
     price: product.price ?? "",
     stock: product.stock ?? "",
     image: product.image || existingImages[0]?.url || "",
@@ -1525,6 +1580,8 @@ function editProduct(product) {
   imagePreview.value = product.image || existingImages[0]?.url || "";
 
   videoPreview.value = product.video || "";
+  customSize.value = "";
+  sizeFormError.value = "";
   productVideoChanged.value = false;
   errorMessage.value = "";
   successMessage.value = "";
@@ -1751,6 +1808,8 @@ function closeModal() {
   showModal.value = false;
   editingProduct.value = null;
   form.value = createEmptyForm();
+  customSize.value = "";
+  sizeFormError.value = "";
   imagePreview.value = "";
   videoPreview.value = "";
   productVideoChanged.value = false;
@@ -1892,11 +1951,6 @@ async function deleteStandaloneVideo(id) {
   }
 }
 
-/* LOGOUT */
-function logout() {
-  authService.logout("admin");
-  router.push("/admin");
-}
 
 /* INITIAL LOAD */
 onMounted(async () => {

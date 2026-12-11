@@ -8,31 +8,31 @@
     "
   >
     <nav
-      class="mx-auto flex h-[82px] max-w-[1600px] items-center justify-between px-5 sm:px-8 lg:h-[92px] lg:px-10"
+      class="mx-auto flex h-[var(--maad-header-h)] max-w-[1600px] items-center justify-between px-4 sm:px-7 lg:px-10"
     >
       <!-- =====================================================
            LOGO
       ====================================================== -->
       <RouterLink
         to="/"
-        class="group flex shrink-0 items-center gap-3"
+        class="group flex shrink-0 items-center gap-2.5"
         @click="closeAll"
       >
         <img
           :src="maadLogo"
           alt="MAAD Fashions"
-          class="h-[58px] w-[58px] rounded-full object-cover shadow-sm transition duration-300 group-hover:scale-[1.03] lg:h-[68px] lg:w-[68px]"
+          class="h-11 w-11 rounded-full object-cover shadow-sm transition duration-300 group-hover:scale-[1.03] lg:h-[52px] lg:w-[52px]"
         />
 
         <div class="hidden leading-tight sm:block">
           <h1
-            class="text-2xl font-bold tracking-[0.16em] text-[#302525] lg:text-3xl"
+            class="text-xl font-bold tracking-[0.16em] text-[#302525] lg:text-[1.625rem]"
           >
             MAAD
           </h1>
 
           <p
-            class="text-[10px] font-semibold tracking-[0.35em] text-[#9b4056] lg:text-xs"
+            class="text-[9px] font-semibold tracking-[0.35em] text-[#9b4056] lg:text-[10.5px]"
           >
             FASHIONS
           </p>
@@ -44,7 +44,7 @@
            Minimal — no category links
       ====================================================== -->
       <div class="hidden lg:flex lg:items-center">
-        <span class="text-[11px] font-medium tracking-[0.42em] text-[#8d7975]">
+        <span class="text-[10.5px] font-medium tracking-[0.38em] text-[#8d7975]">
           THE MAAD EDIT
         </span>
       </div>
@@ -52,13 +52,13 @@
       <!-- =====================================================
            RIGHT SIDE
       ====================================================== -->
-      <div class="flex items-center gap-4 sm:gap-5 lg:gap-6">
+      <div class="flex items-center gap-3.5 sm:gap-4 lg:gap-5">
         <!-- LOGIN -->
         <button
           v-if="!isLoggedIn"
           type="button"
           @click="goToLogin"
-          class="hidden text-[13px] font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
+          class="hidden text-xs font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
         >
           SIGN IN
         </button>
@@ -68,7 +68,7 @@
           v-else
           type="button"
           @click="goToAccount"
-          class="hidden text-[13px] font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
+          class="hidden text-xs font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
         >
           MY ACCOUNT
         </button>
@@ -85,7 +85,7 @@
           <svg
             v-if="!searchOpen"
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -98,7 +98,7 @@
           <svg
             v-else
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -119,7 +119,7 @@
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             :class="
               wishlistCount > 0
                 ? 'fill-[#c6284f] text-[#c6284f]'
@@ -153,7 +153,7 @@
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 lg:h-7 lg:w-7"
+            class="h-[22px] w-[22px] lg:h-6 lg:w-6"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -185,14 +185,14 @@
           :aria-expanded="menuOpen"
         >
           <span
-            class="hidden text-[13px] font-semibold tracking-[0.14em] sm:inline"
+            class="hidden text-xs font-semibold tracking-[0.14em] sm:inline"
           >
             MENU
           </span>
 
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            class="h-7 w-7 transition-transform duration-300"
+            class="h-6 w-6 transition-transform duration-300"
             :class="menuOpen ? 'rotate-90' : ''"
             fill="none"
             viewBox="0 0 24 24"
@@ -283,7 +283,7 @@
 
               <div class="flex flex-wrap gap-3">
                 <button
-                  v-for="item in popularSearches"
+                  v-for="item in visiblePopularSearches"
                   :key="item"
                   type="button"
                   @click="selectSearch(item)"
@@ -306,6 +306,52 @@
                 <span class="text-sm text-[#8d7975]">
                   "{{ searchQuery }}"
                 </span>
+              </div>
+
+              <!-- PRODUCTS (live from the database) -->
+              <p
+                v-if="productSearchLoading && productResults.length === 0"
+                class="mb-4 text-sm text-[#8d7975]"
+                aria-live="polite"
+              >
+                Searching products…
+              </p>
+              <div
+                v-if="productResults.length"
+                class="mb-5 grid gap-3 sm:grid-cols-2"
+              >
+                <button
+                  v-for="product in productResults"
+                  :key="product.id"
+                  type="button"
+                  @click="openProduct(product)"
+                  class="group flex items-center gap-3 rounded-2xl border border-[#eadedb] bg-white p-2.5 text-left transition hover:border-[#d7a8b3] hover:shadow-md"
+                >
+                  <img
+                    v-if="productImage(product)"
+                    :src="productImage(product)"
+                    :alt="product.name"
+                    class="h-14 w-14 shrink-0 rounded-xl bg-[#fff0f3] object-cover"
+                    loading="lazy"
+                  />
+                  <div
+                    v-else
+                    class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#fff0f3] text-xl text-[#9b4056]"
+                  >
+                    ✦
+                  </div>
+                  <div class="min-w-0">
+                    <p class="truncate font-semibold text-[#302525] group-hover:text-[#9b4056]">
+                      {{ product.name }}
+                    </p>
+                    <p v-if="product.teluguName" lang="te" class="truncate text-xs text-[#6f5357]">
+                      {{ product.teluguName }}
+                    </p>
+                    <p class="mt-0.5 text-xs text-[#8d7975]">
+                      {{ product.category }} · ₹{{ Number(product.price || 0).toLocaleString("en-IN") }}
+                    </p>
+                  </div>
+                </button>
               </div>
 
               <div class="grid gap-3 sm:grid-cols-3">
@@ -337,7 +383,11 @@
               </div>
 
               <div
-                v-if="filteredResults.length === 0"
+                v-if="
+                  filteredResults.length === 0 &&
+                  productResults.length === 0 &&
+                  !productSearchLoading
+                "
                 class="rounded-2xl border border-dashed border-[#dfccca] bg-white px-6 py-8 text-center"
               >
                 <div class="mb-3 text-3xl">⌕</div>
@@ -350,7 +400,7 @@
               </div>
 
               <button
-                v-if="filteredResults.length > 0"
+                v-if="filteredResults.length > 0 || productResults.length > 0"
                 type="button"
                 @click="performSearch"
                 class="mt-5 w-full rounded-xl bg-[#ad3d5b] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#922f4a]"
@@ -376,7 +426,7 @@
     >
       <div
         v-if="menuOpen"
-        class="fixed inset-0 top-[82px] z-[90] overflow-y-auto bg-[#fffaf8] lg:top-[92px]"
+        class="fixed inset-0 top-[var(--maad-header-h)] z-[90] overflow-y-auto bg-[#fffaf8]"
       >
         <div
           class="mx-auto min-h-full max-w-[1500px] px-6 py-8 sm:px-10 lg:px-14 lg:py-12"
@@ -429,6 +479,7 @@
                 </RouterLink>
 
                 <RouterLink
+                  v-if="shown('dresses')"
                   to="/dresses"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -437,6 +488,7 @@
                 </RouterLink>
 
                 <RouterLink
+                  v-if="shown('sarees')"
                   to="/sarees"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -445,6 +497,7 @@
                 </RouterLink>
 
                 <RouterLink
+                  v-if="shown('kids-wear')"
                   to="/kids-wear"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -453,6 +506,7 @@
                 </RouterLink>
 
                 <RouterLink
+                  v-if="shown('customised-dresses')"
                   to="/customised-dresses"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -473,7 +527,7 @@
               </p>
 
               <!-- DRESSES -->
-              <div class="mb-10">
+              <div v-if="shown('dresses')" class="mb-10">
                 <RouterLink
                   to="/dresses"
                   @click="closeMenu"
@@ -496,7 +550,7 @@
               </div>
 
               <!-- SAREES -->
-              <div>
+              <div v-if="shown('sarees')">
                 <RouterLink
                   to="/sarees"
                   @click="closeMenu"
@@ -539,6 +593,7 @@
                 </RouterLink>
 
                 <RouterLink
+                  v-if="shown('customised-dresses')"
                   to="/customised-dresses"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -547,6 +602,7 @@
                 </RouterLink>
 
                 <RouterLink
+                  v-if="tryOnEnabled && shown('customised-dresses')"
                   to="/customised-dresses"
                   @click="closeMenu"
                   class="menu-main-link"
@@ -628,6 +684,7 @@
               </div>
 
               <RouterLink
+                v-if="shown('customised-dresses')"
                 to="/customised-dresses"
                 @click="closeMenu"
                 class="inline-flex w-fit items-center gap-3 border-b border-[#302525] pb-2 text-sm font-semibold tracking-[0.12em] text-[#302525] transition hover:border-[#9b4056] hover:text-[#9b4056]"
@@ -660,6 +717,17 @@ import maadLogo from "../assets/maad-logo.jpeg";
 import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
 import { authService } from "../services/auth.js";
+import { slugForPath, storefront } from "../services/storefrontState.js";
+import { catalogService } from "../services/catalog.js";
+import { isFeatureEnabled } from "../services/features.js";
+
+// Hidden while the try-on service is switched off (see services/features.js).
+const tryOnEnabled = isFeatureEnabled("virtualTryOn");
+
+// Categories hidden by an admin are left out of the menu and search.
+// Unknown or non-category routes (slug null) are always shown.
+const shown = (slug) => !slug || storefront.isCategoryShown(slug);
+storefront.loadCategories();
 
 /* ============================================================
    ROUTER
@@ -843,6 +911,17 @@ const popularSearches = [
   "Customised Dresses",
 ];
 
+const POPULAR_SEARCH_CATEGORY = {
+  Dresses: "dresses",
+  Sarees: "sarees",
+  "Party Wear": "dresses",
+  "Customised Dresses": "customised-dresses",
+};
+
+const visiblePopularSearches = computed(() =>
+  popularSearches.filter((term) => shown(POPULAR_SEARCH_CATEGORY[term])),
+);
+
 /* ============================================================
    SEARCH DATA
 ============================================================ */
@@ -898,6 +977,7 @@ const filteredResults = computed(() => {
   }
 
   return searchProducts
+    .filter((product) => shown(slugForPath(product.route)))
     .filter(
       (product) =>
         product.name.toLowerCase().includes(query) ||
@@ -905,6 +985,55 @@ const filteredResults = computed(() => {
     )
     .slice(0, 6);
 });
+
+/* ============================================================
+   LIVE PRODUCT SUGGESTIONS (GET /products?search=)
+============================================================ */
+
+const productResults = ref([]);
+const productSearchLoading = ref(false);
+let productSearchTimer = null;
+let productSearchSeq = 0;
+
+watch(searchQuery, (value) => {
+  const query = value.trim();
+  clearTimeout(productSearchTimer);
+  const seq = ++productSearchSeq;
+
+  if (query.length < 2) {
+    productResults.value = [];
+    productSearchLoading.value = false;
+    return;
+  }
+
+  productSearchLoading.value = true;
+  productSearchTimer = setTimeout(async () => {
+    try {
+      const page = await catalogService.getProductsPage({
+        page: 1,
+        limit: 6,
+        search: query.slice(0, 100),
+      });
+      if (seq === productSearchSeq) productResults.value = page.items;
+    } catch {
+      if (seq === productSearchSeq) productResults.value = [];
+    } finally {
+      if (seq === productSearchSeq) productSearchLoading.value = false;
+    }
+  }, 250);
+});
+
+function productImage(product) {
+  const first = product.images?.[0];
+  return (typeof first === "string" ? first : first?.url) || "";
+}
+
+const openProduct = (product) => {
+  searchOpen.value = false;
+  searchQuery.value = "";
+  updateBodyScroll();
+  router.push(`/product/${product.id}`);
+};
 
 /* ============================================================
    SEARCH TOGGLE

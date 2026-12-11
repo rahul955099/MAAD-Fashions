@@ -7,7 +7,6 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../products/cloudinary.service';
 import {
-  isHttpsUrl,
   isSafeCollectionLink,
   isValidContentImage,
 } from '../content-validation';
@@ -16,6 +15,7 @@ import {
   UpdateLargeCollectionImageDto,
   UploadLargeCollectionImageDto,
 } from './dto/large-collection-image.dto';
+import { isAllowedMediaUrl } from '../media/media-url';
 
 @Injectable()
 export class LargeCollectionService {
@@ -66,7 +66,7 @@ export class LargeCollectionService {
     const uploaded =
       await this.cloudinaryService.uploadLargeCollectionImage(file);
 
-    if (!isHttpsUrl(uploaded.secure_url)) {
+    if (!isAllowedMediaUrl(uploaded.secure_url)) {
       throw new BadRequestException('Cloudinary did not return an image URL.');
     }
 
@@ -88,7 +88,7 @@ export class LargeCollectionService {
   // CREATE
 
   async createImage(data: CreateLargeCollectionImageDto) {
-    if (!isHttpsUrl(data.url)) {
+    if (!isAllowedMediaUrl(data.url)) {
       throw new BadRequestException('Image URL must use HTTPS.');
     }
 
@@ -121,7 +121,7 @@ export class LargeCollectionService {
       throw new BadRequestException('Invalid large collection image ID.');
     }
 
-    if (data.url !== undefined && !isHttpsUrl(data.url)) {
+    if (data.url !== undefined && !isAllowedMediaUrl(data.url)) {
       throw new BadRequestException('Image URL must use HTTPS.');
     }
 

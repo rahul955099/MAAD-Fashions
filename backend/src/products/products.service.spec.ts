@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +9,7 @@ import { ProductsService } from './products.service';
 describe('ProductsService', () => {
   let service: ProductsService;
   let prisma: {
+    category: { findMany: jest.Mock };
     product: {
       findMany: jest.Mock;
       findUnique: jest.Mock;
@@ -40,6 +38,7 @@ describe('ProductsService', () => {
 
   beforeEach(async () => {
     prisma = {
+      category: { findMany: jest.fn().mockResolvedValue([]) },
       product: {
         findMany: jest.fn(),
         findUnique: jest.fn(),
@@ -77,21 +76,20 @@ describe('ProductsService', () => {
     service = module.get<ProductsService>(ProductsService);
   });
 
-  const validProduct = (): ProductInputDto =>
-    ({
-      name: 'Silk Dress',
-      description: 'Hand-finished dress',
-      price: 1299.5,
-      category: 'Dresses',
-      stock: 4,
-      status: 'Active',
-      images: [
-        {
-          url: 'https://res.cloudinary.com/example/image/upload/dress.jpg',
-          publicId: 'dress',
-        },
-      ],
-    });
+  const validProduct = (): ProductInputDto => ({
+    name: 'Silk Dress',
+    description: 'Hand-finished dress',
+    price: 1299.5,
+    category: 'Dresses',
+    stock: 4,
+    status: 'Active',
+    images: [
+      {
+        url: 'https://res.cloudinary.com/example/image/upload/dress.jpg',
+        publicId: 'dress',
+      },
+    ],
+  });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
@@ -132,6 +130,45 @@ describe('ProductsService', () => {
         ],
       },
     });
+  });
+
+  it('saves the offered sizes (normalized), or none when omitted', async () => {
+    prisma.product.create.mockResolvedValue({ id: 1 });
+
+    await service.create({ ...validProduct(), sizes: [' S ', 'M', 's'] });
+    await service.create(validProduct());
+
+    const calls = prisma.product.create.mock.calls as Array<
+      [{ data: { sizes: string[] } }]
+    >;
+    expect(calls[0][0].data.sizes).toEqual(['S', 'M']);
+    expect(calls[1][0].data.sizes).toEqual([]);
+  });
+
+  it('keeps sizes unchanged when an update omits them, and replaces them when sent', async () => {
+    const existingProduct = {
+      id: 1,
+      name: 'Silk Dress',
+      price: 1299.5,
+      category: 'Dresses',
+      stock: 7,
+      isActive: true,
+      sizes: ['S', 'M'],
+      images: [],
+      videos: [],
+    };
+    prisma.product.findUnique.mockResolvedValue(existingProduct);
+    prisma.product.update.mockResolvedValue(existingProduct);
+    const edit = { ...validProduct(), stock: undefined, images: undefined };
+
+    await service.update(1, edit);
+    await service.update(1, { ...edit, sizes: ['Free Size'] });
+
+    const calls = prisma.product.update.mock.calls as Array<
+      [{ data: { sizes?: string[] } }]
+    >;
+    expect(calls[0][0].data.sizes).toBeUndefined();
+    expect(calls[1][0].data.sizes).toEqual(['Free Size']);
   });
 
   it('rejects invalid price, stock, category, subcategory, or image URL before writing', async () => {
@@ -189,9 +226,28 @@ describe('ProductsService', () => {
 
     expect(prisma.product.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ stock: 7, isActive: false }),
+        data: expect.objectContaining({ isActive: false }),
       }),
     );
+    // Stock is never written by a product update, so a stale value cannot
+    // overwrite a concurrent inventory change.
+    const [updateArgs] = prisma.product.update.mock.calls[0] as [
+      { data: Record<string, unknown> },
+    ];
+    expect(updateArgs.data).not.toHaveProperty('stock');
+  });
+
+  it('refuses a stock value on update and writes nothing', async () => {
+    for (const stock of [0, 25, null]) {
+      await expect(
+        service.update(1, {
+          ...validProduct(),
+          stock: stock as unknown as number,
+        }),
+      ).rejects.toThrow(/Use the inventory stock adjustment/);
+    }
+    expect(prisma.product.findUnique).not.toHaveBeenCalled();
+    expect(prisma.product.update).not.toHaveBeenCalled();
   });
 
   it('does not physically delete products referenced by existing orders', async () => {

@@ -1,5 +1,8 @@
 import { api } from "./api.js";
 import { authService } from "./auth.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { isAllowedMediaUrl } from "./mediaUrl.js";
+import { normalizeSizeList } from "./productSizes.js";
 
 const PRODUCT_CATEGORIES = ["Dresses", "Sarees", "Kids Wear", "Customised"];
 const SUBCATEGORIES_BY_CATEGORY = {
@@ -15,23 +18,6 @@ const SUBCATEGORIES_BY_CATEGORY = {
   ],
 };
 
-function isValidHttpsUrl(value, maxLength) {
-  if (typeof value !== "string" || value.length > maxLength) {
-    return false;
-  }
-
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      Boolean(url.hostname) &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
 
 function positiveId(id, resourceName) {
   const parsedId = Number(id);
@@ -73,7 +59,7 @@ function validateUploadResponse(result, mediaName) {
     !result ||
     typeof result !== "object" ||
     result.success !== true ||
-    !isValidHttpsUrl(result.url, 2048) ||
+    !isAllowedMediaUrl(result.url) ||
     (result.publicId != null && typeof result.publicId !== "string")
   ) {
     throw new TypeError(`The ${mediaName} upload returned an invalid response.`);
@@ -90,11 +76,18 @@ function validateDeleteResponse(result, resourceName) {
 
 export function buildProductPayload(
   form,
-  { includeProductVideo = true } = {},
+  { includeProductVideo = true, includeStock = true } = {},
 ) {
   const name = typeof form?.name === "string" ? form.name.trim() : "";
   if (!name || name.length > 120) {
     throw new Error("Product name is required and must be valid.");
+  }
+
+  // Optional Telugu name (Telugu script, U+0C00-U+0C7F). Empty clears it.
+  const teluguName =
+    typeof form.teluguName === "string" ? form.teluguName.trim() : "";
+  if (teluguName && (teluguName.length > 120 || !/[ఀ-౿]/.test(teluguName))) {
+    throw new Error("Telugu name must be written in Telugu script (up to 120 characters).");
   }
 
   const category =
@@ -120,8 +113,14 @@ export function buildProductPayload(
     throw new Error("Please enter a valid price with up to two decimals.");
   }
 
-  const stock = Number(form.stock);
-  if (!Number.isSafeInteger(stock) || stock < 0 || stock > 2147483647) {
+  // Opening stock is set when a product is created. Later changes go through
+  // Inventory (POST /admin/inventory/:id/adjustments) so every change has a
+  // reason and a history row; editing a product never sends stock.
+  const stock = includeStock ? Number(form.stock) : undefined;
+  if (
+    includeStock &&
+    (!Number.isSafeInteger(stock) || stock < 0 || stock > 2147483647)
+  ) {
     throw new Error("Please enter a valid stock quantity.");
   }
 
@@ -144,7 +143,7 @@ export function buildProductPayload(
 
   const images = formImages.map((image) => {
     const url = typeof image?.url === "string" ? image.url.trim() : "";
-    if (!isValidHttpsUrl(url, 2048)) {
+    if (!isAllowedMediaUrl(url)) {
       throw new Error("Each product image must have a valid HTTPS URL.");
     }
 
@@ -160,13 +159,19 @@ export function buildProductPayload(
     };
   });
 
+  // Sizes the product is offered in; an empty list means no size choice.
+  // Left out when the form has no sizes field, so an edit keeps them.
+  const sizes = form.sizes === undefined ? undefined : normalizeSizeList(form.sizes);
+
   const payload = {
     name,
+    teluguName: teluguName || null,
     description: description || null,
     price,
     category,
     ...(allowedSubcategories ? { subCategory } : {}),
-    stock,
+    ...(includeStock ? { stock } : {}),
+    ...(sizes !== undefined ? { sizes } : {}),
     images,
     status: form.status,
   };
@@ -177,7 +182,7 @@ export function buildProductPayload(
       typeof form.videoTitle === "string" ? form.videoTitle.trim() : "";
 
     if (video) {
-      if (!isValidHttpsUrl(video, 2048)) {
+      if (!isAllowedMediaUrl(video)) {
         throw new Error("Product video must have a valid HTTPS URL.");
       }
       if (videoTitle.length > 150) {
@@ -251,6 +256,17 @@ export function createAdminProductsService({
     return result.map(validateProductResponse);
   }
 
+  async function listProductsPage({ page, limit, search, category } = {}) {
+    const query = buildPageQuery({ page, limit, search, category });
+    const result = await apiClient.get(
+      `/products/admin${query}`,
+      await getRequestOptions(),
+    );
+    return parsePageResponse(result, "Admin products", (items) =>
+      items.map(validateProductResponse),
+    );
+  }
+
   async function listStandaloneVideos() {
     const result = await apiClient.get(
       "/products/standalone-videos",
@@ -277,7 +293,10 @@ export function createAdminProductsService({
 
   async function updateProduct(id, form, { includeProductVideo = false } = {}) {
     const productId = positiveId(id, "Product");
-    const payload = buildProductPayload(form, { includeProductVideo });
+    const payload = buildProductPayload(form, {
+      includeProductVideo,
+      includeStock: false,
+    });
     return runMutationOnce(
       `update:${productId}:${JSON.stringify(payload)}`,
       async () => {
@@ -333,7 +352,7 @@ export function createAdminProductsService({
     if (!normalizedTitle || normalizedTitle.length > 150) {
       throw new Error("Video title is required and must be valid.");
     }
-    if (!isValidHttpsUrl(normalizedUrl, 2048)) {
+    if (!isAllowedMediaUrl(normalizedUrl)) {
       throw new Error("Video must have a valid HTTPS URL.");
     }
 
@@ -364,6 +383,7 @@ export function createAdminProductsService({
 
   return {
     listProducts,
+    listProductsPage,
     listStandaloneVideos,
     createProduct,
     updateProduct,

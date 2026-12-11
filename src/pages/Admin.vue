@@ -18,7 +18,7 @@
             Admin Login
           </h1>
           <p class="mt-2 text-sm text-[#806d6d] sm:mt-3">
-            Sign in to manage your products.
+            Sign in with your MAAD Fashions team account.
           </p>
         </div>
 
@@ -65,12 +65,22 @@
                 />
                 <button
                   type="button"
+                  :aria-label="showPassword ? 'Hide password' : 'Show password'"
                   @click="showPassword = !showPassword"
                   class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#9b4056] transition hover:text-[#84354a] sm:text-sm"
                 >
                   {{ showPassword ? "Hide" : "Show" }}
                 </button>
               </div>
+            </div>
+
+            <div
+              v-if="route.query.expired === '1'"
+              class="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800 sm:mt-4 sm:px-4 sm:py-3 sm:text-sm"
+              role="status"
+            >
+              Your session ended (it expired or your access changed). Please
+              sign in again.
             </div>
 
             <div
@@ -138,6 +148,7 @@ import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ApiError, ApiNetworkError } from "../services/api.js";
 import { authService } from "../services/auth.js";
+import { homePathFor } from "../admin/access.js";
 
 const router = useRouter();
 const route = useRoute();
@@ -170,7 +181,7 @@ async function handleLogin() {
   loading.value = true;
 
   try {
-    await authService.loginAdmin({
+    const user = await authService.loginAdmin({
       email: email.value,
       password: password.value,
     });
@@ -189,7 +200,7 @@ async function handleLogin() {
       requestedRedirect.startsWith("/admin/") &&
       !requestedRedirect.startsWith("//")
         ? requestedRedirect
-        : "/admin/dashboard";
+        : homePathFor(user);
     await router.push(redirectPath);
   } catch (error) {
     errorMessage.value =

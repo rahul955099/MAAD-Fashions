@@ -11,7 +11,13 @@
 
 export const UserRole = {
   CUSTOMER: 'CUSTOMER',
-  ADMIN: 'ADMIN'
+  ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  PRODUCT_MANAGER: 'PRODUCT_MANAGER',
+  ORDER_MANAGER: 'ORDER_MANAGER',
+  CUSTOMER_SUPPORT: 'CUSTOMER_SUPPORT',
+  MARKETING_MANAGER: 'MARKETING_MANAGER',
+  REPORTS_MANAGER: 'REPORTS_MANAGER'
 } as const
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]
@@ -86,3 +92,24 @@ export const ContactMessageStatus = {
 } as const
 
 export type ContactMessageStatus = (typeof ContactMessageStatus)[keyof typeof ContactMessageStatus]
+
+
+export const AdminInvitationStatus = {
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  REVOKED: 'REVOKED',
+  EXPIRED: 'EXPIRED'
+} as const
+
+export type AdminInvitationStatus = (typeof AdminInvitationStatus)[keyof typeof AdminInvitationStatus]
+
+
+export const StockMovementType = {
+  STOCK_IN: 'STOCK_IN',
+  STOCK_OUT: 'STOCK_OUT',
+  ADJUSTMENT: 'ADJUSTMENT',
+  ORDER_PLACED: 'ORDER_PLACED',
+  ORDER_CANCELLED: 'ORDER_CANCELLED'
+} as const
+
+export type StockMovementType = (typeof StockMovementType)[keyof typeof StockMovementType]

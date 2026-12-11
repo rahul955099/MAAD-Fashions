@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseStoredCart } from "./CartContext.js";
+import {
+  addLine,
+  changeLineSize,
+  findLineIndex,
+  parseStoredCart,
+  setOfferedSizes,
+} from "./CartContext.js";
 
 describe("stored cart parsing", () => {
   it("preserves valid numeric product IDs, quantities, and selected sizes", () => {
@@ -39,5 +45,68 @@ describe("stored cart parsing", () => {
       assert.equal(parsed.recoveryRequired, true);
       assert.notEqual(parsed.error, "");
     }
+  });
+});
+
+describe("cart lines by size", () => {
+  const dress = { id: 7, name: "Dress", price: 1000, sizes: ["M", "L"] };
+
+  it("keeps the same product in two sizes as two lines", () => {
+    const items = [];
+    addLine(items, { ...dress, size: "M" });
+    addLine(items, { ...dress, size: "L" });
+    addLine(items, { ...dress, size: "M" });
+    assert.deepEqual(
+      items.map((item) => [item.size, item.quantity]),
+      [["M", 2], ["L", 1]],
+    );
+    assert.equal(findLineIndex(items, 7, "L"), 1);
+    assert.equal(findLineIndex(items, "7", " M "), 0);
+    assert.equal(findLineIndex(items, 7, "XL"), -1);
+  });
+
+  it("adds a product without sizes as one line with no size", () => {
+    const items = [];
+    addLine(items, { id: 3, name: "Saree", price: 2000, sizes: [] });
+    addLine(items, { id: 3, name: "Saree", price: 2000, sizes: [] });
+    assert.equal(items.length, 1);
+    assert.equal(items[0].size, "");
+    assert.equal(items[0].quantity, 2);
+  });
+
+  it("changes a line's size, merging with an existing line of that size", () => {
+    const items = [];
+    addLine(items, { ...dress, size: "" });
+    addLine(items, { ...dress, size: "L" });
+    assert.equal(changeLineSize(items, 7, "", "M"), true);
+    assert.deepEqual(items.map((item) => item.size), ["M", "L"]);
+    assert.equal(changeLineSize(items, 7, "M", "L"), true);
+    assert.deepEqual(
+      items.map((item) => [item.size, item.quantity]),
+      [["L", 2]],
+    );
+    assert.equal(changeLineSize(items, 7, "XS", "L"), false);
+  });
+
+  it("refuses a merge above the quantity limit", () => {
+    const items = [
+      { id: 7, size: "M", quantity: 60 },
+      { id: 7, size: "L", quantity: 60 },
+    ];
+    assert.equal(changeLineSize(items, 7, "M", "L"), false);
+    assert.equal(items.length, 2);
+  });
+
+  it("records the offered sizes on every line of a product", () => {
+    const items = [
+      { id: 7, size: "M", quantity: 1 },
+      { id: 7, size: "L", quantity: 1 },
+      { id: 8, size: "", quantity: 1 },
+    ];
+    assert.equal(setOfferedSizes(items, 7, ["M", "L", "XL"]), true);
+    assert.deepEqual(items[0].sizes, ["M", "L", "XL"]);
+    assert.deepEqual(items[1].sizes, ["M", "L", "XL"]);
+    assert.equal(items[2].sizes, undefined);
+    assert.equal(setOfferedSizes(items, 99, ["S"]), false);
   });
 });

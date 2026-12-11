@@ -9,7 +9,16 @@ datasource db {
 
 enum UserRole {
   CUSTOMER
+  // Full store administrator (existing accounts). Cannot manage the team,
+  // global settings or the full audit log.
   ADMIN
+  // Exactly one account (enforced by a database trigger). Full control.
+  SUPER_ADMIN
+  PRODUCT_MANAGER
+  ORDER_MANAGER
+  CUSTOMER_SUPPORT
+  MARKETING_MANAGER
+  REPORTS_MANAGER
 }
 
 enum OrderStatus {
@@ -63,12 +72,36 @@ model User {
   passwordHash String
   role         UserRole @default(CUSTOMER)
 
+  // Account setup / staff invitation link (one-time; SHA-256 hash only).
+  // The column names are historical: they hold setup tokens only.
   resetPasswordToken   String?
   resetPasswordExpires DateTime?
 
-  orders       Order[]
-  customOrders CustomOrder[]
-  styleStories StyleStory[]
+  // Customer "forgot password" link (one-time; SHA-256 hash only). Kept
+  // separate so a reset link never works as an invitation and a reset
+  // request never replaces or looks like a pending invitation.
+  passwordResetTokenHash String?   @unique
+  passwordResetExpiresAt DateTime?
+
+  // Suspended accounts cannot log in and their existing tokens stop working.
+  isActive     Boolean   @default(true)
+  // Extra permissions granted to a team member on top of their role.
+  permissions  String[]  @default([])
+  // Incremented to invalidate every token issued before the change.
+  tokenVersion Int       @default(0)
+  lastLoginAt  DateTime?
+
+  orders         Order[]
+  customOrders   CustomOrder[]
+  styleStories   StyleStory[]
+  activityLogs   AdminActivityLog[]
+  loginEvents    LoginEvent[]
+  stockMovements StockMovement[]
+  wishlistItems  WishlistItem[]
+  addresses      CustomerAddress[]
+
+  invitationsSent     AdminInvitation[] @relation("AdminInvitationInvitedBy")
+  invitationsAccepted AdminInvitation[] @relation("AdminInvitationAcceptedUser")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -81,13 +114,24 @@ model Product {
   price       Decimal @db.Decimal(10, 2)
   category    String
   subCategory String?
+  // Sizes this product is offered in (e.g. S, M, L or Free Size). Empty: no
+  // size choice. Stock is still per product, not per size.
+  sizes       String[] @default([])
+  // Optional product name in Telugu script, shown beside the English name.
+  teluguName  String?
   stock       Int     @default(0)
   isActive    Boolean @default(true)
 
-  images       ProductImage[]
-  videos       ProductVideo[]
-  orderItems   OrderItem[]
-  styleStories StyleStory[]
+  // Low stock: 0 < stock <= lowStockThreshold. Out of stock: stock = 0.
+  // Default 5 matches the threshold the admin used before it was per product.
+  lowStockThreshold Int @default(5)
+
+  images         ProductImage[]
+  videos         ProductVideo[]
+  orderItems     OrderItem[]
+  styleStories   StyleStory[]
+  stockMovements StockMovement[]
+  wishlistItems  WishlistItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -137,14 +181,24 @@ model Order {
   items   OrderItem[]
   payment Payment?
 
+  // Sent by the checkout page once per order attempt. A repeated submission
+  // with the same key returns the existing order instead of a duplicate.
+  idempotencyKey String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([userId, idempotencyKey])
 }
 
 model OrderItem {
   id       Int     @id @default(autoincrement())
   quantity Int
   price    Decimal @db.Decimal(10, 2)
+
+  // Size selected by the customer at checkout. Nullable so existing order
+  // items (created before sizes were stored) remain valid.
+  size String?
 
   orderId Int
   order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -255,16 +309,17 @@ model StyleStory {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
 model LargeCollectionImage {
   id Int @id @default(autoincrement())
 
-  url       String
-  publicId  String?
-  eyebrow   String?
-  title     String
-  subtitle  String?
-  altText   String?
-  link      String?
+  url      String
+  publicId String?
+  eyebrow  String?
+  title    String
+  subtitle String?
+  altText  String?
+  link     String?
 
   sortOrder Int     @default(0)
   isActive  Boolean @default(true)
@@ -291,4 +346,228 @@ model ContactMessage {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Audit trail of sensitive admin actions. Rows are never updated or deleted
+// by the application.
+model AdminActivityLog {
+  id Int @id @default(autoincrement())
+
+  actorId Int?
+  actor   User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  action     String
+  targetType String?
+  targetId   String?
+  details    Json?
+  ipAddress  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+// Login attempts for staff and customers (no passwords or tokens stored).
+model LoginEvent {
+  id Int @id @default(autoincrement())
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  email     String
+  success   Boolean
+  reason    String?
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+enum AdminInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  // Set when an expired pending invitation is replaced. Reads also treat a
+  // PENDING row past expiresAt as expired.
+  EXPIRED
+}
+
+// Staff invitations sent by the Super Admin. No account and no staff access
+// exist until the invitee accepts with the one-time link (only the SHA-256
+// hash of the token is stored). Database checks: SUPER_ADMIN and CUSTOMER can
+// never be invited, and at most one PENDING invitation exists per email
+// ("activeEmail" is unique, set only while PENDING).
+model AdminInvitation {
+  id Int @id @default(autoincrement())
+
+  // Lower-case, trimmed.
+  email       String
+  // Equals email while PENDING, otherwise NULL.
+  activeEmail String?  @unique
+  name        String
+  role        UserRole
+  // Extra permissions on top of the role (grantable ones only).
+  permissions String[] @default([])
+
+  tokenHash String                @unique
+  expiresAt DateTime
+  status    AdminInvitationStatus @default(PENDING)
+
+  invitedById    Int?
+  invitedBy      User? @relation("AdminInvitationInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedUserId Int?
+  acceptedUser   User? @relation("AdminInvitationAcceptedUser", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+
+  // True only when the current link was handed to the e-mail provider
+  // (Resend). An existing customer account can be upgraded only through an
+  // e-mailed link, never through the owner's copy-link fallback.
+  deliveredByEmail Boolean @default(false)
+
+  sendCount  Int       @default(1)
+  lastSentAt DateTime  @default(now())
+  acceptedAt DateTime?
+  revokedAt  DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([status, createdAt])
+}
+
+// ============================================================
+// INVENTORY
+// ============================================================
+
+enum StockMovementType {
+  // Manual changes by staff with inventory.manage
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+  // Automatic changes made by the order flow
+  ORDER_PLACED
+  ORDER_CANCELLED
+}
+
+// Append-only history of every stock change made through the inventory
+// screen or the order flow. Product.stock remains the only stock quantity.
+model StockMovement {
+  id Int @id @default(autoincrement())
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  type           StockMovementType
+  // Signed change: positive adds stock, negative removes it.
+  quantityChange Int
+  previousStock  Int
+  resultingStock Int
+  reason         String?
+
+  actorId Int?
+  actor   User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  orderId Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+}
+
+// ============================================================
+// CATEGORIES
+// ============================================================
+
+// Storefront metadata for the product categories. `name` is the value stored
+// in Product.category and is fixed; the rest is editable by staff.
+model Category {
+  id Int @id @default(autoincrement())
+
+  name          String  @unique
+  slug          String  @unique
+  displayName   String
+  teluguName    String?
+  description   String?
+  imageUrl      String?
+  imagePublicId String?
+  displayOrder  Int     @default(0)
+  isActive      Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// STORE SETTINGS (single row, id = 1)
+// ============================================================
+
+model StoreSettings {
+  id Int @id @default(1)
+
+  storeName        String?
+  storeDescription String?
+  logoUrl          String?
+  contactEmail     String?
+  contactPhone     String?
+  addressLine1     String?
+  addressLine2     String?
+  city             String?
+  state            String?
+  pinCode          String?
+  country          String?
+
+  // { days: { MON: { closed, open: "HH:MM", close: "HH:MM" }, ... } }
+  businessHours     Json?
+  temporarilyClosed Boolean @default(false)
+  closureMessage    String?
+
+  // When false, checkout refuses new orders (existing orders are unaffected).
+  acceptingOrders     Boolean @default(true)
+  ordersPausedMessage String?
+
+  updatedById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// A customer's saved product. One row per customer and product.
+model WishlistItem {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId, createdAt])
+}
+
+// A customer's saved delivery address (up to 10). At most one is the default.
+model CustomerAddress {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  label      String?
+  fullName   String
+  phone      String
+  address    String
+  city       String
+  state      String
+  postalCode String
+  isDefault  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

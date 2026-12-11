@@ -53,7 +53,8 @@ describe("catalog service", () => {
     const products = await catalog.getProducts();
 
     assert.equal(calls[0].path, "/products");
-    assert.equal(calls[0].options, undefined);
+    // Public read: no auth, and safe to retry while the backend wakes up.
+    assert.deepEqual(calls[0].options, { retries: 2 });
     assert.equal(products[0].id, 8);
     assert.equal(products[0].price, 2499.5);
     assert.equal(products[0].images[0].url, product.images[0].url);
@@ -140,6 +141,23 @@ describe("catalog service", () => {
     assert.equal(result.stock, 0);
     assert.deepEqual(result.images, []);
     assert.deepEqual(result.videos, []);
+  });
+
+  it("keeps only the sizes a product is offered in", async () => {
+    const { apiClient } = createApiMock([
+      [
+        { id: 1, name: "Dress", category: "Dresses", sizes: [" M ", "XL", "m"] },
+        { id: 2, name: "Saree", category: "Sarees", sizes: [] },
+        { id: 3, name: "Old", category: "Dresses" },
+      ],
+    ]);
+    const catalog = createCatalogService(apiClient);
+
+    const [dress, saree, old] = await catalog.getProducts();
+
+    assert.deepEqual(dress.sizes, ["M", "XL"]);
+    assert.deepEqual(saree.sizes, []);
+    assert.deepEqual(old.sizes, []);
   });
 
   it("deduplicates concurrent requests without caching completed results", async () => {

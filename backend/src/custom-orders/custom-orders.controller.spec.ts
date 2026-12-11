@@ -59,6 +59,23 @@ describe('CustomOrdersController', () => {
     expect(customOrdersService.createCustomOrder).toHaveBeenCalledWith(8, dto);
   });
 
+  it('passes the acting staff member and IP to the status update', async () => {
+    const request = {
+      user: { sub: 5 },
+      ip: '203.0.113.9',
+    } as unknown as Parameters<typeof controller.updateCustomOrderStatus>[0];
+
+    await controller.updateCustomOrderStatus(request, 21, {
+      status: 'ACCEPTED',
+    });
+
+    expect(customOrdersService.updateCustomOrderStatus).toHaveBeenCalledWith(
+      21,
+      'ACCEPTED',
+      { actorId: 5, ipAddress: '203.0.113.9' },
+    );
+  });
+
   it('requires ADMIN for administrative custom-order routes', () => {
     for (const handler of [
       CustomOrdersController.prototype.getAllCustomOrders,

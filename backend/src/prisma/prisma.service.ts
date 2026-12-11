@@ -1,11 +1,16 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationShutdown,
+  OnModuleInit,
+} from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
+import { assertSafeDatabaseUrl } from './database-url';
 
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnApplicationShutdown
 {
   constructor() {
     const connectionString = process.env.DATABASE_URL;
@@ -15,6 +20,8 @@ export class PrismaService
         'DATABASE_URL must be configured before starting the API.',
       );
     }
+
+    assertSafeDatabaseUrl(connectionString);
 
     const adapter = new PrismaPg({
       connectionString,
@@ -27,7 +34,11 @@ export class PrismaService
     await this.$connect();
   }
 
-  async onModuleDestroy() {
+  // Disconnect in onApplicationShutdown, not onModuleDestroy: Nest calls
+  // onModuleDestroy BEFORE it closes the HTTP server, so requests still in
+  // flight during a graceful shutdown would find the pool already closed.
+  // onApplicationShutdown runs after the server has drained.
+  async onApplicationShutdown() {
     await this.$disconnect();
   }
 }

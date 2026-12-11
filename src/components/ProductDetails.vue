@@ -1,14 +1,19 @@
-```vue
 <template>
   <main class="min-h-screen bg-white text-[#302525]">
     <!-- LOADING -->
     <section
       v-if="loading"
-      class="flex min-h-[70vh] items-center justify-center"
+      class="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center"
+      role="status"
+      aria-live="polite"
     >
       <div
         class="h-9 w-9 animate-spin rounded-full border-2 border-[#ead9d5] border-t-[#9b4056]"
       ></div>
+      <p v-if="slowLoading" class="mt-5 max-w-sm text-sm text-[#79676a]">
+        {{ SLOW_LOAD_MESSAGE }}
+      </p>
+      <span v-else class="sr-only">Loading product</span>
     </section>
 
     <!-- ERROR -->
@@ -26,7 +31,7 @@
         {{ error ? "Unable to load product" : "Product not found" }}
       </h1>
 
-      <p class="mt-3 text-sm text-[#79676a]">
+      <p class="mt-3 text-sm text-[#79676a]" :role="error ? 'alert' : undefined">
         {{
           error ||
           "This product may no longer be available."
@@ -150,11 +155,20 @@
               <h1 class="mt-3 font-serif text-3xl leading-tight sm:text-4xl">
                 {{ product.name }}
               </h1>
+              <p
+                v-if="product.teluguName"
+                lang="te"
+                class="mt-1 text-lg text-[#6f5357] sm:text-xl"
+              >
+                {{ product.teluguName }}
+              </p>
             </div>
 
             <button
               type="button"
               class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ded2cf] bg-white transition hover:border-[#9b4056]"
+              :aria-label="isInWishlist(product.id) ? 'Remove from wishlist' : 'Add to wishlist'"
+              :aria-pressed="isInWishlist(product.id)"
               @click="handleWishlist"
             >
               <svg
@@ -228,16 +242,18 @@
             </div>
           </div>
 
-          <!-- SIZE -->
-          <div class="border-b border-[#e8dfdc] py-6">
+          <!-- SIZE (only when this product is offered in sizes) -->
+          <div v-if="sizes.length" class="border-b border-[#e8dfdc] py-6">
             <div class="flex items-center justify-between">
               <p class="text-xs font-semibold uppercase tracking-[0.2em]">
                 Select Size
               </p>
 
               <button
+                v-if="sizeChart.length"
                 type="button"
                 class="text-xs font-medium text-[#9b4056] underline underline-offset-4"
+                :aria-expanded="showSizeGuide"
                 @click="showSizeGuide = !showSizeGuide"
               >
                 Size Guide
@@ -249,7 +265,8 @@
                 v-for="size in sizes"
                 :key="size"
                 type="button"
-                class="h-11 border text-sm transition"
+                class="h-11 border px-1 text-sm transition"
+                :aria-pressed="selectedSize === size"
                 :class="
                   selectedSize === size
                     ? 'border-[#302525] bg-[#302525] text-white'
@@ -266,7 +283,7 @@
             </p>
 
             <div
-              v-if="showSizeGuide"
+              v-if="showSizeGuide && sizeChart.length"
               class="mt-5 overflow-hidden border border-[#e8dfdc]"
             >
               <table class="w-full text-center text-xs">
@@ -415,6 +432,50 @@
         </div>
       </div>
     </section>
+
+    <!-- RELATED PRODUCTS (same category, from the database) -->
+    <section
+      v-if="product && relatedProducts.length"
+      class="mx-auto max-w-6xl px-4 pb-16 sm:px-8"
+      aria-labelledby="related-heading"
+    >
+      <h2
+        id="related-heading"
+        class="font-serif text-2xl text-[#302525] sm:text-3xl"
+      >
+        You may also like
+      </h2>
+      <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
+        <RouterLink
+          v-for="item in relatedProducts"
+          :key="item.id"
+          :to="`/product/${item.id}`"
+          class="group overflow-hidden rounded-[16px] border border-[#ead9d5] bg-white transition hover:shadow-[0_14px_34px_rgba(101,55,61,0.12)] sm:rounded-[22px]"
+        >
+          <div class="flex h-[160px] items-center justify-center bg-gradient-to-br from-[#f8e7e8] to-[#ead0d3] sm:h-[220px]">
+            <img
+              v-if="relatedImage(item)"
+              :src="relatedImage(item)"
+              :alt="item.name"
+              loading="lazy"
+              class="h-full w-full object-contain p-1.5"
+            />
+            <span v-else class="text-3xl text-[#9b4056]">✦</span>
+          </div>
+          <div class="px-2.5 py-2 sm:px-4 sm:py-3">
+            <p class="line-clamp-1 text-[13px] font-semibold text-[#352629] group-hover:text-[#9b4056] sm:text-base">
+              {{ item.name }}
+            </p>
+            <p v-if="item.teluguName" lang="te" class="line-clamp-1 text-[11px] text-[#6f5357] sm:text-sm">
+              {{ item.teluguName }}
+            </p>
+            <p class="mt-0.5 text-[13px] font-bold text-[#8f3b52] sm:text-base">
+              ₹{{ formatPrice(item.price) }}
+            </p>
+          </div>
+        </RouterLink>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -425,6 +486,12 @@ import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
 import { catalogService } from "../services/catalog.js";
 import { API_BASE_URL } from "../services/api.js";
+import {
+  SLOW_LOAD_MESSAGE,
+  SLOW_LOAD_NOTICE_MS,
+  describeProductLoadError,
+} from "../services/productLoadState.js";
+import { offeredSizes, sizeChartRows } from "../services/productSizes.js";
 
 /* ROUTER */
 
@@ -445,6 +512,8 @@ const API_URL = API_BASE_URL;
 const product = ref(null);
 const loading = ref(true);
 const error = ref("");
+const slowLoading = ref(false);
+let slowLoadingTimer;
 let loadRevision = 0;
 
 const activeImage = ref(0);
@@ -455,36 +524,12 @@ const deliveryMessage = ref("");
 const showSizeGuide = ref(false);
 const sizeError = ref(false);
 
-const sizes = ["S", "M", "L", "XL"];
+// Only the sizes this product is offered in (none for e.g. free-size items).
+const sizes = computed(() => offeredSizes(product.value));
 
 const colors = ["Default", "Black", "White", "Pink"];
 
-const sizeChart = [
-  {
-    size: "S",
-    bust: '34"',
-    waist: '28"',
-    hip: '36"',
-  },
-  {
-    size: "M",
-    bust: '36"',
-    waist: '30"',
-    hip: '38"',
-  },
-  {
-    size: "L",
-    bust: '38"',
-    waist: '32"',
-    hip: '40"',
-  },
-  {
-    size: "XL",
-    bust: '40"',
-    waist: '34"',
-    hip: '42"',
-  },
-];
+const sizeChart = computed(() => sizeChartRows(product.value));
 
 /* CATEGORY */
 
@@ -654,22 +699,64 @@ async function loadProduct(id = route.params.id) {
   const revision = ++loadRevision;
   loading.value = true;
   error.value = "";
+  slowLoading.value = false;
+  clearTimeout(slowLoadingTimer);
+  slowLoadingTimer = setTimeout(() => {
+    if (revision === loadRevision) slowLoading.value = true;
+  }, SLOW_LOAD_NOTICE_MS);
   product.value = null;
   activeImage.value = 0;
+  // A size chosen for the previous product may not exist on this one.
+  selectedSize.value = "";
+  sizeError.value = false;
+  showSizeGuide.value = false;
 
   try {
     const result = await catalogService.getProductById(id);
     if (revision !== loadRevision) return;
     product.value = result;
+    loadRelated(result, revision);
   } catch (err) {
     if (revision !== loadRevision) return;
-    error.value =
-      err?.message || "Please check your connection and try again.";
+    // 404: draft, deleted, or in a hidden category. Show "Product not found"
+    // instead of a connection error with a retry button.
+    const failure = describeProductLoadError(err);
+    if (failure.kind === "not-found") return;
+    error.value = failure.message;
   } finally {
     if (revision === loadRevision) {
+      clearTimeout(slowLoadingTimer);
+      slowLoading.value = false;
       loading.value = false;
     }
   }
+}
+
+/* RELATED PRODUCTS */
+
+const relatedProducts = ref([]);
+
+async function loadRelated(current, revision) {
+  relatedProducts.value = [];
+  if (!current?.category) return;
+  try {
+    const page = await catalogService.getProductsPage({
+      page: 1,
+      limit: 5,
+      category: current.category,
+    });
+    if (revision !== loadRevision) return;
+    relatedProducts.value = page.items
+      .filter((item) => item.id !== current.id)
+      .slice(0, 4);
+  } catch {
+    // Related products are optional; the product page still works.
+  }
+}
+
+function relatedImage(item) {
+  const first = item.images?.[0];
+  return (typeof first === "string" ? first : first?.url) || "";
 }
 
 /* PRICE */
@@ -688,7 +775,7 @@ function selectSize(size) {
 /* CART */
 
 function validateProduct() {
-  if (!selectedSize.value) {
+  if (sizes.value.length && !sizes.value.includes(selectedSize.value)) {
     sizeError.value = true;
     return false;
   }
@@ -748,7 +835,7 @@ function checkDelivery() {
 
 /* IMAGE ERROR */
 
-function handleImageError(index) {
+function handleImageError() {
   console.error("Unable to load product image");
 }
 
@@ -759,7 +846,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  clearTimeout(slowLoadingTimer);
   loadRevision += 1;
 });
 </script>
-```

@@ -476,8 +476,24 @@
                     class="mt-0.5 h-4 w-4 shrink-0 accent-[#ad3d5b]"
                   />
 
+                  <!-- Opens in a new tab so the form keeps what was typed. -->
                   <span>
-                    I agree to the MAAD Fashions terms and privacy policy.
+                    I agree to the MAAD Fashions
+                    <a
+                      href="/terms-and-conditions"
+                      target="_blank"
+                      rel="noopener"
+                      class="font-semibold text-[#ad3d5b] underline underline-offset-2"
+                      >terms</a
+                    >
+                    and
+                    <a
+                      href="/privacy-policy"
+                      target="_blank"
+                      rel="noopener"
+                      class="font-semibold text-[#ad3d5b] underline underline-offset-2"
+                      >privacy policy</a
+                    >.
                   </span>
                 </label>
 
@@ -510,7 +526,6 @@
         </section>
       </div>
     </main>
-    ```
   </div>
 </template>
 

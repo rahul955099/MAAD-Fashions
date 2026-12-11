@@ -3,7 +3,14 @@
 MAAD Fashions is a Vue 3/Vite storefront with a NestJS API and PostgreSQL
 database accessed through Prisma 7.
 
-## Local development
+## Run the complete website locally (recommended)
+
+See [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md). It sets up an
+isolated PostgreSQL + Redis with Docker and runs the full site at
+http://localhost:5173. Deployment preparation (not yet executed) is in
+[docs/DEPLOYMENT_PREPARATION.md](docs/DEPLOYMENT_PREPARATION.md).
+
+## Local development (manual)
 
 Install the frontend dependencies from the repository root:
 
@@ -13,11 +20,8 @@ npm run dev
 ```
 
 The storefront runs at `http://localhost:5173`. Local development falls back
-to `http://127.0.0.1:3000`. Production builds require `VITE_API_URL` to be set
-to the deployed API base URL; when it is missing, the build falls back to the
-placeholder `https://api-url-not-set.example.com` and logs a warning, and the
-storefront shows a console warning instead of connecting to a real API. Set
-`VITE_API_URL` in the deploy environment to remove the placeholder.
+to `http://127.0.0.1:3000`; production builds require `VITE_API_URL` to be set
+to the deployed API base URL.
 
 Install and run the API separately:
 
@@ -58,7 +62,8 @@ npm run build
 npm test -- --runInBand
 ```
 
-The backend `start` and `start:prod` scripts run `prisma migrate deploy` before
-starting the API. Review the intended database and migration state, and obtain
-explicit authorization before using either script. No database or migration
-commands are needed for the build and unit-test checks above.
+The backend `start` and `start:prod` scripts only start the API; they never
+change the database. Migrations are a separate, approved operation:
+`npm run db:migrate:deploy -- --confirm-database=<name> --backup-verified`
+(see `docs/PRODUCTION_DATABASE_SAFETY.md`). No database or migration commands
+are needed for the build and unit-test checks above.

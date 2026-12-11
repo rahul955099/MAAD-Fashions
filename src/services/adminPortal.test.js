@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ApiError, ApiNetworkError } from "./api.js";
-import { createAdminPortalService } from "./adminPortal.js";
+import {
+  CUSTOM_ORDER_NEXT_STATUSES,
+  CUSTOM_ORDER_STATUSES,
+  createAdminPortalService,
+  customOrderStatusChoices,
+} from "./adminPortal.js";
 
 const authentication = {
   restoreSession: async () => ({ status: "authenticated", hasToken: true }),
@@ -53,6 +58,43 @@ describe("admin portal service", () => {
     assert.deepEqual(await service.listCustomers(), [{ id: 2, name: "Customer" }]);
     assert.deepEqual(await service.listContacts(), [{ id: 3, message: "Hello" }]);
     assert.equal(calls.every((call) => call.options.auth.context === "admin"), true);
+  });
+
+  it("sends admin auth on body-less POST requests (suspend, reinvite)", async () => {
+    const { apiClient, calls } = createApiMock({ default: { id: 4 } });
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    await service.request("POST", "/admin/team/4/suspend");
+    await service.request("DELETE", "/admin/team/4");
+    await service.request("PATCH", "/admin/team/4", { role: "ORDER_MANAGER" });
+
+    assert.deepEqual(
+      calls.map((call) => [call.method, call.body, call.options?.auth?.token]),
+      [
+        ["POST", undefined, "admin-token"],
+        ["DELETE", undefined, "admin-token"],
+        ["PATCH", { role: "ORDER_MANAGER" }, "admin-token"],
+      ],
+    );
+  });
+
+  it("passes request options such as timeoutMs through, but never lets them replace admin auth", async () => {
+    const { apiClient, calls } = createApiMock({ default: "csv" });
+    const service = createAdminPortalService({ apiClient, authentication });
+
+    await service.request("GET", "/admin/reports/export", undefined, { timeoutMs: 120_000 });
+    await service.request("GET", "/admin/reports/export", undefined, {
+      timeoutMs: 5_000,
+      auth: { context: "customer", token: "other-token" },
+    });
+    await service.request("GET", "/admin/dashboard");
+
+    assert.deepEqual(calls[0].options, {
+      timeoutMs: 120_000,
+      auth: { context: "admin", token: "admin-token" },
+    });
+    assert.deepEqual(calls[1].options.auth, { context: "admin", token: "admin-token" });
+    assert.deepEqual(calls[2].options, { auth: { context: "admin", token: "admin-token" } });
   });
 
   it("loads and updates customer and order details", async () => {
@@ -190,5 +232,39 @@ describe("admin portal service", () => {
       service.listCustomers(),
       /could not be verified/,
     );
+  });
+});
+
+describe("custom order status rules", () => {
+  it("offers only the current status and the approved next steps", () => {
+    assert.deepEqual(customOrderStatusChoices("PENDING"), [
+      "PENDING",
+      "REVIEWING",
+      "CANCELLED",
+    ]);
+    assert.deepEqual(customOrderStatusChoices("accepted"), [
+      "ACCEPTED",
+      "IN_PROGRESS",
+      "CANCELLED",
+    ]);
+  });
+
+  it("keeps Completed and Cancelled final", () => {
+    assert.deepEqual(customOrderStatusChoices("COMPLETED"), ["COMPLETED"]);
+    assert.deepEqual(customOrderStatusChoices("CANCELLED"), ["CANCELLED"]);
+  });
+
+  it("covers every status and only known targets", () => {
+    assert.deepEqual(
+      Object.keys(CUSTOM_ORDER_NEXT_STATUSES).sort(),
+      [...CUSTOM_ORDER_STATUSES].sort(),
+    );
+    for (const next of Object.values(CUSTOM_ORDER_NEXT_STATUSES)) {
+      for (const status of next) assert.ok(CUSTOM_ORDER_STATUSES.includes(status));
+    }
+  });
+
+  it("returns nothing for an unknown status", () => {
+    assert.deepEqual(customOrderStatusChoices("SHIPPED"), []);
   });
 });

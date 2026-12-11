@@ -1,166 +1,6 @@
 <template>
   <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
-    <div
-      v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-[#302525]/30 lg:hidden"
-      @click="sidebarOpen = false"
-    ></div>
-
-    <aside
-      class="fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#ead9d8] bg-white transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-    >
-      <!-- BRAND -->
-      <div class="flex h-24 items-center border-b border-[#ead9d8] px-6">
-        <div>
-          <p class="font-serif text-2xl font-bold tracking-wide text-[#9b4056]">
-            MAAD
-          </p>
-
-          <p class="text-[9px] font-bold tracking-[0.4em] text-[#806d6d]">
-            FASHIONS
-          </p>
-
-          <div class="mt-1 flex items-center gap-2">
-            <span class="h-px w-5 bg-[#b83259]"></span>
-
-            <span
-              class="text-[8px] font-semibold tracking-[0.25em] text-[#b83259]"
-            >
-              ADMIN
-            </span>
-          </div>
-        </div>
-
-        <button
-          @click="sidebarOpen = false"
-          class="ml-auto flex h-9 w-9 items-center justify-center rounded-full text-xl text-[#806d6d] hover:bg-[#fff0f3] lg:hidden"
-        >
-          ×
-        </button>
-      </div>
-
-      <nav class="flex-1 overflow-y-auto px-4 py-7">
-        <p
-          class="mb-3 px-3 text-[10px] font-bold tracking-[0.3em] text-[#a18c90]"
-        >
-          OVERVIEW
-        </p>
-
-        <RouterLink
-          to="/admin/dashboard"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ⌂
-          </span>
-
-          Dashboard
-        </RouterLink>
-
-        <p
-          class="mb-3 mt-8 px-3 text-[10px] font-bold tracking-[0.3em] text-[#a18c90]"
-        >
-          STORE MANAGEMENT
-        </p>
-
-        <RouterLink
-          to="/admin/products"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ◇
-          </span>
-
-          Products
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/orders"
-          class="mb-2 flex items-center gap-3 rounded-xl bg-[#f8e6ea] px-4 py-3 text-sm font-semibold text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#b83259] text-white"
-          >
-            ▣
-          </span>
-
-          Orders
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/customers"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ♙
-          </span>
-
-          Customers
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/custom-orders"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ✦
-          </span>
-
-          Custom Orders
-        </RouterLink>
-
-        <div class="my-7 border-t border-[#ead9d8]"></div>
-
-        <p
-          class="mb-3 px-3 text-[10px] font-bold tracking-[0.3em] text-[#a18c90]"
-        >
-          WEBSITE
-        </p>
-
-        <RouterLink
-          to="/"
-          class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            ↗
-          </span>
-
-          View Store
-        </RouterLink>
-      </nav>
-
-      <div class="border-t border-[#ead9d8] p-4">
-        <button
-          @click="logout"
-          class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#806d6d] transition hover:bg-red-50 hover:text-red-600"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            ↪
-          </span>
-
-          Logout
-        </button>
-      </div>
-    </aside>
+    <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <div class="min-h-screen lg:pl-64">
       <header
@@ -229,7 +69,7 @@
             </div>
 
             <p class="mt-4 font-serif text-3xl font-semibold">
-              {{ orders.length }}
+              {{ totalOrders }}
             </p>
           </div>
 
@@ -309,6 +149,7 @@
             >
               <option value="All">All Order Status</option>
               <option value="Pending">Pending</option>
+              <option value="Confirmed">Confirmed</option>
               <option value="Processing">Processing</option>
               <option value="Shipped">Shipped</option>
               <option value="Delivered">Delivered</option>
@@ -343,7 +184,7 @@
             </div>
 
             <p class="text-xs text-[#9a8588]">
-              {{ filteredOrders.length }} orders
+              {{ pageInfo.total }} {{ pageInfo.total === 1 ? "order" : "orders" }}
             </p>
           </div>
 
@@ -463,6 +304,7 @@
                     class="flex-1 rounded-lg border border-[#ead9d8] bg-white px-2 py-2 text-xs font-semibold text-[#65575a] outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option>Pending</option>
+                    <option>Confirmed</option>
                     <option>Processing</option>
                     <option>Shipped</option>
                     <option>Delivered</option>
@@ -592,6 +434,7 @@
                         class="rounded-lg border border-[#ead9d8] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#9b4056] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option>Pending</option>
+                        <option>Confirmed</option>
                         <option>Processing</option>
                         <option>Shipped</option>
                         <option>Delivered</option>
@@ -630,6 +473,16 @@
               </table>
             </div>
           </template>
+
+          <div class="px-6 pb-5">
+            <AdminPagination
+              :page="pageInfo.page"
+              :total-pages="pageInfo.totalPages"
+              :total="pageInfo.total"
+              :disabled="loading"
+              @change="goToPage"
+            />
+          </div>
         </section>
 
         <footer
@@ -744,6 +597,9 @@
                     </p>
 
                     <p class="mt-1 text-xs text-[#9a8588]">
+                      <template v-if="item.size">
+                        Size: {{ item.size }} ·
+                      </template>
                       Quantity: {{ item.quantity }}
                     </p>
                   </div>
@@ -833,6 +689,7 @@
               class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm font-semibold outline-none focus:border-[#9b4056] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <option>Pending</option>
+              <option>Confirmed</option>
               <option>Processing</option>
               <option>Shipped</option>
               <option>Delivered</option>
@@ -853,13 +710,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
+import { computed, onMounted, ref, watch } from "vue";
+import AdminPagination from "../../components/admin/AdminPagination.vue";
 import { adminPortalService } from "../../services/adminPortal.js";
 import { API_BASE_URL } from "../../services/api.js";
 
-const router = useRouter();
 const API_URL = API_BASE_URL;
 
 const sidebarOpen = ref(false);
@@ -871,6 +727,10 @@ const selectedPayment = ref("All");
 const selectedOrder = ref(null);
 
 const orders = ref([]);
+// Orders are loaded one page at a time; search and filters run on the server.
+const PAGE_SIZE = 20;
+const pageInfo = ref({ page: 1, totalPages: 0, total: 0 });
+const statusCounts = ref({});
 const loading = ref(false);
 const errorMessage = ref("");
 const updatingOrderId = ref(null);
@@ -879,21 +739,6 @@ const updatingOrderId = ref(null);
 // AUTH
 // ============================================================
 
-function getToken() {
-  return authService.getToken("admin");
-}
-
-function getHeaders(token = getToken()) {
-  return {
-    "Content-Type": "application/json",
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-}
-
 // ============================================================
 // STATUS HELPERS
 // ============================================================
@@ -901,7 +746,7 @@ function getHeaders(token = getToken()) {
 function formatStatus(status) {
   const statusMap = {
     PENDING: "Pending",
-    CONFIRMED: "Processing",
+    CONFIRMED: "Confirmed",
     PROCESSING: "Processing",
     SHIPPED: "Shipped",
     DELIVERED: "Delivered",
@@ -920,6 +765,7 @@ function formatStatus(status) {
 function backendStatus(status) {
   const statusMap = {
     Pending: "PENDING",
+    Confirmed: "CONFIRMED",
     Processing: "PROCESSING",
     Shipped: "SHIPPED",
     Delivered: "DELIVERED",
@@ -1024,6 +870,8 @@ function formatOrder(order) {
 
     quantity: Number(item?.quantity || 1),
 
+    size: typeof item?.size === "string" ? item.size : "",
+
     price: Number(item?.price || 0),
 
     image: getImageUrl(item?.product?.images?.[0]?.url || ""),
@@ -1084,14 +932,46 @@ function formatOrder(order) {
 // FETCH ORDERS
 // ============================================================
 
-async function fetchOrders() {
-  loading.value = true;
+// Only the newest request may update the list (fast typing in the search box).
+let latestRequest = 0;
+
+async function fetchOrders({ page = pageInfo.value.page, quiet = false } = {}) {
+  const requestId = ++latestRequest;
+  if (!quiet) loading.value = true;
   errorMessage.value = "";
 
   try {
-    const data = await adminPortalService.listOrders();
-    orders.value = data.map(formatOrder);
+    const result = await adminPortalService.listOrdersPage({
+      page,
+      limit: PAGE_SIZE,
+      search: search.value.trim() || undefined,
+      status:
+        selectedStatus.value === "All"
+          ? undefined
+          : selectedStatus.value.toUpperCase(),
+      payment:
+        selectedPayment.value === "All"
+          ? undefined
+          : selectedPayment.value.toLowerCase(),
+    });
+    if (requestId !== latestRequest) return;
+
+    // A page past the end (for example after the last order on it changed
+    // status) falls back to the last page that exists.
+    if (result.items.length === 0 && result.page > 1 && result.totalPages > 0) {
+      await fetchOrders({ page: result.totalPages, quiet });
+      return;
+    }
+
+    orders.value = result.items.map(formatOrder);
+    pageInfo.value = {
+      page: result.page,
+      totalPages: result.totalPages,
+      total: result.total,
+    };
+    statusCounts.value = result.statusCounts;
   } catch (error) {
+    if (requestId !== latestRequest) return;
     console.error("Orders fetch error");
 
     errorMessage.value =
@@ -1100,51 +980,43 @@ async function fetchOrders() {
 
     orders.value = [];
   } finally {
-    loading.value = false;
+    if (requestId === latestRequest) loading.value = false;
   }
 }
+
+function goToPage(page) {
+  fetchOrders({ page });
+}
+
+// Filters: back to page 1. Search waits until typing pauses.
+let searchTimer;
+watch(search, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => fetchOrders({ page: 1 }), 300);
+});
+watch([selectedStatus, selectedPayment], () => fetchOrders({ page: 1 }));
 
 // ============================================================
 // FILTERED ORDERS
 // ============================================================
 
-const filteredOrders = computed(() => {
-  const searchText = search.value.trim().toLowerCase();
-
-  return orders.value.filter((order) => {
-    const matchesSearch =
-      !searchText ||
-      String(order.id).toLowerCase().includes(searchText) ||
-      String(order.customer).toLowerCase().includes(searchText) ||
-      String(order.email).toLowerCase().includes(searchText) ||
-      String(order.phone).toLowerCase().includes(searchText);
-
-    const matchesStatus =
-      selectedStatus.value === "All" || order.status === selectedStatus.value;
-
-    const matchesPayment =
-      selectedPayment.value === "All" ||
-      order.payment === selectedPayment.value;
-
-    return matchesSearch && matchesStatus && matchesPayment;
-  });
-});
+// The server already applied search and filters to this page.
+const filteredOrders = computed(() => orders.value);
 
 // ============================================================
 // STATISTICS
 // ============================================================
 
-const pendingOrders = computed(() => {
-  return orders.value.filter((order) => order.status === "Pending").length;
-});
+// Store-wide totals from the server (not just the visible page).
+const totalOrders = computed(() =>
+  Object.values(statusCounts.value).reduce((sum, count) => sum + count, 0),
+);
 
-const processingOrders = computed(() => {
-  return orders.value.filter((order) => order.status === "Processing").length;
-});
+const pendingOrders = computed(() => statusCounts.value.PENDING ?? 0);
 
-const completedOrders = computed(() => {
-  return orders.value.filter((order) => order.status === "Delivered").length;
-});
+const processingOrders = computed(() => statusCounts.value.PROCESSING ?? 0);
+
+const completedOrders = computed(() => statusCounts.value.DELIVERED ?? 0);
 
 // ============================================================
 // VIEW ORDER
@@ -1198,6 +1070,9 @@ async function updateOrderStatus(order) {
     ) {
       selectedOrder.value = formattedOrder;
     }
+
+    // Refresh the summary cards and the current page without a spinner.
+    await fetchOrders({ quiet: true });
   } catch (error) {
     console.error("Order status update error");
 
@@ -1226,6 +1101,8 @@ async function updateOrderStatus(order) {
 function orderStatusClass(status) {
   const classes = {
     Pending: "bg-amber-50 text-amber-700",
+
+    Confirmed: "bg-sky-50 text-sky-700",
 
     Processing: "bg-blue-50 text-blue-700",
 
@@ -1275,16 +1152,12 @@ function paymentClass(payment) {
 // LOGOUT
 // ============================================================
 
-function logout() {
-  authService.logout("admin");
-  router.push("/admin");
-}
 
 // ============================================================
 // INITIAL LOAD
 // ============================================================
 
 onMounted(() => {
-  fetchOrders();
+  fetchOrders({ page: 1 });
 });
 </script>

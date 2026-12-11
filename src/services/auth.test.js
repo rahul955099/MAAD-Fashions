@@ -478,6 +478,54 @@ describe("authentication service", () => {
     assert.equal(sessionStorage.getItem("user"), null);
   });
 
+  it("admin logoutEverywhere clears this device first, then asks the server to end other sessions", async () => {
+    const { auth, calls, localStorage } = createService(
+      [jsonResponse({ message: "Signed out on all devices.", allDevices: true })],
+      {
+        local: {
+          accessToken: "customer-token",
+          adminAccessToken: "admin-token",
+          adminUser: JSON.stringify(adminProfile),
+          adminLoggedIn: "true",
+        },
+      },
+    );
+
+    const pending = auth.logoutEverywhere("admin");
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(await pending, true);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/logout");
+    assert.equal(calls[0].options.method, "POST");
+    assert.equal(
+      new Headers(calls[0].options.headers).get("Authorization"),
+      "Bearer admin-token",
+    );
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+  });
+
+  it("admin logoutEverywhere still signs out locally when the server is unreachable", async () => {
+    const { auth, localStorage } = createService([new TypeError("offline")], {
+      local: {
+        adminAccessToken: "admin-token",
+        adminUser: JSON.stringify(adminProfile),
+        adminLoggedIn: "true",
+      },
+    });
+
+    assert.equal(await auth.logoutEverywhere("admin"), false);
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(auth.isAuthenticated("admin"), false);
+  });
+
+  it("logoutEverywhere without a session makes no request", async () => {
+    const { auth, calls } = createService([]);
+
+    assert.equal(await auth.logoutEverywhere("admin"), false);
+    assert.equal(calls.length, 0);
+  });
+
   it("admin logout preserves the customer session", () => {
     const { auth, localStorage, sessionStorage } = createService([], {
       local: {
@@ -742,5 +790,65 @@ describe("authentication service", () => {
       },
     );
     assert.equal(auth.state.admin.user, null);
+  });
+
+  it("lets every staff role sign in to the admin area but never a customer", async () => {
+    for (const role of ["SUPER_ADMIN", "PRODUCT_MANAGER", "REPORTS_MANAGER"]) {
+      const profile = { ...adminProfile, role, permissions: ["dashboard.view"] };
+      const { auth } = createService([
+        jsonResponse({ accessToken: `${role}-token`, user: profile }),
+      ]);
+      const user = await auth.loginAdmin({
+        email: "team@example.test",
+        password: "Password123",
+      });
+      assert.equal(user.role, role);
+    }
+
+    const { auth } = createService([
+      jsonResponse({ accessToken: "customer-token", user: customerProfile }),
+    ]);
+    await assert.rejects(
+      auth.loginAdmin({ email: "c@example.test", password: "Password123" }),
+      /valid administrator session/,
+    );
+  });
+
+  it("sends staff without the route permission to the access-denied page", async () => {
+    const productManager = {
+      ...adminProfile,
+      role: "PRODUCT_MANAGER",
+      permissions: ["dashboard.view", "products.manage"],
+    };
+    const stored = {
+      local: {
+        adminAccessToken: "pm-token",
+        adminUser: JSON.stringify(productManager),
+      },
+    };
+
+    const allowed = createService([jsonResponse(productManager)], stored);
+    assert.equal(
+      await authorizeRoute(
+        {
+          meta: { requiresAdmin: true, permission: "products.manage" },
+          fullPath: "/admin/products",
+        },
+        allowed.auth,
+      ),
+      true,
+    );
+
+    const denied = createService([jsonResponse(productManager)], stored);
+    assert.deepEqual(
+      await authorizeRoute(
+        {
+          meta: { requiresAdmin: true, permission: "team.manage" },
+          fullPath: "/admin/team",
+        },
+        denied.auth,
+      ),
+      { name: "AdminForbidden", query: { from: "/admin/team" } },
+    );
   });
 });

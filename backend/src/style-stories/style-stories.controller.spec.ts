@@ -10,6 +10,7 @@ import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { CreateStyleStoryDto } from './dto/create-style-story.dto';
 import { StyleStoriesController } from './style-stories.controller';
 import { StyleStoriesService } from './style-stories.service';
+import { AuditService } from '../audit/audit.service';
 
 describe('StyleStoriesController authorization', () => {
   let controller: StyleStoriesController;
@@ -24,7 +25,10 @@ describe('StyleStoriesController authorization', () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [StyleStoriesController],
-      providers: [{ provide: StyleStoriesService, useValue: service }],
+      providers: [
+        { provide: StyleStoriesService, useValue: service },
+        { provide: AuditService, useValue: { record: jest.fn() } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })

@@ -1,4 +1,3 @@
-```vue
 <template>
   <section class="bg-[#fffaf8] py-16 sm:py-20">
     <div class="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
@@ -384,7 +383,7 @@ const loadStories = async () => {
     const data = await response.json();
 
     stories.value = Array.isArray(data) ? data : [];
-  } catch (error) {
+  } catch {
     console.error("Style Stories error");
 
     stories.value = [];
