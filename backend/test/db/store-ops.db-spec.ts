@@ -18,6 +18,7 @@ import type { App } from 'supertest/types';
 
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app-setup';
+import { GRANTABLE_PERMISSIONS } from '../../src/auth/permissions';
 import { Prisma } from '../../src/generated/prisma/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
@@ -126,7 +127,11 @@ describe('Step C store operations (maad_local_test)', () => {
     }
     await signFor('super', superAdmin.id);
 
-    await staff('admin', 'ADMIN');
+    // ADMIN has only dashboard.view by default; this one was granted every
+    // grantable module explicitly by the owner.
+    await staff('admin', 'ADMIN', [...GRANTABLE_PERMISSIONS]);
+    // An ADMIN with no extra grants: dashboard only.
+    await staff('plainAdmin', 'ADMIN');
     await staff('pm', 'PRODUCT_MANAGER');
     await staff('om', 'ORDER_MANAGER');
     await staff('mm', 'MARKETING_MANAGER');
@@ -338,12 +343,15 @@ describe('Step C store operations (maad_local_test)', () => {
         ['pm', 'inventorySummary', 200],
         ['pm', 'movements', 200],
         ['admin', 'inventory', 200],
+        ['plainAdmin', 'inventory', 403],
+        ['plainAdmin', 'inventorySummary', 403],
         ['om', 'inventory', 403],
         ['mm', 'inventory', 403],
         ['rm', 'inventorySummary', 403],
         // products.manage
         ['pm', 'categories', 200],
         ['admin', 'categories', 200],
+        ['plainAdmin', 'categories', 403],
         ['om', 'categories', 403],
         ['rm', 'categories', 403],
         // reports.view
@@ -351,12 +359,15 @@ describe('Step C store operations (maad_local_test)', () => {
         ['rm', 'reportsCsv', 200],
         ['reportsOnly', 'reports', 200],
         ['admin', 'reports', 200],
+        ['plainAdmin', 'reports', 403],
+        ['plainAdmin', 'reportsCsv', 403],
         ['pm', 'reports', 403],
         ['om', 'reports', 403],
         ['mm', 'reportsCsv', 403],
         // settings.manage - Super Admin only
         ['super', 'settings', 200],
         ['admin', 'settings', 403],
+        ['plainAdmin', 'settings', 403],
         ['sneaky', 'settings', 403],
         ['pm', 'settings', 403],
         ['rm', 'settings', 403],

@@ -413,6 +413,7 @@ export const ModelName = {
   ContactMessage: 'ContactMessage',
   AdminActivityLog: 'AdminActivityLog',
   LoginEvent: 'LoginEvent',
+  AdminInvitation: 'AdminInvitation',
   StockMovement: 'StockMovement',
   Category: 'Category',
   StoreSettings: 'StoreSettings',
@@ -433,7 +434,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "product" | "productImage" | "productVideo" | "order" | "orderItem" | "payment" | "customOrder" | "customOrderImage" | "stall" | "carouselImage" | "styleStory" | "largeCollectionImage" | "contactMessage" | "adminActivityLog" | "loginEvent" | "stockMovement" | "category" | "storeSettings" | "wishlistItem" | "customerAddress"
+    modelProps: "user" | "product" | "productImage" | "productVideo" | "order" | "orderItem" | "payment" | "customOrder" | "customOrderImage" | "stall" | "carouselImage" | "styleStory" | "largeCollectionImage" | "contactMessage" | "adminActivityLog" | "loginEvent" | "adminInvitation" | "stockMovement" | "category" | "storeSettings" | "wishlistItem" | "customerAddress"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1621,6 +1622,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    AdminInvitation: {
+      payload: Prisma.$AdminInvitationPayload<ExtArgs>
+      fields: Prisma.AdminInvitationFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AdminInvitationFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AdminInvitationFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>
+        }
+        findFirst: {
+          args: Prisma.AdminInvitationFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AdminInvitationFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>
+        }
+        findMany: {
+          args: Prisma.AdminInvitationFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>[]
+        }
+        create: {
+          args: Prisma.AdminInvitationCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>
+        }
+        createMany: {
+          args: Prisma.AdminInvitationCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AdminInvitationCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>[]
+        }
+        delete: {
+          args: Prisma.AdminInvitationDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>
+        }
+        update: {
+          args: Prisma.AdminInvitationUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>
+        }
+        deleteMany: {
+          args: Prisma.AdminInvitationDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AdminInvitationUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AdminInvitationUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>[]
+        }
+        upsert: {
+          args: Prisma.AdminInvitationUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AdminInvitationPayload>
+        }
+        aggregate: {
+          args: Prisma.AdminInvitationAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAdminInvitation>
+        }
+        groupBy: {
+          args: Prisma.AdminInvitationGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AdminInvitationGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AdminInvitationCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AdminInvitationCountAggregateOutputType> | number
+        }
+      }
+    }
     StockMovement: {
       payload: Prisma.$StockMovementPayload<ExtArgs>
       fields: Prisma.StockMovementFieldRefs
@@ -2276,6 +2351,29 @@ export const LoginEventScalarFieldEnum = {
 export type LoginEventScalarFieldEnum = (typeof LoginEventScalarFieldEnum)[keyof typeof LoginEventScalarFieldEnum]
 
 
+export const AdminInvitationScalarFieldEnum = {
+  id: 'id',
+  email: 'email',
+  activeEmail: 'activeEmail',
+  name: 'name',
+  role: 'role',
+  permissions: 'permissions',
+  tokenHash: 'tokenHash',
+  expiresAt: 'expiresAt',
+  status: 'status',
+  invitedById: 'invitedById',
+  acceptedUserId: 'acceptedUserId',
+  deliveredByEmail: 'deliveredByEmail',
+  sendCount: 'sendCount',
+  lastSentAt: 'lastSentAt',
+  acceptedAt: 'acceptedAt',
+  revokedAt: 'revokedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type AdminInvitationScalarFieldEnum = (typeof AdminInvitationScalarFieldEnum)[keyof typeof AdminInvitationScalarFieldEnum]
+
+
 export const StockMovementScalarFieldEnum = {
   id: 'id',
   productId: 'productId',
@@ -2601,6 +2699,20 @@ export type ListEnumContactMessageStatusFieldRefInput<$PrismaModel> = FieldRefIn
 
 
 /**
+ * Reference to a field of type 'AdminInvitationStatus'
+ */
+export type EnumAdminInvitationStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AdminInvitationStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'AdminInvitationStatus[]'
+ */
+export type ListEnumAdminInvitationStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AdminInvitationStatus[]'>
+    
+
+
+/**
  * Reference to a field of type 'StockMovementType'
  */
 export type EnumStockMovementTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StockMovementType'>
@@ -2794,6 +2906,7 @@ export type GlobalOmitConfig = {
   contactMessage?: Prisma.ContactMessageOmit
   adminActivityLog?: Prisma.AdminActivityLogOmit
   loginEvent?: Prisma.LoginEventOmit
+  adminInvitation?: Prisma.AdminInvitationOmit
   stockMovement?: Prisma.StockMovementOmit
   category?: Prisma.CategoryOmit
   storeSettings?: Prisma.StoreSettingsOmit

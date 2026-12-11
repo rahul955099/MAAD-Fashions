@@ -7,7 +7,9 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 import {
   ASSIGNABLE_TEAM_ROLES,
@@ -40,6 +42,26 @@ export class InviteTeamMemberDto {
   @ArrayMaxSize(20)
   @IsIn(GRANTABLE_PERMISSIONS, { each: true })
   permissions?: string[];
+}
+
+/** One-time invitation token (32 random bytes, base64url). */
+export class InvitationTokenDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{43}$/, { message: 'Invalid invitation link.' })
+  token: string;
+}
+
+/** Same password rules as account setup (complete-setup.dto.ts). */
+export class AcceptInvitationDto extends InvitationTokenDto {
+  @IsNotEmpty()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(72)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, {
+    message:
+      'Password must include uppercase, lowercase, and numeric characters.',
+  })
+  password: string;
 }
 
 export class UpdateTeamMemberDto {

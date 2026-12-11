@@ -3,8 +3,10 @@ import { AuthModule } from '../auth/auth.module';
 import {
   AdminTeamController,
   AuditLogController,
+  InvitationAcceptanceController,
   LoginHistoryController,
 } from './admin-team.controller';
+import { AdminInvitationService } from './admin-invitation.service';
 import { AdminTeamService } from './admin-team.service';
 
 @Module({
@@ -13,7 +15,8 @@ import { AdminTeamService } from './admin-team.service';
     AdminTeamController,
     AuditLogController,
     LoginHistoryController,
+    InvitationAcceptanceController,
   ],
-  providers: [AdminTeamService],
+  providers: [AdminTeamService, AdminInvitationService],
 })
 export class AdminTeamModule {}

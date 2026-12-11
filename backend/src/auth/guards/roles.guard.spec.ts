@@ -4,7 +4,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';
-import { PERMISSIONS, effectivePermissions } from '../permissions';
+import {
+  GRANTABLE_PERMISSIONS,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  effectivePermissions,
+} from '../permissions';
 import { RolesGuard } from './roles.guard';
 
 describe('RolesGuard', () => {
@@ -50,10 +55,12 @@ describe('RolesGuard', () => {
     expect(allows('CUSTOMER')).toBe(true);
   });
 
-  it('keeps unannotated staff routes for full admins only (safe by default)', () => {
+  it('keeps unannotated staff routes for the Super Admin only (safe by default)', () => {
     metadata[ROLES_KEY] = ['ADMIN'];
-    expect(allows('ADMIN')).toBe(true);
     expect(allows('SUPER_ADMIN')).toBe(true);
+    // ADMIN holds only explicitly granted permissions, even with every grant.
+    forbids('ADMIN');
+    forbids('ADMIN', [...GRANTABLE_PERMISSIONS]);
     forbids('PRODUCT_MANAGER');
     forbids('ORDER_MANAGER');
     forbids('CUSTOMER');
@@ -63,7 +70,9 @@ describe('RolesGuard', () => {
     metadata[ROLES_KEY] = ['ADMIN'];
     metadata[PERMISSIONS_KEY] = [PERMISSIONS.PRODUCTS_MANAGE];
     expect(allows('PRODUCT_MANAGER')).toBe(true);
-    expect(allows('ADMIN')).toBe(true);
+    // ADMIN without an explicit grant is refused; with the grant it is allowed.
+    forbids('ADMIN');
+    expect(allows('ADMIN', [PERMISSIONS.PRODUCTS_MANAGE])).toBe(true);
     forbids('ORDER_MANAGER');
     forbids('CUSTOMER_SUPPORT');
     forbids('CUSTOMER');
@@ -99,5 +108,19 @@ describe('RolesGuard', () => {
     metadata[ROLES_KEY] = ['SUPER_ADMIN'];
     expect(allows('SUPER_ADMIN')).toBe(true);
     forbids('ADMIN');
+  });
+
+  it('gives ADMIN only the dashboard by default, nothing unassigned', () => {
+    expect(ROLE_PERMISSIONS.ADMIN).toEqual([PERMISSIONS.DASHBOARD_VIEW]);
+    expect(effectivePermissions('ADMIN')).toEqual([PERMISSIONS.DASHBOARD_VIEW]);
+    metadata[ROLES_KEY] = ['ADMIN'];
+    for (const permission of GRANTABLE_PERMISSIONS.filter(
+      (p) => p !== PERMISSIONS.DASHBOARD_VIEW,
+    )) {
+      metadata[PERMISSIONS_KEY] = [permission];
+      forbids('ADMIN');
+      expect(allows('ADMIN', [permission])).toBe(true);
+      expect(allows('SUPER_ADMIN')).toBe(true);
+    }
   });
 });

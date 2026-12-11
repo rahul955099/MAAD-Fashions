@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -11,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
@@ -22,10 +24,36 @@ import {
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { PERMISSIONS } from '../auth/permissions';
 import type { RawQueryValue } from '../common/pagination';
-import { InviteTeamMemberDto, UpdateTeamMemberDto } from './admin-team.dto';
+import {
+  AcceptInvitationDto,
+  InvitationTokenDto,
+  InviteTeamMemberDto,
+  UpdateTeamMemberDto,
+} from './admin-team.dto';
+import { AdminInvitationService } from './admin-invitation.service';
 import { AdminTeamService } from './admin-team.service';
 
 type StaffRequest = Request & { user: AuthenticatedUserPayload };
+
+// Public, token-based: the invitee has no account (or only a customer
+// account) yet. Rate limited; the token travels in the POST body only.
+@Controller('auth/invitation')
+@UseGuards(ThrottlerGuard)
+export class InvitationAcceptanceController {
+  constructor(private readonly invitations: AdminInvitationService) {}
+
+  @Post('preview')
+  @HttpCode(200)
+  preview(@Body() dto: InvitationTokenDto) {
+    return this.invitations.preview(dto.token);
+  }
+
+  @Post('accept')
+  @HttpCode(200)
+  accept(@Req() req: Request, @Body() dto: AcceptInvitationDto) {
+    return this.invitations.accept(dto.token, dto.password, req.ip);
+  }
+}
 
 // TEAM_MANAGE is held only by SUPER_ADMIN and can never be granted.
 @Controller('admin/team')
@@ -33,7 +61,10 @@ type StaffRequest = Request & { user: AuthenticatedUserPayload };
 @Roles('ADMIN')
 @RequirePermissions(PERMISSIONS.TEAM_MANAGE)
 export class AdminTeamController {
-  constructor(private readonly team: AdminTeamService) {}
+  constructor(
+    private readonly team: AdminTeamService,
+    private readonly invitations: AdminInvitationService,
+  ) {}
 
   @Get('meta')
   meta() {
@@ -45,11 +76,38 @@ export class AdminTeamController {
     return this.team.list();
   }
 
+  // Invitations: no account is created or changed until the invitee
+  // accepts the e-mailed one-time link (see AdminInvitationService).
   @Post('invite')
+  @UseGuards(ThrottlerGuard)
   invite(@Req() req: StaffRequest, @Body() dto: InviteTeamMemberDto) {
-    return this.team.invite(req.user.sub, dto, req.ip);
+    return this.invitations.invite(req.user.sub, dto, req.ip);
   }
 
+  @Get('invitations')
+  listInvitations() {
+    return this.invitations.list();
+  }
+
+  @Post('invitations/:id/resend')
+  @UseGuards(ThrottlerGuard)
+  resendInvitation(
+    @Req() req: StaffRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.invitations.resend(req.user.sub, id, req.ip);
+  }
+
+  @Post('invitations/:id/revoke')
+  revokeInvitation(
+    @Req() req: StaffRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.invitations.revoke(req.user.sub, id, req.ip);
+  }
+
+  // New one-time setup link for an existing team member (e.g. a member
+  // invited before e-mail invitations existed, or who lost their password).
   @Post(':id/reinvite')
   reinvite(@Req() req: StaffRequest, @Param('id', ParseIntPipe) id: number) {
     return this.team.reissueInvite(req.user.sub, id, req.ip);

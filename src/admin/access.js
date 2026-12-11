@@ -111,7 +111,7 @@ export const ROLE_INFO = Object.freeze({
   },
   ADMIN: {
     label: "Administrator",
-    description: "Runs the whole store, but cannot manage the team or audit.",
+    description: "Dashboard only, plus the permissions you grant explicitly.",
   },
   PRODUCT_MANAGER: {
     label: "Product Manager",

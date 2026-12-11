@@ -52,6 +52,25 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     tokens[who] = (login.body as { accessToken: string }).accessToken;
   }
 
+  // Invitations: no account exists until the invitee accepts the link.
+  async function acceptAndLogin(
+    who: string,
+    email: string,
+    inviteToken: string,
+  ) {
+    passwords[who] = pw();
+    const accept = await request(server)
+      .post('/auth/invitation/accept')
+      .send({ token: inviteToken, password: passwords[who] });
+    expect(accept.status).toBe(200);
+
+    const login = await request(server)
+      .post('/auth/admin-login')
+      .send({ email, password: passwords[who] });
+    expect(login.status).toBe(201);
+    tokens[who] = (login.body as { accessToken: string }).accessToken;
+  }
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -147,10 +166,21 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
         .set(auth('super'))
         .send({ name: `Team ${who}`, email, role });
       expect(invite.status).toBe(201);
-      const body = invite.body as { member: Member; setupUrl: string };
-      members[who] = body.member;
-      expect(body.member.role).toBe(role);
-      await setupAndLogin(who, email, tokenFrom(body.setupUrl));
+      // E-mail is not configured in tests: the owner gets the link once.
+      const body = invite.body as {
+        invitation: { role: string; status: string };
+        emailSent: boolean;
+        setupUrl: string;
+      };
+      expect(body.invitation.role).toBe(role);
+      expect(body.invitation.status).toBe('PENDING');
+      expect(body.emailSent).toBe(false);
+      // Inviting creates no account.
+      expect(await prisma.user.count({ where: { email } })).toBe(0);
+      await acceptAndLogin(who, email, tokenFrom(body.setupUrl));
+      const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+      members[who] = { id: user.id, role: user.role };
+      expect(user.role).toBe(role);
     }
 
     // Grant the order manager an extra permission.
@@ -330,6 +360,7 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
               targetId: { in: Object.values(members).map((m) => String(m.id)) },
             },
             { action: { startsWith: 'SUPER_ADMIN_' } },
+            { actorId: { in: Object.values(members).map((m) => m.id) } },
           ],
         },
         select: { action: true },
@@ -337,9 +368,9 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     ).map((entry) => entry.action);
     for (const expected of [
       'SUPER_ADMIN_BOOTSTRAPPED',
-      'TEAM_MEMBER_INVITED',
-      'TEAM_MEMBER_ACCESS_CHANGED',
-      'TEAM_MEMBER_SUSPENDED',
+      'INVITATION_ACCEPTED',
+      'ADMIN_ROLE_CHANGED',
+      'ADMIN_SUSPENDED',
       'ACCOUNT_SETUP_COMPLETED',
     ]) {
       if (expected === 'SUPER_ADMIN_BOOTSTRAPPED') {
@@ -355,6 +386,11 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     expect(
       await prisma.adminActivityLog.count({
         where: { action: 'ACCOUNT_SETUP_COMPLETED' },
+      }),
+    ).toBeGreaterThan(0);
+    expect(
+      await prisma.adminActivityLog.count({
+        where: { action: 'INVITATION_CREATED' },
       }),
     ).toBeGreaterThan(0);
 
@@ -464,20 +500,20 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     }
 
     const filtered = await request(server)
-      .get('/admin/audit-logs?action=TEAM_MEMBER_INVITED&limit=50')
+      .get('/admin/audit-logs?action=INVITATION_CREATED&limit=50')
       .set(auth('super'));
     expect(filtered.status).toBe(200);
     const entries = (filtered.body as { items: { action: string }[] }).items;
     expect(entries.length).toBeGreaterThan(0);
     expect(
-      entries.every((entry) => entry.action === 'TEAM_MEMBER_INVITED'),
+      entries.every((entry) => entry.action === 'INVITATION_CREATED'),
     ).toBe(true);
 
     const options = await request(server)
       .get('/admin/audit-logs/filters')
       .set(auth('super'));
     expect((options.body as { actions: string[] }).actions).toContain(
-      'TEAM_MEMBER_INVITED',
+      'INVITATION_CREATED',
     );
 
     expect(

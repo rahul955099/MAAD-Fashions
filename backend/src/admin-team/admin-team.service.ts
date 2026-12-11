@@ -1,12 +1,9 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import {
   ASSIGNABLE_TEAM_ROLES,
@@ -99,72 +96,8 @@ export class AdminTeamService {
     return members.map(presentMember);
   }
 
-  async invite(
-    actorId: number,
-    input: {
-      name: string;
-      email: string;
-      role: string;
-      permissions?: string[];
-    },
-    ipAddress?: string,
-  ) {
-    const role = this.assertAssignableRole(input.role);
-    const permissions = this.normalizePermissions(input.permissions);
-    const setup = generateSetupToken(INVITE_VALID_MINUTES);
-
-    const existing = await this.prisma.user.findUnique({
-      where: { email: input.email },
-      select: { id: true, role: true },
-    });
-    if (existing && existing.role !== 'CUSTOMER') {
-      throw new ConflictException(
-        'This email already belongs to a team member.',
-      );
-    }
-
-    const data = {
-      role: role as UserRole,
-      permissions,
-      isActive: true,
-      resetPasswordToken: setup.tokenHash,
-      resetPasswordExpires: setup.expiresAt,
-    };
-
-    const member = existing
-      ? await this.prisma.user.update({
-          where: { id: existing.id },
-          data: { ...data, tokenVersion: { increment: 1 } },
-          select: MEMBER_SELECT,
-        })
-      : await this.prisma.user.create({
-          data: {
-            ...data,
-            name: input.name,
-            email: input.email,
-            // Unusable random password until the invitation is accepted.
-            passwordHash: await bcrypt.hash(
-              randomBytes(32).toString('hex'),
-              12,
-            ),
-          },
-          select: MEMBER_SELECT,
-        });
-
-    await this.audit.record(actorId, {
-      action: existing ? 'TEAM_MEMBER_PROMOTED' : 'TEAM_MEMBER_INVITED',
-      targetType: 'User',
-      targetId: member.id,
-      details: { email: member.email, role, permissions },
-      ipAddress,
-    });
-
-    return {
-      member: presentMember(member),
-      setupUrl: setupUrl(setup.token),
-      expiresAt: setup.expiresAt,
-    };
-  }
+  // Inviting new team members lives in AdminInvitationService: an
+  // invitation never creates or upgrades an account before acceptance.
 
   async reissueInvite(actorId: number, id: number, ipAddress?: string) {
     await this.findManageableMember(actorId, id);
@@ -217,7 +150,7 @@ export class AdminTeamService {
     });
 
     await this.audit.record(actorId, {
-      action: 'TEAM_MEMBER_ACCESS_CHANGED',
+      action: 'ADMIN_ROLE_CHANGED',
       targetType: 'User',
       targetId: id,
       details: {
@@ -242,7 +175,7 @@ export class AdminTeamService {
       select: MEMBER_SELECT,
     });
     await this.audit.record(actorId, {
-      action: isActive ? 'TEAM_MEMBER_REACTIVATED' : 'TEAM_MEMBER_SUSPENDED',
+      action: isActive ? 'ADMIN_REACTIVATED' : 'ADMIN_SUSPENDED',
       targetType: 'User',
       targetId: id,
       ipAddress,

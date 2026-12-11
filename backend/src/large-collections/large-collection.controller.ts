@@ -31,6 +31,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
+import { Audited } from '../audit/audited.decorator';
 
 @Controller('large-collections')
 export class LargeCollectionController {
@@ -94,6 +95,7 @@ export class LargeCollectionController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('LARGE_COLLECTION_IMAGE_CREATED', 'LargeCollectionImage')
   async createImage(@Body() body: CreateLargeCollectionImageDto) {
     return this.largeCollectionService.createImage(body);
   }
@@ -104,6 +106,7 @@ export class LargeCollectionController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('LARGE_COLLECTION_IMAGE_UPDATED', 'LargeCollectionImage')
   async updateImage(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateLargeCollectionImageDto,
@@ -117,6 +120,7 @@ export class LargeCollectionController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('LARGE_COLLECTION_IMAGE_DELETED', 'LargeCollectionImage')
   async deleteImage(@Param('id', ParseIntPipe) id: number) {
     return this.largeCollectionService.deleteImage(id);
   }

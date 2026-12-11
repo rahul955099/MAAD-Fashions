@@ -891,11 +891,33 @@ describe('Customer features and security (maad_local_test)', () => {
         email,
         role: 'PRODUCT_MANAGER',
       }).expect(201);
-      const setupToken = /#token=([A-Za-z0-9_-]{43})$/.exec(
+      const invitationToken = /#token=([A-Za-z0-9_-]{43})$/.exec(
         invite.body.setupUrl as string,
       )?.[1] as string;
+      expect(invitationToken).toBeDefined();
+      // An invitation token is not a setup or reset token.
+      await http('post', '/auth/complete-setup', undefined, {
+        token: invitationToken,
+        password: 'Setup1Password',
+      }).expect(400);
+      await http('post', '/auth/invitation/accept', undefined, {
+        token: invitationToken,
+        password: 'Invite1Password',
+      }).expect(200);
+      const memberId = (
+        await prisma.user.findUniqueOrThrow({ where: { email } })
+      ).id;
+
+      // The owner issues a one-time setup link for the existing member.
+      const reinvite = await http(
+        'post',
+        `/admin/team/${memberId}/reinvite`,
+        'super',
+      ).expect(201);
+      const setupToken = /#token=([A-Za-z0-9_-]{43})$/.exec(
+        reinvite.body.setupUrl as string,
+      )?.[1] as string;
       expect(setupToken).toBeDefined();
-      const memberId = invite.body.member.id as number;
       const setupHashBefore = (
         await prisma.user.findUniqueOrThrow({ where: { id: memberId } })
       ).resetPasswordToken;

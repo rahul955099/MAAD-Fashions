@@ -7,6 +7,7 @@ import { ProductsService } from './products.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
+import { AuditService } from '../audit/audit.service';
 
 describe('ProductsController', () => {
   let controller: ProductsController;
@@ -14,7 +15,10 @@ describe('ProductsController', () => {
   beforeEach(async () => {
     const builder = Test.createTestingModule({
       controllers: [ProductsController],
-      providers: [{ provide: ProductsService, useValue: {} }],
+      providers: [
+        { provide: ProductsService, useValue: {} },
+        { provide: AuditService, useValue: { record: jest.fn() } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })

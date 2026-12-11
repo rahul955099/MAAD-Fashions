@@ -67,6 +67,7 @@ export const ModelName = {
   ContactMessage: 'ContactMessage',
   AdminActivityLog: 'AdminActivityLog',
   LoginEvent: 'LoginEvent',
+  AdminInvitation: 'AdminInvitation',
   StockMovement: 'StockMovement',
   Category: 'Category',
   StoreSettings: 'StoreSettings',
@@ -334,6 +335,29 @@ export const LoginEventScalarFieldEnum = {
 } as const
 
 export type LoginEventScalarFieldEnum = (typeof LoginEventScalarFieldEnum)[keyof typeof LoginEventScalarFieldEnum]
+
+
+export const AdminInvitationScalarFieldEnum = {
+  id: 'id',
+  email: 'email',
+  activeEmail: 'activeEmail',
+  name: 'name',
+  role: 'role',
+  permissions: 'permissions',
+  tokenHash: 'tokenHash',
+  expiresAt: 'expiresAt',
+  status: 'status',
+  invitedById: 'invitedById',
+  acceptedUserId: 'acceptedUserId',
+  deliveredByEmail: 'deliveredByEmail',
+  sendCount: 'sendCount',
+  lastSentAt: 'lastSentAt',
+  acceptedAt: 'acceptedAt',
+  revokedAt: 'revokedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type AdminInvitationScalarFieldEnum = (typeof AdminInvitationScalarFieldEnum)[keyof typeof AdminInvitationScalarFieldEnum]
 
 
 export const StockMovementScalarFieldEnum = {

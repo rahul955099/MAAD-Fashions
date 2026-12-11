@@ -76,6 +76,22 @@ describe("admin access rules", () => {
     assert.equal(canAccess(null, null), false);
   });
 
+  it("shows a default ADMIN (dashboard.view only) nothing but the dashboard and profile", () => {
+    const admin = user("ADMIN", ["dashboard.view"]);
+    assert.deepEqual(labels(visibleNavigation(admin)), ["Dashboard", "My Profile"]);
+    for (const permission of Object.values(PERMISSIONS).filter((p) => p !== "dashboard.view")) {
+      assert.equal(canAccess(admin, permission), false, permission);
+    }
+    assert.equal(homePathFor(admin), "/admin/dashboard");
+  });
+
+  it("opens exactly the modules the owner granted to an ADMIN", () => {
+    const admin = user("ADMIN", ["dashboard.view", "orders.view"]);
+    assert.deepEqual(labels(visibleNavigation(admin)), ["Dashboard", "Orders", "Custom Orders", "My Profile"]);
+    assert.equal(canAccess(admin, "products.manage"), false);
+    assert.equal(canAccess(admin, "team.manage"), false);
+  });
+
   it("sends a user without the dashboard permission to their first page", () => {
     assert.equal(homePathFor(user("ORDER_MANAGER", ["orders.view"])), "/admin/orders");
     assert.equal(homePathFor(user("MARKETING_MANAGER", [])), "/admin/profile");

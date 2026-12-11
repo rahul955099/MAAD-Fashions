@@ -16,6 +16,7 @@ import type { App } from 'supertest/types';
 
 import { AdminTeamController } from '../admin-team/admin-team.controller';
 import { AdminTeamService } from '../admin-team/admin-team.service';
+import { AdminInvitationService } from '../admin-team/admin-invitation.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthController } from '../auth/auth.controller';
 import { AuthService } from '../auth/auth.service';
@@ -58,6 +59,7 @@ const teamService = {
   providers: [
     { provide: AuthService, useValue: authService },
     { provide: AdminTeamService, useValue: teamService },
+    { provide: AdminInvitationService, useValue: {} },
     { provide: AuditService, useValue: {} },
   ],
 })

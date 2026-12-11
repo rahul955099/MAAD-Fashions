@@ -54,6 +54,55 @@ export function readSetupToken(hash) {
   return SETUP_TOKEN_PATTERN.test(token) ? token : "";
 }
 
+function assertInvitationResult(value) {
+  const result = assertRecord(value, "Invitation");
+  assertRecord(result.invitation, "Invitation");
+  if (typeof result.emailSent !== "boolean") {
+    throw new TypeError("The invitation was not confirmed.");
+  }
+  if (!result.emailSent) {
+    // An existing account can only accept through a delivered e-mail, so the
+    // backend gives no copy link for it; never accept both at once.
+    const needsEmail = result.requiresEmailDelivery === true;
+    const hasLink = typeof result.setupUrl === "string";
+    if (needsEmail === hasLink) {
+      throw new TypeError("The invitation link is missing.");
+    }
+  }
+  return result;
+}
+
+const failureMessage = (reason, fallback) =>
+  (reason && (reason.serverMessage || reason.message)) || fallback;
+
+/**
+ * Loads the Team page data independently: members and roles are required,
+ * invitations are optional. An invitation failure never hides the members.
+ */
+export async function loadTeamPage(service) {
+  const [members, meta, invitations] = await Promise.allSettled([
+    service.listMembers(),
+    service.getMeta(),
+    service.listInvitations(),
+  ]);
+  const failed = [members, meta].find((r) => r.status === "rejected");
+  return {
+    members: members.status === "fulfilled" ? members.value : [],
+    meta: meta.status === "fulfilled" ? meta.value : null,
+    error: failed ? failureMessage(failed.reason, "Could not load the team.") : "",
+    invitations:
+      invitations.status === "fulfilled"
+        ? invitations.value.filter((i) => INVITATION_STATUSES.includes(i?.status))
+        : [],
+    invitationsError:
+      invitations.status === "rejected"
+        ? failureMessage(invitations.reason, "Could not load the invitations.")
+        : "",
+  };
+}
+
+export const INVITATION_STATUSES = ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"];
+
 export function buildInvitePayload(form) {
   const name = String(form?.name ?? "").trim();
   const email = String(form?.email ?? "").trim().toLowerCase();
@@ -102,17 +151,54 @@ export function createAdminTeamService({
       return assertArray(await request("GET", "/admin/team"), "Admin team");
     },
 
+    /**
+     * Creates an invitation. No account exists (and an existing customer
+     * account is unchanged) until the invitee accepts. When e-mail could not
+     * be sent the response carries a one-time `setupUrl` for the owner.
+     */
     async invite(form) {
-      const result = assertRecord(
+      return assertInvitationResult(
         await request("POST", "/admin/team/invite", buildInvitePayload(form)),
-        "Invitation",
       );
-      if (typeof result.setupUrl !== "string" || !result.member) {
-        throw new TypeError("The invitation was not confirmed.");
-      }
-      return result;
     },
 
+    async listInvitations() {
+      return assertArray(await request("GET", "/admin/team/invitations"), "Invitations");
+    },
+
+    async resendInvitation(id) {
+      return assertInvitationResult(
+        await request("POST", `/admin/team/invitations/${positiveId(id, "Invitation")}/resend`),
+      );
+    },
+
+    async revokeInvitation(id) {
+      return assertRecord(
+        await request("POST", `/admin/team/invitations/${positiveId(id, "Invitation")}/revoke`),
+        "Invitation",
+      );
+    },
+
+    /** Public: what an invitation link is for (email, role, permissions). */
+    async previewInvitation(token) {
+      if (!SETUP_TOKEN_PATTERN.test(token)) {
+        throw new Error("This invitation link is invalid. Ask the store owner for a new one.");
+      }
+      return assertRecord(
+        await apiClient.post("/auth/invitation/preview", { token }),
+        "Invitation",
+      );
+    },
+
+    /** Public: accepts the invitation and sets the password. */
+    async acceptInvitation(token, password) {
+      if (!SETUP_TOKEN_PATTERN.test(token)) {
+        throw new Error("This invitation link is invalid. Ask the store owner for a new one.");
+      }
+      return apiClient.post("/auth/invitation/accept", { token, password });
+    },
+
+    /** New one-time setup link for an existing team member. */
     async reinvite(id) {
       return assertRecord(
         await request("POST", `/admin/team/${positiveId(id, "Team member")}/reinvite`),

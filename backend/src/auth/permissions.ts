@@ -59,7 +59,9 @@ const P = PERMISSIONS;
 
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   SUPER_ADMIN: ALL_PERMISSIONS,
-  ADMIN: GRANTABLE_PERMISSIONS,
+  // Explicit-grant role: only the dashboard by default. The Super Admin adds
+  // every other permission individually (never the Super Admin-only ones).
+  ADMIN: [P.DASHBOARD_VIEW],
   PRODUCT_MANAGER: [P.DASHBOARD_VIEW, P.PRODUCTS_MANAGE, P.INVENTORY_MANAGE],
   ORDER_MANAGER: [
     P.DASHBOARD_VIEW,

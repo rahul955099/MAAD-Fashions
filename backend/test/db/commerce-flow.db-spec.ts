@@ -11,6 +11,7 @@ import type { App } from 'supertest/types';
 
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app-setup';
+import { GRANTABLE_PERMISSIONS } from '../../src/auth/permissions';
 import { getUploadsDirectory } from '../../src/media/local-media-storage';
 import { registerLocalMediaRoutes } from '../../src/media/local-media-storage';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -118,6 +119,8 @@ describe('MAAD commerce flow against PostgreSQL (maad_local_test)', () => {
         email: admin.email,
         passwordHash: await bcrypt.hash(admin.password, 12),
         role: 'ADMIN',
+        // ADMIN defaults to the dashboard only; modules are granted explicitly.
+        permissions: [...GRANTABLE_PERMISSIONS],
       },
     });
   });

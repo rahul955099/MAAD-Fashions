@@ -27,6 +27,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
+import { Audited } from '../audit/audited.decorator';
 
 type AuthenticatedRequest = Request & {
   user?: {
@@ -198,6 +199,7 @@ export class StyleStoriesController {
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch('admin/:id')
+  @Audited('STYLE_STORY_UPDATED', 'StyleStory')
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateStyleStoryStatusDto,
@@ -212,6 +214,7 @@ export class StyleStoriesController {
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete('admin/:id')
+  @Audited('STYLE_STORY_DELETED', 'StyleStory')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.styleStoriesService.remove(id);
   }

@@ -24,6 +24,7 @@ import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
 import { ProductInputDto, UpdateProductDto } from './dto/product-input.dto';
+import { Audited } from '../audit/audited.decorator';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -158,6 +159,7 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @Audited('STANDALONE_VIDEO_CREATED', 'StandaloneVideo')
   async createStandaloneVideo(@Body() data: CreateStandaloneVideoDto) {
     return this.productsService.createStandaloneVideo(data);
   }
@@ -169,6 +171,7 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @Audited('PRODUCT_CREATED', 'Product')
   async create(@Body() data: ProductInputDto) {
     return this.productsService.create(data);
   }
@@ -180,6 +183,7 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @Audited('PRODUCT_UPDATED', 'Product')
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() data: UpdateProductDto,
@@ -194,6 +198,7 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @Audited('STANDALONE_VIDEO_DELETED', 'StandaloneVideo')
   async removeStandaloneVideo(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.removeStandaloneVideo(id);
   }
@@ -205,6 +210,7 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @Audited('PRODUCT_DELETED', 'Product')
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);
   }

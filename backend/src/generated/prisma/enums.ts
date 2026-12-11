@@ -94,6 +94,16 @@ export const ContactMessageStatus = {
 export type ContactMessageStatus = (typeof ContactMessageStatus)[keyof typeof ContactMessageStatus]
 
 
+export const AdminInvitationStatus = {
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  REVOKED: 'REVOKED',
+  EXPIRED: 'EXPIRED'
+} as const
+
+export type AdminInvitationStatus = (typeof AdminInvitationStatus)[keyof typeof AdminInvitationStatus]
+
+
 export const StockMovementType = {
   STOCK_IN: 'STOCK_IN',
   STOCK_OUT: 'STOCK_OUT',

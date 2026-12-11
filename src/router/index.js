@@ -32,6 +32,7 @@ import ProductDetails from "../components/ProductDetails.vue";
 
 import Admin from "../pages/Admin.vue";
 const SetupAccount = () => import("../pages/Admin/SetupAccount.vue");
+const AcceptInvitation = () => import("../pages/Admin/AcceptInvitation.vue");
 const Overview = () => import("../pages/Admin/Overview.vue");
 const Storefront = () => import("../pages/Admin/Storefront.vue");
 const Team = () => import("../pages/Admin/Team.vue");
@@ -200,6 +201,12 @@ const router = createRouter({
       path: "/admin/setup-account",
       name: "AdminSetupAccount",
       component: SetupAccount,
+    },
+    {
+      // Public: the one-time token is in the #fragment (never sent to servers).
+      path: "/admin/accept-invitation",
+      name: "AdminAcceptInvitation",
+      component: AcceptInvitation,
     },
 
     /* ADMIN (every route is checked again by the backend on each API call) */

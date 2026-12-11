@@ -16,6 +16,7 @@ import { MailService } from '../mail/mail.service';
 import { CloudinaryService } from '../products/cloudinary.service';
 import { ProductsController } from '../products/products.controller';
 import { ProductsService } from '../products/products.service';
+import { AuditService } from '../audit/audit.service';
 
 // Test-only signing key; never used outside this in-memory test app.
 const TEST_JWT_SECRET = 'list-endpoint-test-secret-0123456789abcdef';
@@ -57,6 +58,7 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
         RolesGuard,
         { provide: PrismaService, useValue: prisma },
         { provide: CloudinaryService, useValue: {} },
+        { provide: AuditService, useValue: { record: jest.fn() } },
       ],
     }).compile();
 
@@ -85,7 +87,9 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
       model.count.mockResolvedValue(1);
     }
     prisma.category.findMany.mockResolvedValue([]);
-    // JwtAuthGuard re-reads the account: sub 1 = ADMIN, sub 2 = CUSTOMER.
+    // JwtAuthGuard re-reads the account: sub 1 = ADMIN with the list
+    // permissions granted explicitly (ADMIN has none by default), sub 2 =
+    // CUSTOMER.
     prisma.user.findUnique.mockImplementation(
       ({ where }: { where: { id: number } }) =>
         Promise.resolve({
@@ -95,7 +99,10 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
           role: where.id === 1 ? 'ADMIN' : 'CUSTOMER',
           isActive: true,
           tokenVersion: 0,
-          permissions: [],
+          permissions:
+            where.id === 1
+              ? ['orders.view', 'customers.view', 'products.manage']
+              : [],
         }),
     );
   });

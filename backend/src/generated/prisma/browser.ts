@@ -98,6 +98,11 @@ export type AdminActivityLog = Prisma.AdminActivityLogModel
  */
 export type LoginEvent = Prisma.LoginEventModel
 /**
+ * Model AdminInvitation
+ * 
+ */
+export type AdminInvitation = Prisma.AdminInvitationModel
+/**
  * Model StockMovement
  * 
  */

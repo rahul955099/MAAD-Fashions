@@ -33,6 +33,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
+import { Audited } from '../audit/audited.decorator';
 
 @Controller('carousel')
 export class CarouselController {
@@ -87,6 +88,7 @@ export class CarouselController {
       },
     }),
   )
+  @Audited('CAROUSEL_IMAGE_CREATED', 'CarouselImage')
   async uploadImage(
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body() body: CarouselImageFieldsDto,
@@ -109,6 +111,7 @@ export class CarouselController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('CAROUSEL_IMAGE_CREATED', 'CarouselImage')
   async createImage(@Body() body: CreateCarouselImageDto) {
     return this.carouselService.createImage(body);
   }
@@ -122,6 +125,7 @@ export class CarouselController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('CAROUSEL_IMAGE_UPDATED', 'CarouselImage')
   async updateImage(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateCarouselImageDto,
@@ -138,6 +142,7 @@ export class CarouselController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('CAROUSEL_IMAGE_DELETED', 'CarouselImage')
   async deleteImage(@Param('id', ParseIntPipe) id: number) {
     return this.carouselService.deleteImage(id);
   }

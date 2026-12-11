@@ -312,6 +312,8 @@ export type UserWhereInput = {
   stockMovements?: Prisma.StockMovementListRelationFilter
   wishlistItems?: Prisma.WishlistItemListRelationFilter
   addresses?: Prisma.CustomerAddressListRelationFilter
+  invitationsSent?: Prisma.AdminInvitationListRelationFilter
+  invitationsAccepted?: Prisma.AdminInvitationListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -339,6 +341,8 @@ export type UserOrderByWithRelationInput = {
   stockMovements?: Prisma.StockMovementOrderByRelationAggregateInput
   wishlistItems?: Prisma.WishlistItemOrderByRelationAggregateInput
   addresses?: Prisma.CustomerAddressOrderByRelationAggregateInput
+  invitationsSent?: Prisma.AdminInvitationOrderByRelationAggregateInput
+  invitationsAccepted?: Prisma.AdminInvitationOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -369,6 +373,8 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   stockMovements?: Prisma.StockMovementListRelationFilter
   wishlistItems?: Prisma.WishlistItemListRelationFilter
   addresses?: Prisma.CustomerAddressListRelationFilter
+  invitationsSent?: Prisma.AdminInvitationListRelationFilter
+  invitationsAccepted?: Prisma.AdminInvitationListRelationFilter
 }, "id" | "email" | "passwordResetTokenHash">
 
 export type UserOrderByWithAggregationInput = {
@@ -441,6 +447,8 @@ export type UserCreateInput = {
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -468,6 +476,8 @@ export type UserUncheckedCreateInput = {
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUpdateInput = {
@@ -494,6 +504,8 @@ export type UserUpdateInput = {
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -521,6 +533,8 @@ export type UserUncheckedUpdateInput = {
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -777,6 +791,38 @@ export type UserUpdateOneWithoutLoginEventsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutLoginEventsInput, Prisma.UserUpdateWithoutLoginEventsInput>, Prisma.UserUncheckedUpdateWithoutLoginEventsInput>
 }
 
+export type UserCreateNestedOneWithoutInvitationsSentInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutInvitationsSentInput, Prisma.UserUncheckedCreateWithoutInvitationsSentInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutInvitationsSentInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserCreateNestedOneWithoutInvitationsAcceptedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutInvitationsAcceptedInput, Prisma.UserUncheckedCreateWithoutInvitationsAcceptedInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutInvitationsAcceptedInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneWithoutInvitationsSentNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutInvitationsSentInput, Prisma.UserUncheckedCreateWithoutInvitationsSentInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutInvitationsSentInput
+  upsert?: Prisma.UserUpsertWithoutInvitationsSentInput
+  disconnect?: Prisma.UserWhereInput | boolean
+  delete?: Prisma.UserWhereInput | boolean
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutInvitationsSentInput, Prisma.UserUpdateWithoutInvitationsSentInput>, Prisma.UserUncheckedUpdateWithoutInvitationsSentInput>
+}
+
+export type UserUpdateOneWithoutInvitationsAcceptedNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutInvitationsAcceptedInput, Prisma.UserUncheckedCreateWithoutInvitationsAcceptedInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutInvitationsAcceptedInput
+  upsert?: Prisma.UserUpsertWithoutInvitationsAcceptedInput
+  disconnect?: Prisma.UserWhereInput | boolean
+  delete?: Prisma.UserWhereInput | boolean
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutInvitationsAcceptedInput, Prisma.UserUpdateWithoutInvitationsAcceptedInput>, Prisma.UserUncheckedUpdateWithoutInvitationsAcceptedInput>
+}
+
 export type UserCreateNestedOneWithoutStockMovementsInput = {
   create?: Prisma.XOR<Prisma.UserCreateWithoutStockMovementsInput, Prisma.UserUncheckedCreateWithoutStockMovementsInput>
   connectOrCreate?: Prisma.UserCreateOrConnectWithoutStockMovementsInput
@@ -844,6 +890,8 @@ export type UserCreateWithoutOrdersInput = {
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutOrdersInput = {
@@ -870,6 +918,8 @@ export type UserUncheckedCreateWithoutOrdersInput = {
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutOrdersInput = {
@@ -911,6 +961,8 @@ export type UserUpdateWithoutOrdersInput = {
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutOrdersInput = {
@@ -937,6 +989,8 @@ export type UserUncheckedUpdateWithoutOrdersInput = {
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateWithoutCustomOrdersInput = {
@@ -962,6 +1016,8 @@ export type UserCreateWithoutCustomOrdersInput = {
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutCustomOrdersInput = {
@@ -988,6 +1044,8 @@ export type UserUncheckedCreateWithoutCustomOrdersInput = {
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutCustomOrdersInput = {
@@ -1029,6 +1087,8 @@ export type UserUpdateWithoutCustomOrdersInput = {
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCustomOrdersInput = {
@@ -1055,6 +1115,8 @@ export type UserUncheckedUpdateWithoutCustomOrdersInput = {
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateWithoutStyleStoriesInput = {
@@ -1080,6 +1142,8 @@ export type UserCreateWithoutStyleStoriesInput = {
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutStyleStoriesInput = {
@@ -1106,6 +1170,8 @@ export type UserUncheckedCreateWithoutStyleStoriesInput = {
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutStyleStoriesInput = {
@@ -1147,6 +1213,8 @@ export type UserUpdateWithoutStyleStoriesInput = {
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutStyleStoriesInput = {
@@ -1173,6 +1241,8 @@ export type UserUncheckedUpdateWithoutStyleStoriesInput = {
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateWithoutActivityLogsInput = {
@@ -1198,6 +1268,8 @@ export type UserCreateWithoutActivityLogsInput = {
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutActivityLogsInput = {
@@ -1224,6 +1296,8 @@ export type UserUncheckedCreateWithoutActivityLogsInput = {
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutActivityLogsInput = {
@@ -1265,6 +1339,8 @@ export type UserUpdateWithoutActivityLogsInput = {
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutActivityLogsInput = {
@@ -1291,6 +1367,8 @@ export type UserUncheckedUpdateWithoutActivityLogsInput = {
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateWithoutLoginEventsInput = {
@@ -1316,6 +1394,8 @@ export type UserCreateWithoutLoginEventsInput = {
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutLoginEventsInput = {
@@ -1342,6 +1422,8 @@ export type UserUncheckedCreateWithoutLoginEventsInput = {
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutLoginEventsInput = {
@@ -1383,6 +1465,8 @@ export type UserUpdateWithoutLoginEventsInput = {
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutLoginEventsInput = {
@@ -1409,6 +1493,260 @@ export type UserUncheckedUpdateWithoutLoginEventsInput = {
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
+}
+
+export type UserCreateWithoutInvitationsSentInput = {
+  name: string
+  email: string
+  phone?: string | null
+  passwordHash: string
+  role?: $Enums.UserRole
+  resetPasswordToken?: string | null
+  resetPasswordExpires?: Date | string | null
+  passwordResetTokenHash?: string | null
+  passwordResetExpiresAt?: Date | string | null
+  isActive?: boolean
+  permissions?: Prisma.UserCreatepermissionsInput | string[]
+  tokenVersion?: number
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  customOrders?: Prisma.CustomOrderCreateNestedManyWithoutUserInput
+  styleStories?: Prisma.StyleStoryCreateNestedManyWithoutUserInput
+  activityLogs?: Prisma.AdminActivityLogCreateNestedManyWithoutActorInput
+  loginEvents?: Prisma.LoginEventCreateNestedManyWithoutUserInput
+  stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
+  wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
+  addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
+}
+
+export type UserUncheckedCreateWithoutInvitationsSentInput = {
+  id?: number
+  name: string
+  email: string
+  phone?: string | null
+  passwordHash: string
+  role?: $Enums.UserRole
+  resetPasswordToken?: string | null
+  resetPasswordExpires?: Date | string | null
+  passwordResetTokenHash?: string | null
+  passwordResetExpiresAt?: Date | string | null
+  isActive?: boolean
+  permissions?: Prisma.UserCreatepermissionsInput | string[]
+  tokenVersion?: number
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  customOrders?: Prisma.CustomOrderUncheckedCreateNestedManyWithoutUserInput
+  styleStories?: Prisma.StyleStoryUncheckedCreateNestedManyWithoutUserInput
+  activityLogs?: Prisma.AdminActivityLogUncheckedCreateNestedManyWithoutActorInput
+  loginEvents?: Prisma.LoginEventUncheckedCreateNestedManyWithoutUserInput
+  stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
+  wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
+  addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
+}
+
+export type UserCreateOrConnectWithoutInvitationsSentInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutInvitationsSentInput, Prisma.UserUncheckedCreateWithoutInvitationsSentInput>
+}
+
+export type UserCreateWithoutInvitationsAcceptedInput = {
+  name: string
+  email: string
+  phone?: string | null
+  passwordHash: string
+  role?: $Enums.UserRole
+  resetPasswordToken?: string | null
+  resetPasswordExpires?: Date | string | null
+  passwordResetTokenHash?: string | null
+  passwordResetExpiresAt?: Date | string | null
+  isActive?: boolean
+  permissions?: Prisma.UserCreatepermissionsInput | string[]
+  tokenVersion?: number
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  customOrders?: Prisma.CustomOrderCreateNestedManyWithoutUserInput
+  styleStories?: Prisma.StyleStoryCreateNestedManyWithoutUserInput
+  activityLogs?: Prisma.AdminActivityLogCreateNestedManyWithoutActorInput
+  loginEvents?: Prisma.LoginEventCreateNestedManyWithoutUserInput
+  stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
+  wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
+  addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+}
+
+export type UserUncheckedCreateWithoutInvitationsAcceptedInput = {
+  id?: number
+  name: string
+  email: string
+  phone?: string | null
+  passwordHash: string
+  role?: $Enums.UserRole
+  resetPasswordToken?: string | null
+  resetPasswordExpires?: Date | string | null
+  passwordResetTokenHash?: string | null
+  passwordResetExpiresAt?: Date | string | null
+  isActive?: boolean
+  permissions?: Prisma.UserCreatepermissionsInput | string[]
+  tokenVersion?: number
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  customOrders?: Prisma.CustomOrderUncheckedCreateNestedManyWithoutUserInput
+  styleStories?: Prisma.StyleStoryUncheckedCreateNestedManyWithoutUserInput
+  activityLogs?: Prisma.AdminActivityLogUncheckedCreateNestedManyWithoutActorInput
+  loginEvents?: Prisma.LoginEventUncheckedCreateNestedManyWithoutUserInput
+  stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
+  wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
+  addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+}
+
+export type UserCreateOrConnectWithoutInvitationsAcceptedInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutInvitationsAcceptedInput, Prisma.UserUncheckedCreateWithoutInvitationsAcceptedInput>
+}
+
+export type UserUpsertWithoutInvitationsSentInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutInvitationsSentInput, Prisma.UserUncheckedUpdateWithoutInvitationsSentInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutInvitationsSentInput, Prisma.UserUncheckedCreateWithoutInvitationsSentInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutInvitationsSentInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutInvitationsSentInput, Prisma.UserUncheckedUpdateWithoutInvitationsSentInput>
+}
+
+export type UserUpdateWithoutInvitationsSentInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
+  resetPasswordToken?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  resetPasswordExpires?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  passwordResetTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordResetExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  permissions?: Prisma.UserUpdatepermissionsInput | string[]
+  tokenVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  customOrders?: Prisma.CustomOrderUpdateManyWithoutUserNestedInput
+  styleStories?: Prisma.StyleStoryUpdateManyWithoutUserNestedInput
+  activityLogs?: Prisma.AdminActivityLogUpdateManyWithoutActorNestedInput
+  loginEvents?: Prisma.LoginEventUpdateManyWithoutUserNestedInput
+  stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
+  wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
+  addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutInvitationsSentInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
+  resetPasswordToken?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  resetPasswordExpires?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  passwordResetTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordResetExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  permissions?: Prisma.UserUpdatepermissionsInput | string[]
+  tokenVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  customOrders?: Prisma.CustomOrderUncheckedUpdateManyWithoutUserNestedInput
+  styleStories?: Prisma.StyleStoryUncheckedUpdateManyWithoutUserNestedInput
+  activityLogs?: Prisma.AdminActivityLogUncheckedUpdateManyWithoutActorNestedInput
+  loginEvents?: Prisma.LoginEventUncheckedUpdateManyWithoutUserNestedInput
+  stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
+  wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
+  addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
+}
+
+export type UserUpsertWithoutInvitationsAcceptedInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutInvitationsAcceptedInput, Prisma.UserUncheckedUpdateWithoutInvitationsAcceptedInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutInvitationsAcceptedInput, Prisma.UserUncheckedCreateWithoutInvitationsAcceptedInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutInvitationsAcceptedInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutInvitationsAcceptedInput, Prisma.UserUncheckedUpdateWithoutInvitationsAcceptedInput>
+}
+
+export type UserUpdateWithoutInvitationsAcceptedInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
+  resetPasswordToken?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  resetPasswordExpires?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  passwordResetTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordResetExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  permissions?: Prisma.UserUpdatepermissionsInput | string[]
+  tokenVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  customOrders?: Prisma.CustomOrderUpdateManyWithoutUserNestedInput
+  styleStories?: Prisma.StyleStoryUpdateManyWithoutUserNestedInput
+  activityLogs?: Prisma.AdminActivityLogUpdateManyWithoutActorNestedInput
+  loginEvents?: Prisma.LoginEventUpdateManyWithoutUserNestedInput
+  stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
+  wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
+  addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+}
+
+export type UserUncheckedUpdateWithoutInvitationsAcceptedInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.EnumUserRoleFieldUpdateOperationsInput | $Enums.UserRole
+  resetPasswordToken?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  resetPasswordExpires?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  passwordResetTokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordResetExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  permissions?: Prisma.UserUpdatepermissionsInput | string[]
+  tokenVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  customOrders?: Prisma.CustomOrderUncheckedUpdateManyWithoutUserNestedInput
+  styleStories?: Prisma.StyleStoryUncheckedUpdateManyWithoutUserNestedInput
+  activityLogs?: Prisma.AdminActivityLogUncheckedUpdateManyWithoutActorNestedInput
+  loginEvents?: Prisma.LoginEventUncheckedUpdateManyWithoutUserNestedInput
+  stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
+  wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
+  addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
 }
 
 export type UserCreateWithoutStockMovementsInput = {
@@ -1434,6 +1772,8 @@ export type UserCreateWithoutStockMovementsInput = {
   loginEvents?: Prisma.LoginEventCreateNestedManyWithoutUserInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutStockMovementsInput = {
@@ -1460,6 +1800,8 @@ export type UserUncheckedCreateWithoutStockMovementsInput = {
   loginEvents?: Prisma.LoginEventUncheckedCreateNestedManyWithoutUserInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutStockMovementsInput = {
@@ -1501,6 +1843,8 @@ export type UserUpdateWithoutStockMovementsInput = {
   loginEvents?: Prisma.LoginEventUpdateManyWithoutUserNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutStockMovementsInput = {
@@ -1527,6 +1871,8 @@ export type UserUncheckedUpdateWithoutStockMovementsInput = {
   loginEvents?: Prisma.LoginEventUncheckedUpdateManyWithoutUserNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateWithoutWishlistItemsInput = {
@@ -1552,6 +1898,8 @@ export type UserCreateWithoutWishlistItemsInput = {
   loginEvents?: Prisma.LoginEventCreateNestedManyWithoutUserInput
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   addresses?: Prisma.CustomerAddressCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutWishlistItemsInput = {
@@ -1578,6 +1926,8 @@ export type UserUncheckedCreateWithoutWishlistItemsInput = {
   loginEvents?: Prisma.LoginEventUncheckedCreateNestedManyWithoutUserInput
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   addresses?: Prisma.CustomerAddressUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutWishlistItemsInput = {
@@ -1619,6 +1969,8 @@ export type UserUpdateWithoutWishlistItemsInput = {
   loginEvents?: Prisma.LoginEventUpdateManyWithoutUserNestedInput
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   addresses?: Prisma.CustomerAddressUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWishlistItemsInput = {
@@ -1645,6 +1997,8 @@ export type UserUncheckedUpdateWithoutWishlistItemsInput = {
   loginEvents?: Prisma.LoginEventUncheckedUpdateManyWithoutUserNestedInput
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   addresses?: Prisma.CustomerAddressUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserCreateWithoutAddressesInput = {
@@ -1670,6 +2024,8 @@ export type UserCreateWithoutAddressesInput = {
   loginEvents?: Prisma.LoginEventCreateNestedManyWithoutUserInput
   stockMovements?: Prisma.StockMovementCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserUncheckedCreateWithoutAddressesInput = {
@@ -1696,6 +2052,8 @@ export type UserUncheckedCreateWithoutAddressesInput = {
   loginEvents?: Prisma.LoginEventUncheckedCreateNestedManyWithoutUserInput
   stockMovements?: Prisma.StockMovementUncheckedCreateNestedManyWithoutActorInput
   wishlistItems?: Prisma.WishlistItemUncheckedCreateNestedManyWithoutUserInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutInvitedByInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedCreateNestedManyWithoutAcceptedUserInput
 }
 
 export type UserCreateOrConnectWithoutAddressesInput = {
@@ -1737,6 +2095,8 @@ export type UserUpdateWithoutAddressesInput = {
   loginEvents?: Prisma.LoginEventUpdateManyWithoutUserNestedInput
   stockMovements?: Prisma.StockMovementUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUpdateManyWithoutAcceptedUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAddressesInput = {
@@ -1763,6 +2123,8 @@ export type UserUncheckedUpdateWithoutAddressesInput = {
   loginEvents?: Prisma.LoginEventUncheckedUpdateManyWithoutUserNestedInput
   stockMovements?: Prisma.StockMovementUncheckedUpdateManyWithoutActorNestedInput
   wishlistItems?: Prisma.WishlistItemUncheckedUpdateManyWithoutUserNestedInput
+  invitationsSent?: Prisma.AdminInvitationUncheckedUpdateManyWithoutInvitedByNestedInput
+  invitationsAccepted?: Prisma.AdminInvitationUncheckedUpdateManyWithoutAcceptedUserNestedInput
 }
 
 
@@ -1779,6 +2141,8 @@ export type UserCountOutputType = {
   stockMovements: number
   wishlistItems: number
   addresses: number
+  invitationsSent: number
+  invitationsAccepted: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1790,6 +2154,8 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   stockMovements?: boolean | UserCountOutputTypeCountStockMovementsArgs
   wishlistItems?: boolean | UserCountOutputTypeCountWishlistItemsArgs
   addresses?: boolean | UserCountOutputTypeCountAddressesArgs
+  invitationsSent?: boolean | UserCountOutputTypeCountInvitationsSentArgs
+  invitationsAccepted?: boolean | UserCountOutputTypeCountInvitationsAcceptedArgs
 }
 
 /**
@@ -1858,6 +2224,20 @@ export type UserCountOutputTypeCountAddressesArgs<ExtArgs extends runtime.Types.
   where?: Prisma.CustomerAddressWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountInvitationsSentArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AdminInvitationWhereInput
+}
+
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountInvitationsAcceptedArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AdminInvitationWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1884,6 +2264,8 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   stockMovements?: boolean | Prisma.User$stockMovementsArgs<ExtArgs>
   wishlistItems?: boolean | Prisma.User$wishlistItemsArgs<ExtArgs>
   addresses?: boolean | Prisma.User$addressesArgs<ExtArgs>
+  invitationsSent?: boolean | Prisma.User$invitationsSentArgs<ExtArgs>
+  invitationsAccepted?: boolean | Prisma.User$invitationsAcceptedArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -1954,6 +2336,8 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   stockMovements?: boolean | Prisma.User$stockMovementsArgs<ExtArgs>
   wishlistItems?: boolean | Prisma.User$wishlistItemsArgs<ExtArgs>
   addresses?: boolean | Prisma.User$addressesArgs<ExtArgs>
+  invitationsSent?: boolean | Prisma.User$invitationsSentArgs<ExtArgs>
+  invitationsAccepted?: boolean | Prisma.User$invitationsAcceptedArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -1970,6 +2354,8 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     stockMovements: Prisma.$StockMovementPayload<ExtArgs>[]
     wishlistItems: Prisma.$WishlistItemPayload<ExtArgs>[]
     addresses: Prisma.$CustomerAddressPayload<ExtArgs>[]
+    invitationsSent: Prisma.$AdminInvitationPayload<ExtArgs>[]
+    invitationsAccepted: Prisma.$AdminInvitationPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -2390,6 +2776,8 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   stockMovements<T extends Prisma.User$stockMovementsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$stockMovementsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$StockMovementPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   wishlistItems<T extends Prisma.User$wishlistItemsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$wishlistItemsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WishlistItemPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   addresses<T extends Prisma.User$addressesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$addressesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CustomerAddressPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  invitationsSent<T extends Prisma.User$invitationsSentArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$invitationsSentArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AdminInvitationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  invitationsAccepted<T extends Prisma.User$invitationsAcceptedArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$invitationsAcceptedArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AdminInvitationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -3017,6 +3405,54 @@ export type User$addressesArgs<ExtArgs extends runtime.Types.Extensions.Internal
   take?: number
   skip?: number
   distinct?: Prisma.CustomerAddressScalarFieldEnum | Prisma.CustomerAddressScalarFieldEnum[]
+}
+
+/**
+ * User.invitationsSent
+ */
+export type User$invitationsSentArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AdminInvitation
+   */
+  select?: Prisma.AdminInvitationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AdminInvitation
+   */
+  omit?: Prisma.AdminInvitationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AdminInvitationInclude<ExtArgs> | null
+  where?: Prisma.AdminInvitationWhereInput
+  orderBy?: Prisma.AdminInvitationOrderByWithRelationInput | Prisma.AdminInvitationOrderByWithRelationInput[]
+  cursor?: Prisma.AdminInvitationWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AdminInvitationScalarFieldEnum | Prisma.AdminInvitationScalarFieldEnum[]
+}
+
+/**
+ * User.invitationsAccepted
+ */
+export type User$invitationsAcceptedArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AdminInvitation
+   */
+  select?: Prisma.AdminInvitationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AdminInvitation
+   */
+  omit?: Prisma.AdminInvitationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AdminInvitationInclude<ExtArgs> | null
+  where?: Prisma.AdminInvitationWhereInput
+  orderBy?: Prisma.AdminInvitationOrderByWithRelationInput | Prisma.AdminInvitationOrderByWithRelationInput[]
+  cursor?: Prisma.AdminInvitationWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AdminInvitationScalarFieldEnum | Prisma.AdminInvitationScalarFieldEnum[]
 }
 
 /**

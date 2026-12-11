@@ -9,16 +9,17 @@ import { ROLES_KEY } from '../decorators/roles.decorator';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
 import { isStaffRole } from '../permissions';
 
-// Roles with full store administration (used when a staff route declares no
-// specific permission - safe by default for narrower team roles).
-const FULL_ADMIN_ROLES = new Set(['ADMIN', 'SUPER_ADMIN']);
+// A staff route that declares no specific permission is open only to the
+// Super Admin (safe by default: ADMIN holds only explicitly granted
+// permissions, like every other team role).
+const FULL_ADMIN_ROLES = new Set(['SUPER_ADMIN']);
 
 /**
  * @Roles('ADMIN')         -> any active staff member, subject to permissions
  * @Roles('SUPER_ADMIN')   -> the Super Admin only
  * @RequirePermissions(..) -> the staff member must hold every permission
  *
- * A staff route without @RequirePermissions is limited to ADMIN/SUPER_ADMIN,
+ * A staff route without @RequirePermissions is limited to SUPER_ADMIN,
  * so newly added endpoints are never silently opened to narrower roles.
  */
 @Injectable()

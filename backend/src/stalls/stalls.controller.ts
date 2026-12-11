@@ -19,6 +19,7 @@ import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
 import { CreateStallDto } from './dto/create-stall.dto';
 import { UpdateStallDto } from './dto/update-stall.dto';
+import { Audited } from '../audit/audited.decorator';
 
 @Controller('stalls')
 export class StallsController {
@@ -50,6 +51,7 @@ export class StallsController {
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Post()
+  @Audited('STALL_CREATED', 'Stall')
   async createStall(@Body() body: CreateStallDto) {
     return this.stallsService.createStall(body);
   }
@@ -58,6 +60,7 @@ export class StallsController {
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch(':id')
+  @Audited('STALL_UPDATED', 'Stall')
   async updateStall(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateStallDto,
@@ -69,6 +72,7 @@ export class StallsController {
   @Roles('ADMIN')
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete(':id')
+  @Audited('STALL_DELETED', 'Stall')
   async deleteStall(@Param('id', ParseIntPipe) id: number) {
     return this.stallsService.deleteStall(id);
   }
