@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { PERMISSIONS, homePathFor } from "../admin/access.js";
 import { ApiError, createApiClient } from "./api.js";
 import {
   authorizeRoute,
@@ -812,6 +813,82 @@ describe("authentication service", () => {
       auth.loginAdmin({ email: "c@example.test", password: "Password123" }),
       /valid administrator session/,
     );
+  });
+
+  it("stores a Super Admin session beside the customer session and opens the dashboard", async () => {
+    const superAdmin = {
+      ...adminProfile,
+      id: 1,
+      role: "SUPER_ADMIN",
+      permissions: Object.values(PERMISSIONS),
+    };
+    const { auth, calls, localStorage } = createService(
+      [jsonResponse({ accessToken: "super-token", user: superAdmin })],
+      {
+        local: {
+          accessToken: "customer-token",
+          user: JSON.stringify(customerProfile),
+        },
+      },
+    );
+
+    const user = await auth.loginAdmin({
+      email: "owner@example.test",
+      password: "OwnerPass123",
+    });
+
+    assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/admin-login");
+    assert.equal(user.role, "SUPER_ADMIN");
+    assert.equal(localStorage.getItem("adminAccessToken"), "super-token");
+    assert.equal(localStorage.getItem("adminLoggedIn"), "true");
+    const storedAdmin = JSON.parse(localStorage.getItem("adminUser"));
+    assert.equal(storedAdmin.role, "SUPER_ADMIN");
+    assert.deepEqual(storedAdmin.permissions, superAdmin.permissions);
+    assert.equal(auth.isAuthenticated("admin"), true);
+    assert.equal(homePathFor(user), "/admin/dashboard");
+
+    // The customer session is a separate session and stays untouched.
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+    assert.deepEqual(JSON.parse(localStorage.getItem("user")), customerProfile);
+    assert.equal(auth.getToken("customer"), "customer-token");
+    assert.equal(auth.getToken("admin"), "super-token");
+  });
+
+  it("creates no admin session when the server refuses a customer (not_staff)", async () => {
+    const { auth, localStorage } = createService(
+      [
+        jsonResponse(
+          {
+            statusCode: 401,
+            message: "You do not have permission to access the admin panel",
+          },
+          401,
+        ),
+      ],
+      {
+        local: {
+          accessToken: "customer-token",
+          user: JSON.stringify(customerProfile),
+        },
+      },
+    );
+
+    await assert.rejects(
+      auth.loginAdmin({ email: "customer@example.test", password: "Pass12345" }),
+      (error) =>
+        error instanceof ApiError &&
+        error.status === 401 &&
+        error.serverMessage ===
+          "You do not have permission to access the admin panel",
+    );
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(localStorage.getItem("adminUser"), null);
+    assert.equal(localStorage.getItem("adminLoggedIn"), null);
+    assert.equal(auth.isAuthenticated("admin"), false);
+    // The refusal does not sign the customer out either.
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+    assert.equal(auth.getToken("customer"), "customer-token");
+    assert.equal(auth.getToken("admin"), null);
   });
 
   it("sends staff without the route permission to the access-denied page", async () => {

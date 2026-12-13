@@ -92,6 +92,24 @@ describe("admin access rules", () => {
     assert.equal(canAccess(admin, "team.manage"), false);
   });
 
+  it("sends the Super Admin to the dashboard first, with every module visible", () => {
+    const superAdmin = user("SUPER_ADMIN", Object.values(PERMISSIONS));
+    assert.equal(homePathFor(superAdmin), "/admin/dashboard");
+    for (const item of ADMIN_NAVIGATION.flatMap((s) => s.items)) {
+      assert.equal(canAccess(superAdmin, item.permission), true, item.to);
+    }
+  });
+
+  it("gives a customer no admin page, even with permissions in the stored profile", () => {
+    // A tampered profile cannot turn a customer into staff: the role decides.
+    const customer = user("CUSTOMER", Object.values(PERMISSIONS));
+    assert.deepEqual(visibleNavigation(customer), []);
+    for (const item of ADMIN_NAVIGATION.flatMap((s) => s.items)) {
+      assert.equal(canAccess(customer, item.permission), false, item.to);
+    }
+    assert.equal(canAccess(customer, Object.values(PERMISSIONS)), false);
+  });
+
   it("sends a user without the dashboard permission to their first page", () => {
     assert.equal(homePathFor(user("ORDER_MANAGER", ["orders.view"])), "/admin/orders");
     assert.equal(homePathFor(user("MARKETING_MANAGER", [])), "/admin/profile");
