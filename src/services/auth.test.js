@@ -895,7 +895,7 @@ describe("authentication service", () => {
     const productManager = {
       ...adminProfile,
       role: "PRODUCT_MANAGER",
-      permissions: ["dashboard.view", "products.manage"],
+      permissions: ["dashboard.view", "products.view"],
     };
     const stored = {
       local: {
@@ -908,7 +908,7 @@ describe("authentication service", () => {
     assert.equal(
       await authorizeRoute(
         {
-          meta: { requiresAdmin: true, permission: "products.manage" },
+          meta: { requiresAdmin: true, permission: "products.view" },
           fullPath: "/admin/products",
         },
         allowed.auth,
@@ -920,7 +920,7 @@ describe("authentication service", () => {
     assert.deepEqual(
       await authorizeRoute(
         {
-          meta: { requiresAdmin: true, permission: "team.manage" },
+          meta: { requiresAdmin: true, permission: "admin.manage" },
           fullPath: "/admin/team",
         },
         denied.auth,

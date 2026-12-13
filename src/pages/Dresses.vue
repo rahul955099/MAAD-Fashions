@@ -232,6 +232,13 @@
 
               <p class="mt-2 text-[12px] font-medium text-[#302525] sm:text-sm">
                 ₹{{ formatPrice(dress.price) }}
+                <s
+                  v-if="dress.compareAtPrice"
+                  class="ml-1 font-normal text-[#8b777a]"
+                  aria-label="Regular price"
+                >
+                  ₹{{ formatPrice(dress.compareAtPrice) }}
+                </s>
               </p>
             </div>
           </article>
@@ -324,6 +331,7 @@ async function fetchDresses() {
         id: product.id,
         name: product.name || "Dress",
         price: product.price,
+        compareAtPrice: product.compareAtPrice,
         category: product.category || "Dresses",
         stock: product.stock,
         image:

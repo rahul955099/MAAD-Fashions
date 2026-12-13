@@ -26,7 +26,7 @@ type StaffRequest = Request & { user: AuthenticatedUserPayload };
 @Controller('admin/categories')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
-@RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+@RequirePermissions(PERMISSIONS.CATEGORIES_MANAGE)
 export class CategoriesAdminController {
   constructor(private readonly categories: CategoriesService) {}
 

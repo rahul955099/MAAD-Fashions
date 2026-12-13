@@ -98,6 +98,7 @@ export const AdminInvitationStatus = {
   PENDING: 'PENDING',
   ACCEPTED: 'ACCEPTED',
   REVOKED: 'REVOKED',
+  DECLINED: 'DECLINED',
   EXPIRED: 'EXPIRED'
 } as const
 
@@ -113,3 +114,12 @@ export const StockMovementType = {
 } as const
 
 export type StockMovementType = (typeof StockMovementType)[keyof typeof StockMovementType]
+
+
+export const SuperAdminSetupStatus = {
+  PENDING: 'PENDING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+} as const
+
+export type SuperAdminSetupStatus = (typeof SuperAdminSetupStatus)[keyof typeof SuperAdminSetupStatus]

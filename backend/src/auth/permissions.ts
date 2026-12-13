@@ -6,17 +6,23 @@
 export const PERMISSIONS = {
   DASHBOARD_VIEW: 'dashboard.view',
   FINANCE_VIEW: 'finance.view',
-  PRODUCTS_MANAGE: 'products.manage',
+  // Catalogue: each product action is a separate permission.
+  PRODUCTS_VIEW: 'products.view',
+  PRODUCTS_CREATE: 'products.create',
+  PRODUCTS_UPDATE: 'products.update',
+  PRODUCTS_DELETE: 'products.delete',
+  CATEGORIES_MANAGE: 'categories.manage',
   INVENTORY_MANAGE: 'inventory.manage',
   ORDERS_VIEW: 'orders.view',
-  ORDERS_MANAGE: 'orders.manage',
+  ORDERS_UPDATE: 'orders.update',
   CUSTOMERS_VIEW: 'customers.view',
   SUPPORT_MANAGE: 'support.manage',
   CONTENT_MANAGE: 'content.manage',
   REPORTS_VIEW: 'reports.view',
   // Super Admin only - can never be granted to anyone else.
-  TEAM_MANAGE: 'team.manage',
-  SETTINGS_MANAGE: 'settings.manage',
+  ADMIN_MANAGE: 'admin.manage',
+  SYSTEM_SETTINGS_MANAGE: 'system_settings.manage',
+  SUPER_ADMIN_MANAGE: 'super_admin.manage',
   AUDIT_VIEW: 'audit.view',
 } as const;
 
@@ -26,10 +32,29 @@ export const ALL_PERMISSIONS: readonly Permission[] =
   Object.values(PERMISSIONS);
 
 export const SUPER_ADMIN_ONLY_PERMISSIONS: readonly Permission[] = [
-  PERMISSIONS.TEAM_MANAGE,
-  PERMISSIONS.SETTINGS_MANAGE,
+  PERMISSIONS.ADMIN_MANAGE,
+  PERMISSIONS.SYSTEM_SETTINGS_MANAGE,
+  PERMISSIONS.SUPER_ADMIN_MANAGE,
   PERMISSIONS.AUDIT_VIEW,
 ];
+
+/**
+ * Permission names used before the catalogue/order permissions were split.
+ * Stored grants are rewritten by a migration; this map also upgrades any
+ * old name that still reaches the API (e.g. from an older browser tab).
+ */
+export const LEGACY_PERMISSION_MAP: Readonly<
+  Record<string, readonly Permission[]>
+> = {
+  'products.manage': [
+    PERMISSIONS.PRODUCTS_VIEW,
+    PERMISSIONS.PRODUCTS_CREATE,
+    PERMISSIONS.PRODUCTS_UPDATE,
+    PERMISSIONS.PRODUCTS_DELETE,
+    PERMISSIONS.CATEGORIES_MANAGE,
+  ],
+  'orders.manage': [PERMISSIONS.ORDERS_UPDATE],
+};
 
 /** Permissions the Super Admin may grant individually to a team member. */
 export const GRANTABLE_PERMISSIONS: readonly Permission[] =
@@ -62,11 +87,19 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   // Explicit-grant role: only the dashboard by default. The Super Admin adds
   // every other permission individually (never the Super Admin-only ones).
   ADMIN: [P.DASHBOARD_VIEW],
-  PRODUCT_MANAGER: [P.DASHBOARD_VIEW, P.PRODUCTS_MANAGE, P.INVENTORY_MANAGE],
+  PRODUCT_MANAGER: [
+    P.DASHBOARD_VIEW,
+    P.PRODUCTS_VIEW,
+    P.PRODUCTS_CREATE,
+    P.PRODUCTS_UPDATE,
+    P.PRODUCTS_DELETE,
+    P.CATEGORIES_MANAGE,
+    P.INVENTORY_MANAGE,
+  ],
   ORDER_MANAGER: [
     P.DASHBOARD_VIEW,
     P.ORDERS_VIEW,
-    P.ORDERS_MANAGE,
+    P.ORDERS_UPDATE,
     P.CUSTOMERS_VIEW,
   ],
   CUSTOMER_SUPPORT: [
@@ -99,12 +132,32 @@ export function effectivePermissions(
   }
 
   const granted = new Set<Permission>(ROLE_PERMISSIONS[role]);
-  for (const permission of extra) {
-    if ((GRANTABLE_PERMISSIONS as readonly string[]).includes(permission)) {
-      granted.add(permission as Permission);
+  for (const stored of extra) {
+    for (const permission of LEGACY_PERMISSION_MAP[stored] ?? [stored]) {
+      if ((GRANTABLE_PERMISSIONS as readonly string[]).includes(permission)) {
+        granted.add(permission);
+      }
     }
   }
   return [...granted];
+}
+
+/**
+ * A stored grant list with old names replaced by their current ones, for
+ * display. Unknown or no-longer-grantable names are dropped.
+ */
+export function currentGrantedPermissions(
+  stored: readonly string[] = [],
+): Permission[] {
+  const result = new Set<Permission>();
+  for (const value of stored) {
+    for (const permission of LEGACY_PERMISSION_MAP[value] ?? [value]) {
+      if ((GRANTABLE_PERMISSIONS as readonly string[]).includes(permission)) {
+        result.add(permission);
+      }
+    }
+  }
+  return [...result];
 }
 
 /** Validates a list of permissions the Super Admin wants to grant. */
@@ -114,13 +167,20 @@ export function normalizeGrantedPermissions(values: unknown): Permission[] {
   }
   const unique = new Set<Permission>();
   for (const value of values) {
+    const expanded =
+      typeof value === 'string'
+        ? (LEGACY_PERMISSION_MAP[value] ?? [value])
+        : [];
     if (
-      typeof value !== 'string' ||
-      !(GRANTABLE_PERMISSIONS as readonly string[]).includes(value)
+      expanded.length === 0 ||
+      expanded.some(
+        (permission) =>
+          !(GRANTABLE_PERMISSIONS as readonly string[]).includes(permission),
+      )
     ) {
       throw new Error(`Permission "${String(value)}" cannot be granted.`);
     }
-    unique.add(value as Permission);
+    for (const permission of expanded) unique.add(permission);
   }
   return [...unique];
 }

@@ -1,13 +1,16 @@
-// SUPER ADMIN PROMOTION INTEGRATION TESTS - run only through
+// SUPER ADMIN SETUP INTEGRATION TESTS - run only through
 // `npm run local:test:db` (isolated local server, synthetic data only).
 //
 // Scenario: the store owner first signed up on the shop as a CUSTOMER, then
 // needs Super Admin access for that same e-mail. The only supported way is
-// the backend bootstrap script, which promotes the same account in place.
+// the backend bootstrap script, which records a setup request and sends a
+// one-time link. The script changes no account; the same account becomes the
+// Super Admin only when the link is used AND the owner confirms converting
+// the customer account.
 //
 // The shared maad_local_test database already holds the permanent test Super
 // Admin, and the database allows exactly one that can be neither demoted nor
-// deleted. A customer can therefore only be promoted in a database without
+// deleted. A customer can therefore only be converted in a database without
 // one: this suite creates a throwaway database on the same isolated local
 // server, migrates it, and drops it again afterwards.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -49,19 +52,30 @@ const OWNER_EMAIL = `owner-${run}@maad-test.invalid`;
 const OTHER_EMAIL = `other-owner-${run}@maad-test.invalid`;
 const NOT_STAFF = 'You do not have permission to access the admin panel';
 const pw = () => `Sa${randomBytes(9).toString('base64url')}7q`;
-const tokenFrom = (url: string) => new URL(url).hash.replace('#token=', '');
 
-/** Runs the real bootstrap script against the throwaway database only. */
+/**
+ * Runs the real bootstrap script against the throwaway database only, with
+ * every e-mail setting removed: nothing can be sent, the link is printed.
+ */
 function bootstrap(email: string) {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    DATABASE_URL: promoUrl.toString(),
+    FRONTEND_URL: 'http://localhost:5173',
+    MAIL_PROVIDER: 'disabled',
+    // A machine far from UTC: the stored expiry must not depend on it.
+    TZ: 'Asia/Kolkata',
+  };
+  delete env.RESEND_API_KEY;
+  delete env.MAIL_FROM;
   return spawnSync(process.execPath, [BOOTSTRAP, '--email', email], {
-    env: {
-      ...process.env,
-      DATABASE_URL: promoUrl.toString(),
-      FRONTEND_URL: 'http://localhost:5173',
-    },
+    env,
     encoding: 'utf8',
   });
 }
+
+const printedToken = (stdout: string) =>
+  /\/admin\/super-admin-setup#token=([A-Za-z0-9_-]{43})/.exec(stdout)?.[1];
 
 async function onServer(sql: string) {
   const client = new Client({ connectionString: SHARED_TEST_URL });
@@ -73,7 +87,7 @@ async function onServer(sql: string) {
   }
 }
 
-describe('Promoting an existing customer to Super Admin (throwaway local database)', () => {
+describe('Converting an existing customer to Super Admin through the e-mailed link (throwaway local database)', () => {
   let app: INestApplication | undefined;
   let server: App;
   let prisma: PrismaService;
@@ -86,7 +100,8 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
   let addressId: number;
   let wishlistProductId: number;
   let orderId: number;
-  let setupLink: string;
+  let setupToken: string;
+  let newPassword: string;
   let superToken: string;
 
   beforeAll(async () => {
@@ -129,7 +144,7 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
     }
   }, 60_000);
 
-  it('1. refuses the customer at admin login before promotion', async () => {
+  it('1. refuses the customer at admin login before setup', async () => {
     const registered = await request(server).post('/auth/register').send({
       name: 'Store Owner',
       email: OWNER_EMAIL,
@@ -150,7 +165,7 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
     ownerId = body.user.id;
     const asCustomer = { Authorization: `Bearer ${customerToken}` };
 
-    // Customer data that must survive the promotion.
+    // Customer data that must survive the conversion.
     const address = await request(server)
       .post('/account/addresses')
       .set(asCustomer)
@@ -232,18 +247,87 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
     ).tokenVersion;
   });
 
-  it('2. bootstrap promotes the same account and keeps its customer data', async () => {
+  it('2. the bootstrap script records a request but changes no account', async () => {
     const result = bootstrap(OWNER_EMAIL);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('(assigned)');
-    const link = /http\S+#token=[A-Za-z0-9_-]{43}/.exec(result.stdout)?.[0];
-    expect(link).toBeDefined();
-    setupLink = link!;
+    const token = printedToken(result.stdout);
+    expect(token).toBeDefined();
+    setupToken = token!;
     // The script never prints the database URL or its password.
     expect(result.stdout + result.stderr).not.toContain(promoUrl.host);
     if (promoUrl.password) {
       expect(result.stdout + result.stderr).not.toContain(promoUrl.password);
     }
+
+    const owner = await prisma.user.findUniqueOrThrow({
+      where: { email: OWNER_EMAIL },
+    });
+    expect(owner.role).toBe('CUSTOMER');
+    expect(owner.tokenVersion).toBe(tokenVersionBefore);
+    expect(await prisma.user.count({ where: { role: 'SUPER_ADMIN' } })).toBe(0);
+
+    // Only the hash of the token is stored.
+    const setup = await prisma.superAdminSetup.findFirstOrThrow({
+      where: { email: OWNER_EMAIL, status: 'PENDING' },
+    });
+    expect(setup.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(setup.tokenHash).not.toContain(setupToken);
+    expect(setup.deliveredByEmail).toBe(false);
+    // Valid for 30 minutes from now, read back as UTC (not shifted by the
+    // script machine's +05:30 time zone).
+    const minutesLeft = (setup.expiresAt.getTime() - Date.now()) / 60_000;
+    expect(minutesLeft).toBeGreaterThan(28);
+    expect(minutesLeft).toBeLessThanOrEqual(30.5);
+    expect(
+      (setup.expiresAt.getTime() - setup.createdAt.getTime()) / 60_000,
+    ).toBeCloseTo(30, 0);
+
+    // The customer can still sign in and use the old session.
+    const login = await request(server)
+      .post('/auth/login')
+      .send({ email: OWNER_EMAIL, password: ownerPassword });
+    expect(login.status).toBe(201);
+    const addresses = await request(server)
+      .get('/account/addresses')
+      .set({ Authorization: `Bearer ${customerToken}` });
+    expect(addresses.status).toBe(200);
+
+    const log = await prisma.adminActivityLog.findFirstOrThrow({
+      where: { action: 'SUPER_ADMIN_SETUP_REQUESTED' },
+      orderBy: { id: 'desc' },
+    });
+    expect(log.actorId).toBeNull();
+    expect(JSON.stringify(log.details)).not.toContain(setupToken);
+  });
+
+  it('3. the link converts the customer account only after explicit confirmation', async () => {
+    const preview = await request(server)
+      .post('/auth/super-admin-setup/preview')
+      .send({ token: setupToken });
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({
+      email: OWNER_EMAIL,
+      existingAccount: true,
+      alreadySuperAdmin: false,
+    });
+
+    newPassword = pw();
+    const unconfirmed = await request(server)
+      .post('/auth/super-admin-setup/complete')
+      .send({ token: setupToken, password: newPassword });
+    expect(unconfirmed.status).toBe(409);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: ownerId } })).role,
+    ).toBe('CUSTOMER');
+
+    const confirmed = await request(server)
+      .post('/auth/super-admin-setup/complete')
+      .send({
+        token: setupToken,
+        password: newPassword,
+        confirmAccountConversion: true,
+      });
+    expect(confirmed.status).toBe(200);
 
     const owner = await prisma.user.findUniqueOrThrow({
       where: { email: OWNER_EMAIL },
@@ -274,17 +358,16 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
     const log = await prisma.adminActivityLog.findFirstOrThrow({
       where: { action: 'SUPER_ADMIN_BOOTSTRAPPED', targetId: String(ownerId) },
     });
-    expect(log.actorId).toBeNull();
-  });
+    expect(log.actorId).toBe(ownerId);
+    expect(log.details).toMatchObject({ convertedCustomerAccount: true });
 
-  it('3. the old password and the old customer session no longer work', async () => {
+    // The old password and the old customer session no longer work.
     for (const endpoint of ['/auth/login', '/auth/admin-login']) {
       const res = await request(server)
         .post(endpoint)
         .send({ email: OWNER_EMAIL, password: ownerPassword });
       expect(res.status).toBe(401);
     }
-
     const asOldCustomer = { Authorization: `Bearer ${customerToken}` };
     for (const url of [
       '/account/addresses',
@@ -296,16 +379,14 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
     }
   });
 
-  it('4. the one-time setup link sets the new password exactly once', async () => {
-    const newPassword = pw();
-    const setup = await request(server)
-      .post('/auth/complete-setup')
-      .send({ token: tokenFrom(setupLink), password: newPassword });
-    expect(setup.status).toBe(201);
-
+  it('4. the link works once, and the new password opens the admin panel', async () => {
     const reuse = await request(server)
-      .post('/auth/complete-setup')
-      .send({ token: tokenFrom(setupLink), password: pw() });
+      .post('/auth/super-admin-setup/complete')
+      .send({
+        token: setupToken,
+        password: pw(),
+        confirmAccountConversion: true,
+      });
     expect(reuse.status).toBe(400);
 
     const login = await request(server)
@@ -404,20 +485,40 @@ describe('Promoting an existing customer to Super Admin (throwaway local databas
     expect(owner.email).toBe(OWNER_EMAIL);
   });
 
-  it('8. re-running bootstrap for the same e-mail only issues a new link', async () => {
+  it('8. re-running bootstrap for the same e-mail changes nothing until the new link sets a password', async () => {
     const before = await prisma.user.findUniqueOrThrow({
       where: { id: ownerId },
     });
     const again = bootstrap(OWNER_EMAIL);
     expect(again.status).toBe(0);
-    expect(again.stdout).toContain('(setup link reissued)');
+    const token = printedToken(again.stdout);
+    expect(token).toBeDefined();
 
+    const unchanged = await prisma.user.findUniqueOrThrow({
+      where: { id: ownerId },
+    });
+    expect(unchanged.passwordHash).toBe(before.passwordHash);
+    expect(unchanged.tokenVersion).toBe(before.tokenVersion);
+
+    const preview = await request(server)
+      .post('/auth/super-admin-setup/preview')
+      .send({ token });
+    expect(preview.body).toMatchObject({ alreadySuperAdmin: true });
+
+    const password = pw();
+    const done = await request(server)
+      .post('/auth/super-admin-setup/complete')
+      .send({ token, password });
+    expect(done.status).toBe(200);
     const after = await prisma.user.findUniqueOrThrow({
       where: { id: ownerId },
     });
     expect(after.role).toBe('SUPER_ADMIN');
-    // The current password is kept; only the setup link is new.
-    expect(after.passwordHash).toBe(before.passwordHash);
+    expect(after.passwordHash).not.toBe(before.passwordHash);
     expect(await prisma.user.count({ where: { role: 'SUPER_ADMIN' } })).toBe(1);
+    const login = await request(server)
+      .post('/auth/admin-login')
+      .send({ email: OWNER_EMAIL, password });
+    expect(login.status).toBe(201);
   });
 });

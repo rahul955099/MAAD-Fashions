@@ -6,6 +6,8 @@ import { adminPortalService } from "./adminPortal.js";
 import { buildPageQuery, parsePageResponse } from "./pagination.js";
 
 const SETUP_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const SUPER_ADMIN_LINK_INVALID =
+  "This Super Admin setup link is invalid. Run the setup command again to get a new link.";
 export const OVERVIEW_RANGES = [7, 30, 90, 365];
 
 function positiveId(id, name) {
@@ -101,7 +103,7 @@ export async function loadTeamPage(service) {
   };
 }
 
-export const INVITATION_STATUSES = ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"];
+export const INVITATION_STATUSES = ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED", "DECLINED"];
 
 export function buildInvitePayload(form) {
   const name = String(form?.name ?? "").trim();
@@ -196,6 +198,43 @@ export function createAdminTeamService({
         throw new Error("This invitation link is invalid. Ask the store owner for a new one.");
       }
       return apiClient.post("/auth/invitation/accept", { token, password });
+    },
+
+    /** Public: the invitee turns the invitation down. No account changes. */
+    async declineInvitation(token) {
+      if (!SETUP_TOKEN_PATTERN.test(token)) {
+        throw new Error("This invitation link is invalid. Ask the store owner for a new one.");
+      }
+      return apiClient.post("/auth/invitation/decline", { token });
+    },
+
+    /** Public: what a Super Admin setup link is for (owner e-mail, expiry). */
+    async previewSuperAdminSetup(token) {
+      if (!SETUP_TOKEN_PATTERN.test(token)) {
+        throw new Error(SUPER_ADMIN_LINK_INVALID);
+      }
+      const preview = assertRecord(
+        await apiClient.post("/auth/super-admin-setup/preview", { token }),
+        "Super Admin setup",
+      );
+      if (typeof preview.email !== "string") {
+        throw new TypeError("Super Admin setup did not return a valid record.");
+      }
+      return preview;
+    },
+
+    /**
+     * Public: completes the Super Admin setup with the chosen password.
+     * `confirmAccountConversion` is sent only when the owner ticked the box
+     * agreeing that an existing customer account becomes the Super Admin.
+     */
+    async completeSuperAdminSetup(token, password, { confirmAccountConversion = false } = {}) {
+      if (!SETUP_TOKEN_PATTERN.test(token)) {
+        throw new Error(SUPER_ADMIN_LINK_INVALID);
+      }
+      const body = { token, password };
+      if (confirmAccountConversion === true) body.confirmAccountConversion = true;
+      return apiClient.post("/auth/super-admin-setup/complete", body);
     },
 
     /** New one-time setup link for an existing team member. */

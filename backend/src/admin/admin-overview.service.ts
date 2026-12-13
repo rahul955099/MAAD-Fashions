@@ -44,7 +44,7 @@ export class AdminOverviewService {
     const seeOrders = can(PERMISSIONS.ORDERS_VIEW);
     const seeFinance = can(PERMISSIONS.FINANCE_VIEW);
     const seeProducts =
-      can(PERMISSIONS.PRODUCTS_MANAGE) || can(PERMISSIONS.INVENTORY_MANAGE);
+      can(PERMISSIONS.PRODUCTS_VIEW) || can(PERMISSIONS.INVENTORY_MANAGE);
 
     const [
       orders,
@@ -61,7 +61,7 @@ export class AdminOverviewService {
       seeOrders || seeFinance ? this.series(since) : null,
       can(PERMISSIONS.CUSTOMERS_VIEW) ? this.customers(since) : null,
       seeProducts ? this.products() : null,
-      can(PERMISSIONS.TEAM_MANAGE) ? this.team() : null,
+      can(PERMISSIONS.ADMIN_MANAGE) ? this.team() : null,
       can(PERMISSIONS.AUDIT_VIEW) ? this.activity(since) : null,
       this.pendingActions(can),
     ]);

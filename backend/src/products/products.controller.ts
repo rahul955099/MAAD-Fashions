@@ -20,10 +20,17 @@ import type { ProductListQuery } from './products.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../auth/decorators/permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
-import { ProductInputDto, UpdateProductDto } from './dto/product-input.dto';
+import {
+  ProductInputDto,
+  SetProductPublishedDto,
+  UpdateProductDto,
+} from './dto/product-input.dto';
 import { Audited } from '../audit/audited.decorator';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
@@ -55,7 +62,7 @@ export class ProductsController {
   @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequirePermissions(PERMISSIONS.PRODUCTS_VIEW)
   async findAllForAdmin(@Query() query: ProductListQuery) {
     return this.productsService.findAll(true, query);
   }
@@ -82,7 +89,10 @@ export class ProductsController {
   @Post('upload-image')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequireAnyPermission(
+    PERMISSIONS.PRODUCTS_CREATE,
+    PERMISSIONS.PRODUCTS_UPDATE,
+  )
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -120,7 +130,10 @@ export class ProductsController {
   @Post('upload-video')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequireAnyPermission(
+    PERMISSIONS.PRODUCTS_CREATE,
+    PERMISSIONS.PRODUCTS_UPDATE,
+  )
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -158,7 +171,7 @@ export class ProductsController {
   @Post('standalone-video')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequirePermissions(PERMISSIONS.PRODUCTS_CREATE)
   @Audited('STANDALONE_VIDEO_CREATED', 'StandaloneVideo')
   async createStandaloneVideo(@Body() data: CreateStandaloneVideoDto) {
     return this.productsService.createStandaloneVideo(data);
@@ -170,7 +183,7 @@ export class ProductsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequirePermissions(PERMISSIONS.PRODUCTS_CREATE)
   @Audited('PRODUCT_CREATED', 'Product')
   async create(@Body() data: ProductInputDto) {
     return this.productsService.create(data);
@@ -179,10 +192,23 @@ export class ProductsController {
   // =========================================================
   // UPDATE PRODUCT
   // =========================================================
+  // Publish / hide only: never re-writes images, prices or stock.
+  @Patch(':id/published')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.PRODUCTS_UPDATE)
+  @Audited('PRODUCT_PUBLISHED_CHANGED', 'Product')
+  async setPublished(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() data: SetProductPublishedDto,
+  ) {
+    return this.productsService.setPublished(id, data.published);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequirePermissions(PERMISSIONS.PRODUCTS_UPDATE)
   @Audited('PRODUCT_UPDATED', 'Product')
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -197,7 +223,7 @@ export class ProductsController {
   @Delete('standalone-videos/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequirePermissions(PERMISSIONS.PRODUCTS_DELETE)
   @Audited('STANDALONE_VIDEO_DELETED', 'StandaloneVideo')
   async removeStandaloneVideo(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.removeStandaloneVideo(id);
@@ -209,7 +235,7 @@ export class ProductsController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.PRODUCTS_MANAGE)
+  @RequirePermissions(PERMISSIONS.PRODUCTS_DELETE)
   @Audited('PRODUCT_DELETED', 'Product')
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);

@@ -28,14 +28,14 @@ describe("admin access rules", () => {
   it("limits a Product Manager to products", () => {
     const nav = labels(
       visibleNavigation(
-        user("PRODUCT_MANAGER", ["dashboard.view", "products.manage", "inventory.manage"]),
+        user("PRODUCT_MANAGER", ["dashboard.view", "products.view", "products.create", "products.update", "products.delete", "categories.manage", "inventory.manage"]),
       ),
     );
     assert.deepEqual(nav, ["Dashboard", "Products", "Inventory", "Categories", "My Profile"]);
   });
 
   it("shows Store Settings only to the Super Admin and Reports only with reports.view", () => {
-    const admin = user("ADMIN", Object.values(PERMISSIONS).filter((p) => !["team.manage", "settings.manage", "audit.view"].includes(p)));
+    const admin = user("ADMIN", Object.values(PERMISSIONS).filter((p) => !["admin.manage", "system_settings.manage", "super_admin.manage", "audit.view"].includes(p)));
     const adminNav = labels(visibleNavigation(admin));
     assert.equal(adminNav.includes("Store Settings"), false);
     assert.equal(adminNav.includes("Reports"), true);
@@ -56,23 +56,23 @@ describe("admin access rules", () => {
     const admin = user("ADMIN", [
       "dashboard.view",
       "finance.view",
-      "products.manage",
+      "products.view",
       "orders.view",
-      "orders.manage",
+      "orders.update",
       "customers.view",
       "support.manage",
       "content.manage",
       "reports.view",
     ]);
     const nav = labels(visibleNavigation(admin));
-    for (const hidden of ["Admin Team", "Roles & Permissions", "Activity Logs", "Login History", "Store Settings"]) {
+    for (const hidden of ["Admin Management", "Roles & Permissions", "Activity Logs", "Login History", "Store Settings"]) {
       assert.equal(nav.includes(hidden), false, hidden);
     }
   });
 
   it("refuses customers and unknown roles", () => {
     assert.equal(canAccess(user("CUSTOMER", ["dashboard.view"]), null), false);
-    assert.equal(canAccess(user("HACKER", ["team.manage"]), "team.manage"), false);
+    assert.equal(canAccess(user("HACKER", ["admin.manage"]), "admin.manage"), false);
     assert.equal(canAccess(null, null), false);
   });
 
@@ -88,8 +88,8 @@ describe("admin access rules", () => {
   it("opens exactly the modules the owner granted to an ADMIN", () => {
     const admin = user("ADMIN", ["dashboard.view", "orders.view"]);
     assert.deepEqual(labels(visibleNavigation(admin)), ["Dashboard", "Orders", "Custom Orders", "My Profile"]);
-    assert.equal(canAccess(admin, "products.manage"), false);
-    assert.equal(canAccess(admin, "team.manage"), false);
+    assert.equal(canAccess(admin, "products.view"), false);
+    assert.equal(canAccess(admin, "admin.manage"), false);
   });
 
   it("sends the Super Admin to the dashboard first, with every module visible", () => {

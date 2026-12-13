@@ -285,8 +285,8 @@ describe('AuthService', () => {
       password: 'StrongPass1',
     });
     expect(result.user.role).toBe('ORDER_MANAGER');
-    expect(result.user.permissions).toContain('orders.manage');
-    expect(result.user.permissions).not.toContain('team.manage');
+    expect(result.user.permissions).toContain('orders.update');
+    expect(result.user.permissions).not.toContain('admin.manage');
   });
 
   it('keeps forgot password disabled when no e-mail provider is configured', async () => {

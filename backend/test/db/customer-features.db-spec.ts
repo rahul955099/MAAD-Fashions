@@ -6,15 +6,14 @@
 // Customers register and sign in through the real endpoints (bcrypt, JWT,
 // tokenVersion). The e-mail provider is the development `log` provider, so
 // the reset link and order e-mails are read from its in-memory outbox.
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { setUpSuperAdmin } from './super-admin-setup.helper';
 
 if (
   process.env.RUN_DB_TESTS !== '1' ||
@@ -137,14 +136,10 @@ describe('Customer features and security (maad_local_test)', () => {
       where: { role: 'SUPER_ADMIN' },
     });
     if (!superAdmin) {
-      execFileSync(
-        process.execPath,
-        [
-          path.join(__dirname, '../../scripts/bootstrap-super-admin.cjs'),
-          '--email',
-          SUPER_EMAIL,
-        ],
-        { env: process.env, stdio: 'ignore' },
+      await setUpSuperAdmin(
+        server,
+        SUPER_EMAIL,
+        `Sa${randomBytes(9).toString('base64url')}7q`,
       );
       superAdmin = await prisma.user.findFirstOrThrow({
         where: { role: 'SUPER_ADMIN' },

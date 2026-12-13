@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -84,6 +85,30 @@ export class ProductFieldsDto {
   @Max(99999999.99)
   price: number;
 
+  // Discounted price charged instead of price. Omitted: unchanged on edit.
+  // null: no discount. Must be below price (checked by the service).
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99999999.99)
+  salePrice?: number | null;
+
+  // Stock-keeping code. Omitted: unchanged on edit. Empty or null: cleared.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim().toUpperCase();
+    return trimmed === '' ? null : trimmed;
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[A-Z0-9][A-Z0-9._-]*$/, {
+    message: 'SKU may contain letters, numbers and . _ - only.',
+  })
+  sku?: string | null;
+
   @Transform(({ value }) => trimString(value))
   @IsString()
   @IsIn(PRODUCT_CATEGORIES)
@@ -164,4 +189,10 @@ export class UpdateProductDto extends ProductFieldsDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsIn([], { message: STOCK_CHANGE_NOT_ALLOWED })
   stock?: never;
+}
+
+/** Body of PATCH /products/:id/published. */
+export class SetProductPublishedDto {
+  @IsBoolean()
+  published: boolean;
 }

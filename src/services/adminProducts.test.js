@@ -237,6 +237,24 @@ describe("admin products service", () => {
     await Promise.all([first, duplicate]);
   });
 
+  it("publishes or hides a product by sending only the flag", async () => {
+    const response = { id: 42, name: "Dress", images: [], videos: [] };
+    const { apiClient, calls } = createApiMock({ PATCH: response });
+    const service = createAdminProductsService({
+      apiClient,
+      authentication: adminAuthentication,
+    });
+
+    await service.setProductPublished(42, false);
+    assert.equal(calls[0].path, "/products/42/published");
+    assert.deepEqual(calls[0].body, { published: false });
+    assert.equal(calls[0].options.auth.context, "admin");
+
+    await assert.rejects(service.setProductPublished(42, "yes"), /true or false/);
+    await assert.rejects(service.setProductPublished("x", true), /Product/);
+    assert.equal(calls.length, 1);
+  });
+
   it("updates products by numeric ID and preserves an unchanged attached video", async () => {
     const response = { id: 42, name: "Updated Dress", images: [], videos: [] };
     const { apiClient, calls } = createApiMock({ PATCH: response });
@@ -471,5 +489,27 @@ describe("admin products service", () => {
     const forbiddenState = await runWithStatus(403);
     assert.equal(forbiddenState.admin.status, "authenticated");
     assert.equal(forbiddenState.customer.status, "authenticated");
+  });
+});
+
+describe("product payload: discount price and SKU", () => {
+  it("sends an upper-case SKU and the discount price, or null to clear them", async () => {
+    const { buildProductPayload } = await import("./adminProducts.js");
+    const withBoth = buildProductPayload(
+      createValidForm({ salePrice: "999", sku: " sar-001 " }),
+    );
+    assert.equal(withBoth.salePrice, 999);
+    assert.equal(withBoth.sku, "SAR-001");
+
+    const cleared = buildProductPayload(createValidForm({ salePrice: "", sku: "" }));
+    assert.equal(cleared.salePrice, null);
+    assert.equal(cleared.sku, null);
+  });
+
+  it("refuses a discount that is not below the price and an invalid SKU", async () => {
+    const { buildProductPayload } = await import("./adminProducts.js");
+    assert.throws(() => buildProductPayload(createValidForm({ salePrice: "1299.50" })), /lower/);
+    assert.throws(() => buildProductPayload(createValidForm({ salePrice: "-1" })), /discount/);
+    assert.throws(() => buildProductPayload(createValidForm({ sku: "A B<" })), /SKU/);
   });
 });

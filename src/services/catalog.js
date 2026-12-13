@@ -12,7 +12,20 @@ function normalizeProduct(product) {
     throw new TypeError("Product response must include a numeric id.");
   }
 
-  const price = Number(product.price ?? 0);
+  // price is what the customer pays (the discount price when there is one),
+  // matching what the server charges. compareAtPrice is the regular price,
+  // shown struck through, and is set only for a real discount.
+  const regularPrice = Number(product.price ?? 0);
+  const salePrice =
+    product.salePrice === null || product.salePrice === undefined
+      ? NaN
+      : Number(product.salePrice);
+  const discounted =
+    Number.isFinite(salePrice) &&
+    Number.isFinite(regularPrice) &&
+    salePrice >= 0 &&
+    salePrice < regularPrice;
+  const price = discounted ? salePrice : regularPrice;
   const stock = Number(product.stock ?? 0);
 
   return {
@@ -22,6 +35,7 @@ function normalizeProduct(product) {
     description:
       typeof product.description === "string" ? product.description : "",
     price: Number.isFinite(price) ? price : 0,
+    compareAtPrice: discounted ? regularPrice : null,
     category: typeof product.category === "string" ? product.category : "",
     subCategory:
       typeof product.subCategory === "string" ? product.subCategory : "",

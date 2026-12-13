@@ -3,9 +3,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import {
+  currentGrantedPermissions,
   ASSIGNABLE_TEAM_ROLES,
   GRANTABLE_PERMISSIONS,
   ROLE_PERMISSIONS,
@@ -14,10 +16,13 @@ import {
   normalizeGrantedPermissions,
   type StaffRole,
 } from '../auth/permissions';
+import { undeliveredLinksAllowed } from '../auth/link-delivery';
 import { generateSetupToken } from '../auth/setup-token';
 import { canonicalFrontendUrl } from '../config/frontend-origins';
 import { UserRole } from '../generated/prisma/enums';
+import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { buildSetupLinkEmail } from './invitation-helpers';
 
 const INVITE_VALID_MINUTES = 72 * 60;
 
@@ -51,6 +56,7 @@ function presentMember(member: MemberRow) {
   const { resetPasswordExpires, ...rest } = member;
   return {
     ...rest,
+    permissions: currentGrantedPermissions(member.permissions),
     effectivePermissions: effectivePermissions(member.role, member.permissions),
     invitationPending: Boolean(
       resetPasswordExpires && resetPasswordExpires > new Date(),
@@ -67,7 +73,7 @@ export function setupUrl(token: string, env = process.env) {
 
 /**
  * Super Admin-only management of the staff team. The controller restricts
- * access with TEAM_MANAGE (held only by SUPER_ADMIN); this service adds
+ * access with admin.manage (held only by SUPER_ADMIN); this service adds
  * the business rules that prevent privilege escalation.
  */
 @Injectable()
@@ -75,6 +81,7 @@ export class AdminTeamService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   meta() {
@@ -99,8 +106,23 @@ export class AdminTeamService {
   // Inviting new team members lives in AdminInvitationService: an
   // invitation never creates or upgrades an account before acceptance.
 
+  /**
+   * A new one-time setup link for an existing team member.
+   *
+   * Local development and tests return the link so the owner can copy it.
+   * Everywhere else (fails closed, see undeliveredLinksAllowed) the link is
+   * only e-mailed to the member and never returned: the owner never sees a
+   * link that sets another person's password. Without a working e-mail
+   * provider nothing changes and the request is refused.
+   */
   async reissueInvite(actorId: number, id: number, ipAddress?: string) {
-    await this.findManageableMember(actorId, id);
+    const target = await this.findManageableMember(actorId, id);
+    const emailOnly = !undeliveredLinksAllowed();
+    if (emailOnly && this.mail.provider !== 'resend') {
+      throw new ServiceUnavailableException(
+        'E-mail is not configured, so a new setup link cannot be sent. Nothing was changed.',
+      );
+    }
     const setup = generateSetupToken(INVITE_VALID_MINUTES);
     const member = await this.prisma.user.update({
       where: { id },
@@ -115,10 +137,44 @@ export class AdminTeamService {
       targetType: 'User',
       targetId: id,
       ipAddress,
+      details: { delivery: emailOnly ? 'email' : 'copy_link' },
     });
+    if (!emailOnly) {
+      return {
+        member: presentMember(member),
+        emailSent: false,
+        setupUrl: setupUrl(setup.token),
+        expiresAt: setup.expiresAt,
+      };
+    }
+
+    const sent = await this.mail.send(
+      buildSetupLinkEmail({
+        to: target.email,
+        name: target.name,
+        link: setupUrl(setup.token),
+        validMinutes: INVITE_VALID_MINUTES,
+      }),
+    );
+    if (!sent) {
+      // Only this token is cleared; the member's password is unchanged.
+      await this.prisma.user.updateMany({
+        where: { id, resetPasswordToken: setup.tokenHash },
+        data: { resetPasswordToken: null, resetPasswordExpires: null },
+      });
+      await this.audit.record(actorId, {
+        action: 'TEAM_MEMBER_SETUP_EMAIL_FAILED',
+        targetType: 'User',
+        targetId: id,
+        ipAddress,
+      });
+      throw new ServiceUnavailableException(
+        'The setup e-mail could not be sent. Any earlier link no longer works; try again later.',
+      );
+    }
     return {
       member: presentMember(member),
-      setupUrl: setupUrl(setup.token),
+      emailSent: true,
       expiresAt: setup.expiresAt,
     };
   }

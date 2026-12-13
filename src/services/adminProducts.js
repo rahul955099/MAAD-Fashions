@@ -113,6 +113,29 @@ export function buildProductPayload(
     throw new Error("Please enter a valid price with up to two decimals.");
   }
 
+  // Optional discount price; empty clears it. It must be below the price.
+  const rawSale = form.salePrice;
+  let salePrice = null;
+  if (rawSale !== undefined && rawSale !== null && String(rawSale).trim() !== "") {
+    salePrice = Number(rawSale);
+    if (
+      !Number.isFinite(salePrice) ||
+      salePrice < 0 ||
+      Number(salePrice.toFixed(2)) !== salePrice
+    ) {
+      throw new Error("Please enter a valid discount price with up to two decimals.");
+    }
+    if (salePrice >= price) {
+      throw new Error("The discount price must be lower than the price.");
+    }
+  }
+
+  // Optional SKU, stored upper-case; empty clears it.
+  const sku = typeof form.sku === "string" ? form.sku.trim().toUpperCase() : "";
+  if (sku && !/^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(sku)) {
+    throw new Error("SKU may contain letters, numbers and . _ - only (up to 64).");
+  }
+
   // Opening stock is set when a product is created. Later changes go through
   // Inventory (POST /admin/inventory/:id/adjustments) so every change has a
   // reason and a history row; editing a product never sends stock.
@@ -168,6 +191,8 @@ export function buildProductPayload(
     teluguName: teluguName || null,
     description: description || null,
     price,
+    salePrice,
+    sku: sku || null,
     category,
     ...(allowedSubcategories ? { subCategory } : {}),
     ...(includeStock ? { stock } : {}),
@@ -310,6 +335,22 @@ export function createAdminProductsService({
     );
   }
 
+  /** Publish (Active) or hide (Draft): sends only the flag, never images. */
+  async function setProductPublished(id, published) {
+    const productId = positiveId(id, "Product");
+    if (typeof published !== "boolean") {
+      throw new TypeError("Published must be true or false.");
+    }
+    return runMutationOnce(`published:${productId}:${published}`, async () => {
+      const result = await apiClient.patch(
+        `/products/${productId}/published`,
+        { published },
+        await getRequestOptions(),
+      );
+      return validateProductResponse(result);
+    });
+  }
+
   async function deleteProduct(id) {
     const productId = positiveId(id, "Product");
     return runMutationOnce(`delete-product:${productId}`, async () => {
@@ -387,6 +428,7 @@ export function createAdminProductsService({
     listStandaloneVideos,
     createProduct,
     updateProduct,
+    setProductPublished,
     deleteProduct,
     uploadProductImage,
     uploadProductVideo,

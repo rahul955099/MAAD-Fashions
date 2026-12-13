@@ -7,9 +7,7 @@
 // tokens (the same payload the login endpoint issues), so this suite does not
 // depend on login rate limits. The JWT guard still re-loads every account
 // from PostgreSQL on each request, so role/permission checks are real.
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -21,6 +19,7 @@ import { configureApp } from '../../src/app-setup';
 import { GRANTABLE_PERMISSIONS } from '../../src/auth/permissions';
 import { Prisma } from '../../src/generated/prisma/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { setUpSuperAdmin } from './super-admin-setup.helper';
 
 if (
   process.env.RUN_DB_TESTS !== '1' ||
@@ -112,14 +111,10 @@ describe('Step C store operations (maad_local_test)', () => {
       where: { role: 'SUPER_ADMIN' },
     });
     if (!superAdmin) {
-      execFileSync(
-        process.execPath,
-        [
-          path.join(__dirname, '../../scripts/bootstrap-super-admin.cjs'),
-          '--email',
-          SUPER_EMAIL,
-        ],
-        { env: process.env, stdio: 'ignore' },
+      await setUpSuperAdmin(
+        server,
+        SUPER_EMAIL,
+        `Sa${randomBytes(9).toString('base64url')}7q`,
       );
       superAdmin = await prisma.user.findFirstOrThrow({
         where: { role: 'SUPER_ADMIN' },
@@ -139,7 +134,7 @@ describe('Step C store operations (maad_local_test)', () => {
     // Reports without finance: an order manager granted only reports.view.
     await staff('reportsOnly', 'ORDER_MANAGER', ['reports.view']);
     // A team member who tried to hold settings.manage: it is never effective.
-    await staff('sneaky', 'ADMIN', ['settings.manage']);
+    await staff('sneaky', 'ADMIN', ['system_settings.manage']);
     await staff('suspended', 'PRODUCT_MANAGER');
     await prisma.user.update({
       where: { id: ids.suspended },

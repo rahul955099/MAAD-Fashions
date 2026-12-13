@@ -51,6 +51,7 @@
           </div>
 
           <button
+            v-if="canCreate"
             type="button"
             @click="openAddProduct"
             class="rounded-xl bg-[#9b4056] px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-[#85364a]"
@@ -400,7 +401,38 @@
 
                   <!-- Status -->
                   <td class="px-5 py-4">
+                    <button
+                      v-if="canUpdate"
+                      type="button"
+                      :disabled="togglingId !== null"
+                      :aria-label="
+                        product.status === 'Active'
+                          ? `Unpublish ${product.name}`
+                          : `Publish ${product.name}`
+                      "
+                      :title="
+                        product.status === 'Active'
+                          ? 'Published. Click to hide from the shop.'
+                          : 'Draft. Click to publish in the shop.'
+                      "
+                      :class="
+                        product.status === 'Active'
+                          ? 'bg-green-50 text-green-600 hover:bg-green-100'
+                          : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                      "
+                      class="rounded-full px-3 py-1 text-xs font-medium transition disabled:opacity-50"
+                      @click="togglePublished(product)"
+                    >
+                      {{
+                        togglingId === product.id
+                          ? "Saving..."
+                          : product.status === "Active"
+                            ? "Published"
+                            : "Draft"
+                      }}
+                    </button>
                     <span
+                      v-else
                       :class="
                         product.status === 'Active'
                           ? 'bg-green-50 text-green-600'
@@ -408,7 +440,7 @@
                       "
                       class="rounded-full px-3 py-1 text-xs font-medium"
                     >
-                      {{ product.status }}
+                      {{ product.status === "Active" ? "Published" : "Draft" }}
                     </span>
                   </td>
 
@@ -416,6 +448,7 @@
                   <td class="px-5 py-4">
                     <div class="flex justify-end gap-2">
                       <button
+                        v-if="canUpdate"
                         type="button"
                         @click="editProduct(product)"
                         class="rounded-lg border border-[#ead9d8] px-3 py-2 text-xs font-medium transition hover:border-[#9b4056] hover:text-[#9b4056]"
@@ -424,6 +457,7 @@
                       </button>
 
                       <button
+                        v-if="canDelete"
                         type="button"
                         :disabled="deletingId !== null"
                         @click="deleteProduct(product.id)"
@@ -523,6 +557,7 @@
 
                   <div class="mt-3 flex gap-2">
                     <button
+                      v-if="canUpdate"
                       type="button"
                       @click="editProduct(product)"
                       class="rounded-lg border border-[#ead9d8] px-3 py-2 text-xs"
@@ -531,6 +566,7 @@
                     </button>
 
                     <button
+                      v-if="canDelete"
                       type="button"
                       :disabled="deletingId !== null"
                       @click="deleteProduct(product.id)"
@@ -571,6 +607,7 @@
             </div>
 
             <button
+              v-if="canCreate"
               type="button"
               @click="openStandaloneVideoModal"
               class="rounded-xl bg-[#9b4056] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#85364a]"
@@ -659,6 +696,7 @@
                   </div>
 
                   <button
+                    v-if="canDelete"
                     type="button"
                     :disabled="deletingVideoId !== null"
                     @click="deleteStandaloneVideo(video.id)"
@@ -937,6 +975,57 @@
                   placeholder="0"
                   class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm outline-none focus:border-[#9b4056]"
                 />
+              </div>
+            </div>
+
+            <!-- Discount / SKU -->
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  for="product-sale-price"
+                  class="mb-1.5 block text-xs font-medium text-gray-600"
+                >
+                  Discount price
+                </label>
+                <div class="relative">
+                  <span
+                    class="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-gray-500"
+                  >
+                    ₹
+                  </span>
+                  <input
+                    id="product-sale-price"
+                    v-model="form.salePrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Optional"
+                    class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] py-3 pl-8 pr-4 text-sm outline-none focus:border-[#9b4056]"
+                  />
+                </div>
+                <p class="mt-1 text-[11px] text-gray-500">
+                  Optional. Charged instead of the price; must be lower.
+                </p>
+              </div>
+              <div>
+                <label
+                  for="product-sku"
+                  class="mb-1.5 block text-xs font-medium text-gray-600"
+                >
+                  SKU
+                </label>
+                <input
+                  id="product-sku"
+                  v-model="form.sku"
+                  type="text"
+                  maxlength="64"
+                  autocomplete="off"
+                  placeholder="Optional, e.g. SAR-SILK-001"
+                  class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm uppercase outline-none focus:border-[#9b4056]"
+                />
+                <p class="mt-1 text-[11px] text-gray-500">
+                  Letters, numbers and . _ - only. Must be unique.
+                </p>
               </div>
             </div>
 
@@ -1280,12 +1369,21 @@ import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { adminProductsService } from "../../services/adminProducts.js";
+import { authService } from "../../services/auth.js";
+import { PERMISSIONS, hasPermission } from "../../admin/access.js";
 import { SIZE_PRESETS, normalizeSizeList } from "../../services/productSizes.js";
 
 
 /* UI */
 const sidebarOpen = ref(false);
 const search = ref("");
+
+// Buttons follow the signed-in admin's permissions. The server enforces the
+// same rules on every request; hiding a button is only for clarity.
+const adminUser = computed(() => authService.state.admin.user);
+const canCreate = computed(() => hasPermission(adminUser.value, PERMISSIONS.PRODUCTS_CREATE));
+const canUpdate = computed(() => hasPermission(adminUser.value, PERMISSIONS.PRODUCTS_UPDATE));
+const canDelete = computed(() => hasPermission(adminUser.value, PERMISSIONS.PRODUCTS_DELETE));
 const selectedCategory = ref("All");
 const selectedStatus = ref("All");
 const showModal = ref(false);
@@ -1331,6 +1429,8 @@ const createEmptyForm = () => ({
   subCategory: "",
   sizes: [],
   price: "",
+  salePrice: "",
+  sku: "",
   stock: "",
   image: "",
   publicId: "",
@@ -1546,9 +1646,8 @@ function openAddProduct() {
 }
 
 /* EDIT PRODUCT */
-function editProduct(product) {
-  editingProduct.value = product;
-
+/** The edit form for a product, also used by the publish toggle. */
+function formFromProduct(product) {
   const existingImages = Array.isArray(product.images)
     ? product.images.map((image) => ({ ...image }))
     : product.image
@@ -1560,7 +1659,7 @@ function editProduct(product) {
         ]
       : [];
 
-  form.value = {
+  return {
     name: product.name || "",
     teluguName: product.teluguName || "",
     description: product.description || "",
@@ -1568,6 +1667,8 @@ function editProduct(product) {
     subCategory: product.subCategory || "",
     sizes: Array.isArray(product.sizes) ? [...product.sizes] : [],
     price: product.price ?? "",
+    salePrice: product.salePrice ?? "",
+    sku: product.sku || "",
     stock: product.stock ?? "",
     image: product.image || existingImages[0]?.url || "",
     publicId: product.publicId || existingImages[0]?.publicId || "",
@@ -1576,6 +1677,12 @@ function editProduct(product) {
     videoTitle: product.videoTitle || "",
     status: product.status || "Active",
   };
+}
+
+function editProduct(product) {
+  editingProduct.value = product;
+  form.value = formFromProduct(product);
+  const existingImages = form.value.images;
 
   imagePreview.value = product.image || existingImages[0]?.url || "";
 
@@ -1774,6 +1881,28 @@ async function saveProduct() {
   }
 }
 
+/* PUBLISH / UNPUBLISH */
+const togglingId = ref(null);
+async function togglePublished(product) {
+  if (togglingId.value !== null || !canUpdate.value) return;
+  const publish = product.status !== "Active";
+  togglingId.value = product.id;
+  errorMessage.value = "";
+  successMessage.value = "";
+  try {
+    // Only the visibility flag changes: images, prices and stock stay as they are.
+    await adminProductsService.setProductPublished(product.id, publish);
+    successMessage.value = publish
+      ? `"${product.name}" is now visible in the shop.`
+      : `"${product.name}" is hidden from the shop.`;
+    await fetchProducts({ force: true });
+  } catch (error) {
+    errorMessage.value = error?.message || "Could not change the product status.";
+  } finally {
+    togglingId.value = null;
+  }
+}
+
 /* DELETE PRODUCT */
 async function deleteProduct(id) {
   if (deletingId.value !== null) return;
@@ -1781,7 +1910,7 @@ async function deleteProduct(id) {
   const product = products.value.find((item) => item.id === id);
 
   const confirmed = window.confirm(
-    `Delete "${product?.name || "this product"}"?`,
+    `Permanently delete "${product?.name || "this product"}"? This cannot be undone.\n\nTo hide it from the shop instead, cancel and set it to Draft. Products that have been ordered can only be set to Draft.`,
   );
 
   if (!confirmed) return;

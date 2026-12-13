@@ -13,11 +13,11 @@ import { SettingsService } from './settings.service';
 
 type StaffRequest = Request & { user: AuthenticatedUserPayload };
 
-// settings.manage is Super Admin only and can never be granted.
+// system_settings.manage is Super Admin only and can never be granted.
 @Controller('admin/settings')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
-@RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
+@RequirePermissions(PERMISSIONS.SYSTEM_SETTINGS_MANAGE)
 export class SettingsAdminController {
   constructor(private readonly settings: SettingsService) {}
 

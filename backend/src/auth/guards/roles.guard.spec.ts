@@ -68,23 +68,23 @@ describe('RolesGuard', () => {
 
   it('opens permission-annotated routes only to roles holding the permission', () => {
     metadata[ROLES_KEY] = ['ADMIN'];
-    metadata[PERMISSIONS_KEY] = [PERMISSIONS.PRODUCTS_MANAGE];
+    metadata[PERMISSIONS_KEY] = [PERMISSIONS.PRODUCTS_UPDATE];
     expect(allows('PRODUCT_MANAGER')).toBe(true);
     // ADMIN without an explicit grant is refused; with the grant it is allowed.
     forbids('ADMIN');
-    expect(allows('ADMIN', [PERMISSIONS.PRODUCTS_MANAGE])).toBe(true);
+    expect(allows('ADMIN', [PERMISSIONS.PRODUCTS_UPDATE])).toBe(true);
     forbids('ORDER_MANAGER');
     forbids('CUSTOMER_SUPPORT');
     forbids('CUSTOMER');
     // An individually granted permission opens the route.
-    expect(allows('ORDER_MANAGER', [PERMISSIONS.PRODUCTS_MANAGE])).toBe(true);
+    expect(allows('ORDER_MANAGER', [PERMISSIONS.PRODUCTS_UPDATE])).toBe(true);
   });
 
   it('reserves team, settings and audit permissions for the Super Admin', () => {
     metadata[ROLES_KEY] = ['ADMIN'];
     for (const permission of [
-      PERMISSIONS.TEAM_MANAGE,
-      PERMISSIONS.SETTINGS_MANAGE,
+      PERMISSIONS.ADMIN_MANAGE,
+      PERMISSIONS.SYSTEM_SETTINGS_MANAGE,
       PERMISSIONS.AUDIT_VIEW,
     ]) {
       metadata[PERMISSIONS_KEY] = [permission];

@@ -10,6 +10,7 @@ import {
 import * as bcrypt from 'bcrypt';
 import { AuditService } from '../audit/audit.service';
 import {
+  currentGrantedPermissions,
   ASSIGNABLE_TEAM_ROLES,
   effectivePermissions,
   isStaffRole,
@@ -17,6 +18,7 @@ import {
   type StaffRole,
 } from '../auth/permissions';
 import { generateSetupToken, hashSetupToken } from '../auth/setup-token';
+import { undeliveredLinksAllowed } from '../auth/link-delivery';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -41,6 +43,7 @@ const INVITATION_SELECT = {
   lastSentAt: true,
   acceptedAt: true,
   revokedAt: true,
+  declinedAt: true,
   createdAt: true,
   invitedBy: { select: { id: true, name: true } },
   acceptedUser: { select: { id: true, name: true } },
@@ -59,6 +62,7 @@ type InvitationRow = {
   lastSentAt: Date;
   acceptedAt: Date | null;
   revokedAt: Date | null;
+  declinedAt: Date | null;
   createdAt: Date;
   invitedBy?: { id: number; name: string } | null;
   acceptedUser?: { id: number; name: string } | null;
@@ -74,13 +78,14 @@ function presentInvitation(row: InvitationRow, now = new Date()) {
     email: row.email,
     name: row.name,
     role: row.role,
-    permissions: row.permissions,
+    permissions: currentGrantedPermissions(row.permissions),
     expiresAt: row.expiresAt,
     deliveredByEmail: row.deliveredByEmail,
     sendCount: row.sendCount,
     lastSentAt: row.lastSentAt,
     acceptedAt: row.acceptedAt,
     revokedAt: row.revokedAt,
+    declinedAt: row.declinedAt,
     createdAt: row.createdAt,
     invitedBy: row.invitedBy ?? null,
     acceptedUser: row.acceptedUser ?? null,
@@ -109,6 +114,20 @@ const INVALID_LINK =
 const EMAIL_DELIVERY_REQUIRED =
   'This email already has a customer account. The invitation must be delivered by email before it can be accepted. Ask the store owner to resend it.';
 
+/** Production: every invitation must prove mailbox ownership. */
+const EMAIL_DELIVERY_REQUIRED_NEW =
+  'This invitation must be delivered by email before it can be accepted. Ask the store owner to resend it.';
+
+/**
+ * Owner copy links exist only for local development and tests, where no
+ * real e-mail provider runs. In production an invitation can be opened and
+ * accepted only through a link the e-mail provider delivered, so accepting
+ * always proves control of the invited mailbox.
+ */
+function copyLinksAllowed(): boolean {
+  return undeliveredLinksAllowed();
+}
+
 /**
  * Staff invitations, managed by the Super Admin only.
  *
@@ -126,6 +145,9 @@ const EMAIL_DELIVERY_REQUIRED =
  *    delivered by the verified e-mail provider (deliveredByEmail). Owner
  *    copy links never upgrade an existing account, and are never shown for
  *    an e-mail that already has an account.
+ *  - In production there are no copy links at all: every invitation must be
+ *    delivered by e-mail before it can be previewed or accepted.
+ *  - The invitee can decline; a declined link can never be used again.
  */
 @Injectable()
 export class AdminInvitationService {
@@ -356,6 +378,46 @@ export class AdminInvitationService {
   // Invitee actions (public, token-based)
   // ------------------------------------------------------------------
 
+  /**
+   * The invitee turns the invitation down. Works with any usable link, needs
+   * no account, and changes no account. The link can never be used again;
+   * the owner may send a new invitation later.
+   */
+  async decline(token: string, ipAddress?: string) {
+    const now = new Date();
+    const invitation = await this.prisma.adminInvitation.findUnique({
+      where: { tokenHash: hashSetupToken(token) },
+      select: { id: true, email: true, status: true, expiresAt: true },
+    });
+    if (!invitation) {
+      throw new BadRequestException(INVALID_LINK);
+    }
+    this.assertUsable(invitation);
+    // Conditional update: a concurrent accept, revoke or decline wins once.
+    const updated = await this.prisma.adminInvitation.updateMany({
+      where: {
+        id: invitation.id,
+        tokenHash: hashSetupToken(token),
+        status: 'PENDING',
+        expiresAt: { gt: now },
+      },
+      data: { status: 'DECLINED', activeEmail: null, declinedAt: now },
+    });
+    if (updated.count !== 1) {
+      throw new BadRequestException(
+        'This invitation can no longer be declined.',
+      );
+    }
+    await this.audit.record(null, {
+      action: 'INVITATION_DECLINED',
+      targetType: 'AdminInvitation',
+      targetId: invitation.id,
+      details: { email: invitation.email },
+      ipAddress,
+    });
+    return { declined: true };
+  }
+
   /** What the link is for, so the invitee can check before setting a password. */
   async preview(token: string) {
     const invitation = await this.prisma.adminInvitation.findUnique({
@@ -372,6 +434,9 @@ export class AdminInvitationService {
     });
     if (account && !invitation.deliveredByEmail) {
       throw new ForbiddenException(EMAIL_DELIVERY_REQUIRED);
+    }
+    if (!invitation.deliveredByEmail && !copyLinksAllowed()) {
+      throw new ForbiddenException(EMAIL_DELIVERY_REQUIRED_NEW);
     }
     return {
       email: invitation.email,
@@ -460,6 +525,9 @@ export class AdminInvitationService {
           userId = user.id;
           upgraded = true;
         } else {
+          if (!invitation.deliveredByEmail && !copyLinksAllowed()) {
+            throw new ForbiddenException(EMAIL_DELIVERY_REQUIRED_NEW);
+          }
           const created = await tx.user.create({
             data: {
               name: invitation.name,
@@ -523,9 +591,10 @@ export class AdminInvitationService {
    * Sends the link by e-mail through Resend and records a successful
    * delivery on the invitation (only for the token that was sent). When real
    * delivery is not available (no provider, the development `log` provider,
-   * or a failed send) the owner gets the link once to pass on personally,
-   * except when the e-mail already has an account: such an invitation can
-   * only be completed through a delivered e-mail, so no link is returned.
+   * or a failed send) outside production the owner gets the link once to
+   * pass on personally, except when the e-mail already has an account. In
+   * production no link is ever returned: the invitation waits until a resend
+   * is delivered by e-mail.
    * The token is never written to any log.
    */
   private async deliver(
@@ -591,7 +660,7 @@ export class AdminInvitationService {
         result: { emailSent: true, expiresAt: invitation.expiresAt },
       };
     }
-    if (options.existingAccount) {
+    if (options.existingAccount || !copyLinksAllowed()) {
       return {
         invitation: current,
         result: {
@@ -621,6 +690,8 @@ export class AdminInvitationService {
         );
       case 'REVOKED':
         throw new BadRequestException('This invitation was revoked.');
+      case 'DECLINED':
+        throw new BadRequestException('This invitation was declined.');
       case 'ACCEPTED':
         throw new BadRequestException(
           'This invitation has already been used. Sign in instead.',
@@ -628,7 +699,7 @@ export class AdminInvitationService {
     }
   }
 
-  /** Defence in depth: the controller already requires TEAM_MANAGE. */
+  /** Defence in depth: the controller already requires admin.manage. */
   private async assertOwner(actorId: number) {
     const actor = await this.prisma.user.findUnique({
       where: { id: actorId },

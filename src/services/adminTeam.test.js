@@ -166,6 +166,67 @@ describe("admin team service", () => {
     await assert.rejects(service.acceptInvitation("x".repeat(43) + "!", "GoodPassw0rd"), /invalid/);
     assert.equal(calls.length, 2);
   });
+
+  it("previews and completes a Super Admin setup publicly, token in the body only", async () => {
+    const calls = [];
+    const portal = fakePortal();
+    const service = createAdminTeamService({
+      apiClient: {
+        post: async (path, body) => {
+          calls.push({ path, body });
+          return path.endsWith("/preview")
+            ? { email: "owner@example.com", expiresAt: "2026-12-13T10:00:00.000Z", existingAccount: false }
+            : { message: "ok" };
+        },
+      },
+      portal,
+    });
+    const token = "C".repeat(43);
+
+    const preview = await service.previewSuperAdminSetup(token);
+    assert.equal(preview.email, "owner@example.com");
+    await service.completeSuperAdminSetup(token, "GoodPassw0rd");
+    await service.completeSuperAdminSetup(token, "GoodPassw0rd", { confirmAccountConversion: true });
+    // Anything but a literal true never sends the conversion flag.
+    await service.completeSuperAdminSetup(token, "GoodPassw0rd", { confirmAccountConversion: "yes" });
+    assert.deepEqual(calls, [
+      { path: "/auth/super-admin-setup/preview", body: { token } },
+      { path: "/auth/super-admin-setup/complete", body: { token, password: "GoodPassw0rd" } },
+      {
+        path: "/auth/super-admin-setup/complete",
+        body: { token, password: "GoodPassw0rd", confirmAccountConversion: true },
+      },
+      { path: "/auth/super-admin-setup/complete", body: { token, password: "GoodPassw0rd" } },
+    ]);
+    assert.equal(portal.calls.length, 0);
+
+    await assert.rejects(service.previewSuperAdminSetup("short"), /invalid/);
+    await assert.rejects(service.completeSuperAdminSetup("short", "GoodPassw0rd"), /invalid/);
+    assert.equal(calls.length, 4);
+  });
+
+  it("rejects a Super Admin setup preview without an e-mail", async () => {
+    const service = createAdminTeamService({
+      apiClient: { post: async () => ({}) },
+      portal: fakePortal(),
+    });
+    await assert.rejects(service.previewSuperAdminSetup("D".repeat(43)), /valid record/);
+  });
+
+  it("declines an invitation by POSTing only the token, publicly", async () => {
+    const calls = [];
+    const portal = { calls: [] };
+    const service = createAdminTeamService({
+      apiClient: { post: async (path, body) => (calls.push({ path, body }), { declined: true }) },
+      portal: { request: async (...args) => portal.calls.push(args) },
+    });
+    const token = "C".repeat(43);
+    assert.deepEqual(await service.declineInvitation(token), { declined: true });
+    assert.deepEqual(calls, [{ path: "/auth/invitation/decline", body: { token } }]);
+    await assert.rejects(service.declineInvitation("short"), /invalid/);
+    assert.equal(calls.length, 1);
+    assert.equal(portal.calls.length, 0);
+  });
 });
 
 describe("Team page loading", () => {

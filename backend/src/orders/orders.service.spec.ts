@@ -10,6 +10,7 @@ type TestProduct = {
   id: number;
   name: string;
   price: number;
+  salePrice?: number | null;
   stock: number;
   isActive: boolean;
   sizes?: string[];
@@ -75,6 +76,16 @@ type TransactionMock = {
 };
 
 type TransactionCallback = (transaction: TransactionMock) => Promise<unknown>;
+
+/** The arguments of the first order.create call, typed. */
+function orderCreateArgs(transaction: TransactionMock): {
+  data: OrderCreateInput;
+} {
+  const calls = transaction.order.create.mock.calls as Array<
+    [{ data: OrderCreateInput }]
+  >;
+  return calls[0][0];
+}
 
 function createTransactionMock(
   products: TestProduct[],
@@ -308,7 +319,7 @@ describe('OrdersService', () => {
       },
     });
 
-    const orderCreate = transactions[0].order.create.mock.calls[0][0];
+    const orderCreate = orderCreateArgs(transactions[0]);
     expect(orderCreate.data.userId).toBe(4);
     expect(orderCreate.data.status).toBe('PENDING');
     expect(orderCreate.data.totalAmount).toBe('39.98');
@@ -320,6 +331,18 @@ describe('OrdersService', () => {
       method: 'COD',
       status: PaymentStatus.PENDING,
     });
+  });
+
+  it('charges the discount price when a product has one', async () => {
+    inventory[0].salePrice = 14.5;
+
+    await service.createOrder(4, orderPayload([{ id: 8, quantity: 2 }]));
+
+    const orderCreate = orderCreateArgs(transactions[0]);
+    expect(orderCreate.data.totalAmount).toBe('29.00');
+    expect(orderCreate.data.items.create).toEqual([
+      { productId: 8, quantity: 2, price: 14.5, size: null },
+    ]);
   });
 
   it('stores the selected size on each order item', async () => {

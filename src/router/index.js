@@ -33,6 +33,7 @@ import ProductDetails from "../components/ProductDetails.vue";
 import Admin from "../pages/Admin.vue";
 const SetupAccount = () => import("../pages/Admin/SetupAccount.vue");
 const AcceptInvitation = () => import("../pages/Admin/AcceptInvitation.vue");
+const SuperAdminSetup = () => import("../pages/Admin/SuperAdminSetup.vue");
 const Overview = () => import("../pages/Admin/Overview.vue");
 const Storefront = () => import("../pages/Admin/Storefront.vue");
 const Team = () => import("../pages/Admin/Team.vue");
@@ -208,23 +209,30 @@ const router = createRouter({
       name: "AdminAcceptInvitation",
       component: AcceptInvitation,
     },
+    {
+      // Public: the owner's one-time link from the backend-only setup command.
+      // The token is in the #fragment (never sent to servers).
+      path: "/admin/super-admin-setup",
+      name: "AdminSuperAdminSetup",
+      component: SuperAdminSetup,
+    },
 
     /* ADMIN (every route is checked again by the backend on each API call) */
 
     adminRoute("/admin/dashboard", "AdminDashboard", Overview, P.DASHBOARD_VIEW),
-    adminRoute("/admin/products", "AdminProducts", Products, P.PRODUCTS_MANAGE),
+    adminRoute("/admin/products", "AdminProducts", Products, P.PRODUCTS_VIEW),
     adminRoute("/admin/inventory", "AdminInventory", Inventory, P.INVENTORY_MANAGE),
-    adminRoute("/admin/categories", "AdminCategories", Categories, P.PRODUCTS_MANAGE),
+    adminRoute("/admin/categories", "AdminCategories", Categories, P.CATEGORIES_MANAGE),
     adminRoute("/admin/reports", "AdminReports", Reports, P.REPORTS_VIEW),
-    adminRoute("/admin/settings", "AdminStoreSettings", StoreSettings, P.SETTINGS_MANAGE),
+    adminRoute("/admin/settings", "AdminStoreSettings", StoreSettings, P.SYSTEM_SETTINGS_MANAGE),
     adminRoute("/admin/orders", "AdminOrders", Orders, P.ORDERS_VIEW),
     adminRoute("/admin/custom-orders", "AdminCustomOrders", CustomOrders, P.ORDERS_VIEW),
     adminRoute("/admin/customers", "AdminCustomers", Customers, P.CUSTOMERS_VIEW),
     adminRoute("/admin/contact-messages", "AdminContactMessages", ContactMessages, P.SUPPORT_MANAGE),
     adminRoute("/admin/style-stories", "AdminStyleStories", StyleStories, P.CONTENT_MANAGE),
     adminRoute("/admin/storefront", "AdminStorefront", Storefront, P.CONTENT_MANAGE),
-    adminRoute("/admin/team", "AdminTeam", Team, P.TEAM_MANAGE),
-    adminRoute("/admin/roles", "AdminRoles", Roles, P.TEAM_MANAGE),
+    adminRoute("/admin/team", "AdminTeam", Team, P.ADMIN_MANAGE),
+    adminRoute("/admin/roles", "AdminRoles", Roles, P.ADMIN_MANAGE),
     adminRoute("/admin/activity-logs", "AdminActivityLogs", ActivityLogs, P.AUDIT_VIEW),
     adminRoute("/admin/login-history", "AdminLoginHistory", LoginHistory, P.AUDIT_VIEW),
     adminRoute("/admin/profile", "AdminProfile", Profile, null),

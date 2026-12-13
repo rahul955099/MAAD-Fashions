@@ -53,13 +53,19 @@ export class InvitationAcceptanceController {
   accept(@Req() req: Request, @Body() dto: AcceptInvitationDto) {
     return this.invitations.accept(dto.token, dto.password, req.ip);
   }
+
+  @Post('decline')
+  @HttpCode(200)
+  decline(@Req() req: Request, @Body() dto: InvitationTokenDto) {
+    return this.invitations.decline(dto.token, req.ip);
+  }
 }
 
-// TEAM_MANAGE is held only by SUPER_ADMIN and can never be granted.
+// admin.manage is held only by SUPER_ADMIN and can never be granted.
 @Controller('admin/team')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
-@RequirePermissions(PERMISSIONS.TEAM_MANAGE)
+@RequirePermissions(PERMISSIONS.ADMIN_MANAGE)
 export class AdminTeamController {
   constructor(
     private readonly team: AdminTeamService,

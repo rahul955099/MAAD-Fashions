@@ -197,6 +197,13 @@
           <div class="mt-6 border-b border-[#e8dfdc] pb-6">
             <p class="text-2xl font-medium">
               ₹{{ formatPrice(product.price) }}
+              <s
+                v-if="product.compareAtPrice"
+                class="ml-2 text-base font-normal text-[#8b777a]"
+                aria-label="Regular price"
+              >
+                ₹{{ formatPrice(product.compareAtPrice) }}
+              </s>
             </p>
 
             <p class="mt-1 text-xs text-[#8b777a]">Inclusive of all taxes</p>

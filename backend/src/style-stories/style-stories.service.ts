@@ -16,6 +16,7 @@ import { isValidContentImage } from '../content-validation';
 import { CreateStyleStoryDto } from './dto/create-style-story.dto';
 import { UpdateStyleStoryStatusDto } from './dto/update-style-story-status.dto';
 import { isAllowedMediaUrl } from '../media/media-url';
+import { hasExpectedVideoSignature } from '../media/video-signature';
 
 const MAX_STYLE_STORY_VIDEO_SIZE = 50 * 1024 * 1024;
 const STYLE_STORY_VIDEO_MIME_TYPES = new Set([
@@ -365,7 +366,8 @@ export class StyleStoriesService {
       !Buffer.isBuffer(data?.buffer) ||
       data.buffer.length === 0 ||
       data.buffer.length > MAX_STYLE_STORY_VIDEO_SIZE ||
-      !STYLE_STORY_VIDEO_MIME_TYPES.has(data.mimetype)
+      !STYLE_STORY_VIDEO_MIME_TYPES.has(data.mimetype) ||
+      !hasExpectedVideoSignature(data.buffer, data.mimetype)
     ) {
       throw new BadRequestException(
         'Upload a valid MP4, WEBM, MOV or AVI video no larger than 50 MB.',

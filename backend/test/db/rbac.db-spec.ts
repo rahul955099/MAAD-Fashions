@@ -1,8 +1,6 @@
 // RBAC INTEGRATION TESTS - run only through `npm run local:test:db`
 // (isolated maad_local_test database).
-import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -12,6 +10,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app-setup';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { requestSuperAdminSetup } from './super-admin-setup.helper';
 
 if (
   process.env.RUN_DB_TESTS !== '1' ||
@@ -37,20 +36,6 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
 
   const auth = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
   const tokenFrom = (url: string) => new URL(url).hash.replace('#token=', '');
-
-  async function setupAndLogin(who: string, email: string, setupToken: string) {
-    passwords[who] = pw();
-    const setup = await request(server)
-      .post('/auth/complete-setup')
-      .send({ token: setupToken, password: passwords[who] });
-    expect(setup.status).toBe(201);
-
-    const login = await request(server)
-      .post('/auth/admin-login')
-      .send({ email, password: passwords[who] });
-    expect(login.status).toBe(201);
-    tokens[who] = (login.body as { accessToken: string }).accessToken;
-  }
 
   // Invitations: no account exists until the invitee accepts the link.
   async function acceptAndLogin(
@@ -93,24 +78,23 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
   });
 
   it('1. bootstraps exactly one Super Admin through the backend-only script', async () => {
-    const output = execFileSync(
-      process.execPath,
-      [
-        path.join(__dirname, '../../scripts/bootstrap-super-admin.cjs'),
-        '--email',
-        SUPER_EMAIL,
-      ],
-      { env: process.env, encoding: 'utf8' },
-    );
-    const link = /http\S+#token=[A-Za-z0-9_-]{43}/.exec(output)?.[0];
-    expect(link).toBeDefined();
+    const setupToken = requestSuperAdminSetup(SUPER_EMAIL);
 
     // The setup link cannot be reused after it is consumed.
-    await setupAndLogin('super', SUPER_EMAIL, tokenFrom(link!));
+    passwords.super = pw();
+    const setup = await request(server)
+      .post('/auth/super-admin-setup/complete')
+      .send({ token: setupToken, password: passwords.super });
+    expect(setup.status).toBe(200);
     const reuse = await request(server)
-      .post('/auth/complete-setup')
-      .send({ token: tokenFrom(link!), password: pw() });
+      .post('/auth/super-admin-setup/complete')
+      .send({ token: setupToken, password: pw() });
     expect(reuse.status).toBe(400);
+    const login = await request(server)
+      .post('/auth/admin-login')
+      .send({ email: SUPER_EMAIL, password: passwords.super });
+    expect(login.status).toBe(201);
+    tokens.super = (login.body as { accessToken: string }).accessToken;
 
     expect(await prisma.user.count({ where: { role: 'SUPER_ADMIN' } })).toBe(1);
 
@@ -218,6 +202,44 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
         ],
       });
     expect(product.status).toBe(201);
+    const created = product.body as { id: number; images: { id: number }[] };
+
+    // Publish toggle: only the visibility flag changes; images are kept.
+    const hidden = await request(server)
+      .patch(`/products/${created.id}/published`)
+      .set(auth('pm'))
+      .send({ published: false });
+    expect(hidden.status).toBe(200);
+    const hiddenBody = hidden.body as {
+      isActive: boolean;
+      images: { id: number }[];
+    };
+    expect(hiddenBody.isActive).toBe(false);
+    expect(hiddenBody.images.map((i) => i.id)).toEqual(
+      created.images.map((i) => i.id),
+    );
+    // The audit row is written in the background after the response.
+    const auditWhere = {
+      action: 'PRODUCT_PUBLISHED_CHANGED',
+      targetId: String(created.id),
+      actorId: members.pm.id,
+    };
+    let audited = 0;
+    for (let i = 0; i < 40 && audited === 0; i += 1) {
+      audited = await prisma.adminActivityLog.count({ where: auditWhere });
+      if (audited === 0) await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(audited).toBe(1);
+    const invalid = await request(server)
+      .patch(`/products/${created.id}/published`)
+      .set(auth('pm'))
+      .send({ published: 'yes' });
+    expect(invalid.status).toBe(400);
+    const notAllowed = await request(server)
+      .patch(`/products/${created.id}/published`)
+      .set(auth('om'))
+      .send({ published: true });
+    expect(notAllowed.status).toBe(403);
 
     for (const route of [
       '/orders',
@@ -335,7 +357,7 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     const grantTeam = await request(server)
       .patch(`/admin/team/${members.pm.id}`)
       .set(auth('super'))
-      .send({ permissions: ['team.manage'] });
+      .send({ permissions: ['admin.manage'] });
     expect(grantTeam.status).toBe(400);
 
     const superId = (
@@ -374,9 +396,11 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
       'ACCOUNT_SETUP_COMPLETED',
     ]) {
       if (expected === 'SUPER_ADMIN_BOOTSTRAPPED') {
+        // A fresh database assigns the role; on later runs the same e-mail
+        // already is the Super Admin and the link only sets a password.
         expect(
           actions.some(
-            (a) => a === expected || a === 'SUPER_ADMIN_SETUP_LINK_REISSUED',
+            (a) => a === expected || a === 'SUPER_ADMIN_PASSWORD_SET',
           ),
         ).toBe(true);
       } else if (expected !== 'ACCOUNT_SETUP_COMPLETED') {
@@ -557,12 +581,12 @@ describe('Super Admin and admin team RBAC (maad_local_test)', () => {
     const self = await request(server)
       .patch(`/admin/team/${members.rm.id}`)
       .set(auth('rm'))
-      .send({ permissions: ['team.manage'] });
+      .send({ permissions: ['admin.manage'] });
     expect(self.status).toBe(403);
     const me = await request(server).get('/auth/me').set(auth('rm'));
     expect((me.body as { role: string }).role).toBe('REPORTS_MANAGER');
     expect((me.body as { permissions: string[] }).permissions).not.toContain(
-      'team.manage',
+      'admin.manage',
     );
     expect(me.body).not.toHaveProperty('passwordHash');
   });

@@ -127,3 +127,8 @@ export type WishlistItem = Prisma.WishlistItemModel
  * 
  */
 export type CustomerAddress = Prisma.CustomerAddressModel
+/**
+ * Model SuperAdminSetup
+ * 
+ */
+export type SuperAdminSetup = Prisma.SuperAdminSetupModel

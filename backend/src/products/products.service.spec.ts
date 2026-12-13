@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +19,7 @@ describe('ProductsService', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       delete: jest.Mock;
     };
     productImage: {
@@ -44,6 +49,7 @@ describe('ProductsService', () => {
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn(),
         delete: jest.fn(),
       },
       productImage: {
@@ -169,6 +175,100 @@ describe('ProductsService', () => {
     >;
     expect(calls[0][0].data.sizes).toBeUndefined();
     expect(calls[1][0].data.sizes).toEqual(['Free Size']);
+  });
+
+  it('saves an upper-case SKU and a discount price on create', async () => {
+    prisma.product.create.mockResolvedValue({ id: 1 });
+
+    await service.create({
+      ...validProduct(),
+      sku: ' sd-001 ',
+      salePrice: 999,
+    });
+
+    const [createArgs] = prisma.product.create.mock.calls[0] as [
+      { data: Record<string, unknown> },
+    ];
+    expect(createArgs.data).toMatchObject({ sku: 'SD-001', salePrice: 999 });
+  });
+
+  it('refuses a discount price that is not below the price', async () => {
+    for (const salePrice of [1299.5, 1500, -1, 1.234]) {
+      await expect(
+        service.create({ ...validProduct(), salePrice }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(prisma.product.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses an SKU with unsupported characters', async () => {
+    await expect(
+      service.create({ ...validProduct(), sku: 'SD 001<' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.product.create).not.toHaveBeenCalled();
+  });
+
+  it('reports a duplicate SKU as a conflict', async () => {
+    const { Prisma } = jest.requireActual<
+      typeof import('../generated/prisma/client')
+    >('../generated/prisma/client');
+    prisma.product.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+
+    await expect(
+      service.create({ ...validProduct(), sku: 'SD-001' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('refuses lowering the price below a kept discount price', async () => {
+    prisma.product.findUnique.mockResolvedValue({
+      id: 1,
+      price: 1299.5,
+      salePrice: 999,
+      stock: 3,
+      images: [],
+      videos: [],
+    });
+
+    await expect(
+      service.update(1, {
+        ...validProduct(),
+        stock: undefined,
+        images: undefined,
+        price: 900,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.product.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps SKU and discount unchanged when an update omits them, and clears them with null', async () => {
+    const existing = {
+      id: 1,
+      price: 1299.5,
+      salePrice: 999,
+      sku: 'SD-001',
+      stock: 3,
+      images: [],
+      videos: [],
+    };
+    prisma.product.findUnique.mockResolvedValue(existing);
+    prisma.product.update.mockResolvedValue(existing);
+    const edit = { ...validProduct(), stock: undefined, images: undefined };
+
+    await service.update(1, edit);
+    await service.update(1, { ...edit, sku: null, salePrice: null });
+
+    const calls = prisma.product.update.mock.calls as Array<
+      [{ data: Record<string, unknown> }]
+    >;
+    expect(calls[0][0].data.sku).toBeUndefined();
+    expect(calls[0][0].data.salePrice).toBeUndefined();
+    expect(calls[1][0].data.sku).toBeNull();
+    expect(calls[1][0].data.salePrice).toBeNull();
   });
 
   it('rejects invalid price, stock, category, subcategory, or image URL before writing', async () => {
@@ -316,5 +416,35 @@ describe('ProductsService', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(cloudinary.uploadImage).not.toHaveBeenCalled();
+  });
+
+  describe('setPublished', () => {
+    it('changes only the visibility flag and never touches images or video', async () => {
+      prisma.product.updateMany.mockResolvedValue({ count: 1 });
+      prisma.product.findUnique.mockResolvedValue({
+        id: 5,
+        isActive: false,
+        images: [],
+        videos: [],
+      });
+
+      await service.setPublished(5, false);
+
+      expect(prisma.product.updateMany).toHaveBeenCalledWith({
+        where: { id: 5 },
+        data: { isActive: false },
+      });
+      expect(prisma.product.update).not.toHaveBeenCalled();
+      expect(prisma.productImage.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.productImage.createMany).not.toHaveBeenCalled();
+      expect(prisma.productVideo.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 for a missing product', async () => {
+      prisma.product.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.setPublished(404, true)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
   });
 });

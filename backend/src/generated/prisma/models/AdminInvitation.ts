@@ -56,6 +56,7 @@ export type AdminInvitationMinAggregateOutputType = {
   lastSentAt: Date | null
   acceptedAt: Date | null
   revokedAt: Date | null
+  declinedAt: Date | null
   createdAt: Date | null
 }
 
@@ -75,6 +76,7 @@ export type AdminInvitationMaxAggregateOutputType = {
   lastSentAt: Date | null
   acceptedAt: Date | null
   revokedAt: Date | null
+  declinedAt: Date | null
   createdAt: Date | null
 }
 
@@ -95,6 +97,7 @@ export type AdminInvitationCountAggregateOutputType = {
   lastSentAt: number
   acceptedAt: number
   revokedAt: number
+  declinedAt: number
   createdAt: number
   _all: number
 }
@@ -130,6 +133,7 @@ export type AdminInvitationMinAggregateInputType = {
   lastSentAt?: true
   acceptedAt?: true
   revokedAt?: true
+  declinedAt?: true
   createdAt?: true
 }
 
@@ -149,6 +153,7 @@ export type AdminInvitationMaxAggregateInputType = {
   lastSentAt?: true
   acceptedAt?: true
   revokedAt?: true
+  declinedAt?: true
   createdAt?: true
 }
 
@@ -169,6 +174,7 @@ export type AdminInvitationCountAggregateInputType = {
   lastSentAt?: true
   acceptedAt?: true
   revokedAt?: true
+  declinedAt?: true
   createdAt?: true
   _all?: true
 }
@@ -276,6 +282,7 @@ export type AdminInvitationGroupByOutputType = {
   lastSentAt: Date
   acceptedAt: Date | null
   revokedAt: Date | null
+  declinedAt: Date | null
   createdAt: Date
   _count: AdminInvitationCountAggregateOutputType | null
   _avg: AdminInvitationAvgAggregateOutputType | null
@@ -319,6 +326,7 @@ export type AdminInvitationWhereInput = {
   lastSentAt?: Prisma.DateTimeFilter<"AdminInvitation"> | Date | string
   acceptedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
   revokedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
+  declinedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"AdminInvitation"> | Date | string
   invitedBy?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   acceptedUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
@@ -341,6 +349,7 @@ export type AdminInvitationOrderByWithRelationInput = {
   lastSentAt?: Prisma.SortOrder
   acceptedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  declinedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   invitedBy?: Prisma.UserOrderByWithRelationInput
   acceptedUser?: Prisma.UserOrderByWithRelationInput
@@ -366,6 +375,7 @@ export type AdminInvitationWhereUniqueInput = Prisma.AtLeast<{
   lastSentAt?: Prisma.DateTimeFilter<"AdminInvitation"> | Date | string
   acceptedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
   revokedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
+  declinedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"AdminInvitation"> | Date | string
   invitedBy?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   acceptedUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
@@ -388,6 +398,7 @@ export type AdminInvitationOrderByWithAggregationInput = {
   lastSentAt?: Prisma.SortOrder
   acceptedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  declinedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.AdminInvitationCountOrderByAggregateInput
   _avg?: Prisma.AdminInvitationAvgOrderByAggregateInput
@@ -416,6 +427,7 @@ export type AdminInvitationScalarWhereWithAggregatesInput = {
   lastSentAt?: Prisma.DateTimeWithAggregatesFilter<"AdminInvitation"> | Date | string
   acceptedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"AdminInvitation"> | Date | string | null
   revokedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"AdminInvitation"> | Date | string | null
+  declinedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"AdminInvitation"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"AdminInvitation"> | Date | string
 }
 
@@ -433,6 +445,7 @@ export type AdminInvitationCreateInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
   invitedBy?: Prisma.UserCreateNestedOneWithoutInvitationsSentInput
   acceptedUser?: Prisma.UserCreateNestedOneWithoutInvitationsAcceptedInput
@@ -455,6 +468,7 @@ export type AdminInvitationUncheckedCreateInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -472,6 +486,7 @@ export type AdminInvitationUpdateInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   invitedBy?: Prisma.UserUpdateOneWithoutInvitationsSentNestedInput
   acceptedUser?: Prisma.UserUpdateOneWithoutInvitationsAcceptedNestedInput
@@ -494,6 +509,7 @@ export type AdminInvitationUncheckedUpdateInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -514,6 +530,7 @@ export type AdminInvitationCreateManyInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -531,6 +548,7 @@ export type AdminInvitationUpdateManyMutationInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -551,6 +569,7 @@ export type AdminInvitationUncheckedUpdateManyInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -581,6 +600,7 @@ export type AdminInvitationCountOrderByAggregateInput = {
   lastSentAt?: Prisma.SortOrder
   acceptedAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
+  declinedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -607,6 +627,7 @@ export type AdminInvitationMaxOrderByAggregateInput = {
   lastSentAt?: Prisma.SortOrder
   acceptedAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
+  declinedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -626,6 +647,7 @@ export type AdminInvitationMinOrderByAggregateInput = {
   lastSentAt?: Prisma.SortOrder
   acceptedAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
+  declinedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -747,6 +769,7 @@ export type AdminInvitationCreateWithoutInvitedByInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
   acceptedUser?: Prisma.UserCreateNestedOneWithoutInvitationsAcceptedInput
 }
@@ -767,6 +790,7 @@ export type AdminInvitationUncheckedCreateWithoutInvitedByInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -794,6 +818,7 @@ export type AdminInvitationCreateWithoutAcceptedUserInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
   invitedBy?: Prisma.UserCreateNestedOneWithoutInvitationsSentInput
 }
@@ -814,6 +839,7 @@ export type AdminInvitationUncheckedCreateWithoutAcceptedUserInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -863,6 +889,7 @@ export type AdminInvitationScalarWhereInput = {
   lastSentAt?: Prisma.DateTimeFilter<"AdminInvitation"> | Date | string
   acceptedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
   revokedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
+  declinedAt?: Prisma.DateTimeNullableFilter<"AdminInvitation"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"AdminInvitation"> | Date | string
 }
 
@@ -898,6 +925,7 @@ export type AdminInvitationCreateManyInvitedByInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -917,6 +945,7 @@ export type AdminInvitationCreateManyAcceptedUserInput = {
   lastSentAt?: Date | string
   acceptedAt?: Date | string | null
   revokedAt?: Date | string | null
+  declinedAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -934,6 +963,7 @@ export type AdminInvitationUpdateWithoutInvitedByInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedUser?: Prisma.UserUpdateOneWithoutInvitationsAcceptedNestedInput
 }
@@ -954,6 +984,7 @@ export type AdminInvitationUncheckedUpdateWithoutInvitedByInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -973,6 +1004,7 @@ export type AdminInvitationUncheckedUpdateManyWithoutInvitedByInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -990,6 +1022,7 @@ export type AdminInvitationUpdateWithoutAcceptedUserInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   invitedBy?: Prisma.UserUpdateOneWithoutInvitationsSentNestedInput
 }
@@ -1010,6 +1043,7 @@ export type AdminInvitationUncheckedUpdateWithoutAcceptedUserInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -1029,6 +1063,7 @@ export type AdminInvitationUncheckedUpdateManyWithoutAcceptedUserInput = {
   lastSentAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   acceptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  declinedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -1051,6 +1086,7 @@ export type AdminInvitationSelect<ExtArgs extends runtime.Types.Extensions.Inter
   lastSentAt?: boolean
   acceptedAt?: boolean
   revokedAt?: boolean
+  declinedAt?: boolean
   createdAt?: boolean
   invitedBy?: boolean | Prisma.AdminInvitation$invitedByArgs<ExtArgs>
   acceptedUser?: boolean | Prisma.AdminInvitation$acceptedUserArgs<ExtArgs>
@@ -1073,6 +1109,7 @@ export type AdminInvitationSelectCreateManyAndReturn<ExtArgs extends runtime.Typ
   lastSentAt?: boolean
   acceptedAt?: boolean
   revokedAt?: boolean
+  declinedAt?: boolean
   createdAt?: boolean
   invitedBy?: boolean | Prisma.AdminInvitation$invitedByArgs<ExtArgs>
   acceptedUser?: boolean | Prisma.AdminInvitation$acceptedUserArgs<ExtArgs>
@@ -1095,6 +1132,7 @@ export type AdminInvitationSelectUpdateManyAndReturn<ExtArgs extends runtime.Typ
   lastSentAt?: boolean
   acceptedAt?: boolean
   revokedAt?: boolean
+  declinedAt?: boolean
   createdAt?: boolean
   invitedBy?: boolean | Prisma.AdminInvitation$invitedByArgs<ExtArgs>
   acceptedUser?: boolean | Prisma.AdminInvitation$acceptedUserArgs<ExtArgs>
@@ -1117,10 +1155,11 @@ export type AdminInvitationSelectScalar = {
   lastSentAt?: boolean
   acceptedAt?: boolean
   revokedAt?: boolean
+  declinedAt?: boolean
   createdAt?: boolean
 }
 
-export type AdminInvitationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "email" | "activeEmail" | "name" | "role" | "permissions" | "tokenHash" | "expiresAt" | "status" | "invitedById" | "acceptedUserId" | "deliveredByEmail" | "sendCount" | "lastSentAt" | "acceptedAt" | "revokedAt" | "createdAt", ExtArgs["result"]["adminInvitation"]>
+export type AdminInvitationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "email" | "activeEmail" | "name" | "role" | "permissions" | "tokenHash" | "expiresAt" | "status" | "invitedById" | "acceptedUserId" | "deliveredByEmail" | "sendCount" | "lastSentAt" | "acceptedAt" | "revokedAt" | "declinedAt" | "createdAt", ExtArgs["result"]["adminInvitation"]>
 export type AdminInvitationInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   invitedBy?: boolean | Prisma.AdminInvitation$invitedByArgs<ExtArgs>
   acceptedUser?: boolean | Prisma.AdminInvitation$acceptedUserArgs<ExtArgs>
@@ -1157,6 +1196,7 @@ export type $AdminInvitationPayload<ExtArgs extends runtime.Types.Extensions.Int
     lastSentAt: Date
     acceptedAt: Date | null
     revokedAt: Date | null
+    declinedAt: Date | null
     createdAt: Date
   }, ExtArgs["result"]["adminInvitation"]>
   composites: {}
@@ -1599,6 +1639,7 @@ export interface AdminInvitationFieldRefs {
   readonly lastSentAt: Prisma.FieldRef<"AdminInvitation", 'DateTime'>
   readonly acceptedAt: Prisma.FieldRef<"AdminInvitation", 'DateTime'>
   readonly revokedAt: Prisma.FieldRef<"AdminInvitation", 'DateTime'>
+  readonly declinedAt: Prisma.FieldRef<"AdminInvitation", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"AdminInvitation", 'DateTime'>
 }
     

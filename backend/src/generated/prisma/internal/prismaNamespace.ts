@@ -418,7 +418,8 @@ export const ModelName = {
   Category: 'Category',
   StoreSettings: 'StoreSettings',
   WishlistItem: 'WishlistItem',
-  CustomerAddress: 'CustomerAddress'
+  CustomerAddress: 'CustomerAddress',
+  SuperAdminSetup: 'SuperAdminSetup'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -434,7 +435,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "product" | "productImage" | "productVideo" | "order" | "orderItem" | "payment" | "customOrder" | "customOrderImage" | "stall" | "carouselImage" | "styleStory" | "largeCollectionImage" | "contactMessage" | "adminActivityLog" | "loginEvent" | "adminInvitation" | "stockMovement" | "category" | "storeSettings" | "wishlistItem" | "customerAddress"
+    modelProps: "user" | "product" | "productImage" | "productVideo" | "order" | "orderItem" | "payment" | "customOrder" | "customOrderImage" | "stall" | "carouselImage" | "styleStory" | "largeCollectionImage" | "contactMessage" | "adminActivityLog" | "loginEvent" | "adminInvitation" | "stockMovement" | "category" | "storeSettings" | "wishlistItem" | "customerAddress" | "superAdminSetup"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2066,6 +2067,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    SuperAdminSetup: {
+      payload: Prisma.$SuperAdminSetupPayload<ExtArgs>
+      fields: Prisma.SuperAdminSetupFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SuperAdminSetupFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SuperAdminSetupFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>
+        }
+        findFirst: {
+          args: Prisma.SuperAdminSetupFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SuperAdminSetupFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>
+        }
+        findMany: {
+          args: Prisma.SuperAdminSetupFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>[]
+        }
+        create: {
+          args: Prisma.SuperAdminSetupCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>
+        }
+        createMany: {
+          args: Prisma.SuperAdminSetupCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.SuperAdminSetupCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>[]
+        }
+        delete: {
+          args: Prisma.SuperAdminSetupDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>
+        }
+        update: {
+          args: Prisma.SuperAdminSetupUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>
+        }
+        deleteMany: {
+          args: Prisma.SuperAdminSetupDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SuperAdminSetupUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SuperAdminSetupUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>[]
+        }
+        upsert: {
+          args: Prisma.SuperAdminSetupUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SuperAdminSetupPayload>
+        }
+        aggregate: {
+          args: Prisma.SuperAdminSetupAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSuperAdminSetup>
+        }
+        groupBy: {
+          args: Prisma.SuperAdminSetupGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SuperAdminSetupGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SuperAdminSetupCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SuperAdminSetupCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2132,6 +2207,8 @@ export const ProductScalarFieldEnum = {
   name: 'name',
   description: 'description',
   price: 'price',
+  salePrice: 'salePrice',
+  sku: 'sku',
   category: 'category',
   subCategory: 'subCategory',
   sizes: 'sizes',
@@ -2368,6 +2445,7 @@ export const AdminInvitationScalarFieldEnum = {
   lastSentAt: 'lastSentAt',
   acceptedAt: 'acceptedAt',
   revokedAt: 'revokedAt',
+  declinedAt: 'declinedAt',
   createdAt: 'createdAt'
 } as const
 
@@ -2460,6 +2538,22 @@ export const CustomerAddressScalarFieldEnum = {
 } as const
 
 export type CustomerAddressScalarFieldEnum = (typeof CustomerAddressScalarFieldEnum)[keyof typeof CustomerAddressScalarFieldEnum]
+
+
+export const SuperAdminSetupScalarFieldEnum = {
+  id: 'id',
+  email: 'email',
+  tokenHash: 'tokenHash',
+  status: 'status',
+  expiresAt: 'expiresAt',
+  deliveredByEmail: 'deliveredByEmail',
+  createdAt: 'createdAt',
+  completedAt: 'completedAt',
+  completedUserId: 'completedUserId',
+  cancelledAt: 'cancelledAt'
+} as const
+
+export type SuperAdminSetupScalarFieldEnum = (typeof SuperAdminSetupScalarFieldEnum)[keyof typeof SuperAdminSetupScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2727,6 +2821,20 @@ export type ListEnumStockMovementTypeFieldRefInput<$PrismaModel> = FieldRefInput
 
 
 /**
+ * Reference to a field of type 'SuperAdminSetupStatus'
+ */
+export type EnumSuperAdminSetupStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'SuperAdminSetupStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'SuperAdminSetupStatus[]'
+ */
+export type ListEnumSuperAdminSetupStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'SuperAdminSetupStatus[]'>
+    
+
+
+/**
  * Reference to a field of type 'Float'
  */
 export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
@@ -2912,6 +3020,7 @@ export type GlobalOmitConfig = {
   storeSettings?: Prisma.StoreSettingsOmit
   wishlistItem?: Prisma.WishlistItemOmit
   customerAddress?: Prisma.CustomerAddressOmit
+  superAdminSetup?: Prisma.SuperAdminSetupOmit
 }
 
 /* Types for Logging */

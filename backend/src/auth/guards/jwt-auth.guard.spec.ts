@@ -95,8 +95,8 @@ describe('JwtAuthGuard', () => {
     const request = bearer();
 
     await guard.canActivate(context(request));
-    expect(request.user?.permissions).toContain(PERMISSIONS.PRODUCTS_MANAGE);
-    expect(request.user?.permissions).not.toContain(PERMISSIONS.TEAM_MANAGE);
+    expect(request.user?.permissions).toContain(PERMISSIONS.PRODUCTS_UPDATE);
+    expect(request.user?.permissions).not.toContain(PERMISSIONS.ADMIN_MANAGE);
   });
 
   it('rejects suspended accounts with an otherwise valid token', async () => {

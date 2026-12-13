@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
-import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import {
+  ANY_PERMISSIONS_KEY,
+  PERMISSIONS_KEY,
+} from '../decorators/permissions.decorator';
 import { isStaffRole } from '../permissions';
 
 // A staff route that declares no specific permission is open only to the
@@ -33,8 +36,15 @@ export class RolesGuard implements CanActivate {
     const requiredPermissions =
       this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, targets) ??
       [];
+    const anyPermissions =
+      this.reflector.getAllAndOverride<string[]>(
+        ANY_PERMISSIONS_KEY,
+        targets,
+      ) ?? [];
+    const declaresPermission =
+      requiredPermissions.length > 0 || anyPermissions.length > 0;
 
-    if (requiredRoles.length === 0 && requiredPermissions.length === 0) {
+    if (requiredRoles.length === 0 && !declaresPermission) {
       return true;
     }
 
@@ -57,7 +67,7 @@ export class RolesGuard implements CanActivate {
       if (!isStaffRole(role)) {
         throw forbidden();
       }
-      if (requiredPermissions.length === 0 && !FULL_ADMIN_ROLES.has(role)) {
+      if (!declaresPermission && !FULL_ADMIN_ROLES.has(role)) {
         throw forbidden();
       }
     } else if (
@@ -73,6 +83,13 @@ export class RolesGuard implements CanActivate {
       !requiredPermissions.every((permission) =>
         permissions.includes(permission),
       )
+    ) {
+      throw forbidden();
+    }
+
+    if (
+      anyPermissions.length > 0 &&
+      !anyPermissions.some((permission) => permissions.includes(permission))
     ) {
       throw forbidden();
     }

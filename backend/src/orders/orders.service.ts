@@ -33,6 +33,7 @@ import {
 import { MailService } from '../mail/mail.service';
 import { orderPlacedEmail, orderStatusEmail } from './order-emails';
 import { resolveOrderSize } from '../products/product-sizes';
+import { effectiveUnitPrice } from '../products/product-pricing';
 
 const ORDER_DETAIL_INCLUDE = {
   user: {
@@ -281,7 +282,8 @@ export class OrdersService {
           );
         }
 
-        const priceCents = Math.round(Number(product.price) * 100);
+        const unitPrice = effectiveUnitPrice(product);
+        const priceCents = Math.round(Number(unitPrice) * 100);
         const lineTotalCents = priceCents * item.quantity;
 
         if (!Number.isSafeInteger(priceCents) || priceCents < 0) {
@@ -309,7 +311,7 @@ export class OrdersService {
         return {
           productId: product.id,
           quantity: item.quantity,
-          price: product.price,
+          price: unitPrice,
           size: resolved.size,
         };
       });
@@ -603,6 +605,7 @@ export class OrdersService {
           id: true,
           name: true,
           price: true,
+          salePrice: true,
           stock: true,
           isActive: true,
           category: true,
@@ -635,7 +638,7 @@ export class OrdersService {
         };
       }
 
-      const unitPriceCents = toCents(product.price);
+      const unitPriceCents = toCents(effectiveUnitPrice(product));
       const lineTotalCents = unitPriceCents * item.quantity;
       const totalRequested = requestedQuantities.get(product.id) ?? 0;
       const inStock = product.stock >= totalRequested;

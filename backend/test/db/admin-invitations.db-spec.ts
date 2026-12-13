@@ -3,9 +3,7 @@
 // in-memory fake: no e-mail can ever leave this process. The fake can act as
 // "e-mail not configured", "Resend delivered" or "Resend failed", and keeps
 // every message in an outbox the tests read the link from.
-import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -20,6 +18,7 @@ import {
   type MailProviderName,
 } from '../../src/mail/mail.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { setUpSuperAdmin } from './super-admin-setup.helper';
 
 if (
   process.env.RUN_DB_TESTS !== '1' ||
@@ -120,21 +119,8 @@ describe('Admin invitations (maad_local_test)', () => {
     // Safety: the app must use the in-memory fake, never a real provider.
     expect(app.get(MailService)).toBe(fakeMail);
 
-    const output = execFileSync(
-      process.execPath,
-      [
-        path.join(__dirname, '../../scripts/bootstrap-super-admin.cjs'),
-        '--email',
-        SUPER_EMAIL,
-      ],
-      { env: process.env, encoding: 'utf8' },
-    );
-    const link = /http\S+#token=[A-Za-z0-9_-]{43}/.exec(output)?.[0];
     passwords.super = pw();
-    const setup = await request(server)
-      .post('/auth/complete-setup')
-      .send({ token: new URL(link!).hash.slice(7), password: passwords.super });
-    expect(setup.status).toBe(201);
+    await setUpSuperAdmin(server, SUPER_EMAIL, passwords.super);
     const login = await adminLogin(SUPER_EMAIL, passwords.super);
     tokens.super = (login.body as { accessToken: string }).accessToken;
   });
@@ -539,7 +525,11 @@ describe('Admin invitations (maad_local_test)', () => {
       (await invite({ name: 'x', email: mail('sa'), role: 'SUPER_ADMIN' }))
         .status,
     ).toBe(400);
-    for (const permission of ['team.manage', 'settings.manage', 'audit.view']) {
+    for (const permission of [
+      'admin.manage',
+      'system_settings.manage',
+      'audit.view',
+    ]) {
       const result = await invite({
         name: 'x',
         email: mail(`perm-${permission.split('.')[0]}`),
@@ -611,7 +601,7 @@ describe('Admin invitations (maad_local_test)', () => {
         request(server)
           .patch(`/admin/team/${pmId}`)
           .set(auth(who))
-          .send({ permissions: ['team.manage'] }),
+          .send({ permissions: ['admin.manage'] }),
       ];
       for (const response of await Promise.all(calls)) {
         expect([who, response.status]).toEqual([who, 403]);
@@ -754,7 +744,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const restricted = await request(server)
       .patch(`/admin/team/${adminId}`)
       .set(auth('super'))
-      .send({ permissions: ['orders.view', 'team.manage'] });
+      .send({ permissions: ['orders.view', 'admin.manage'] });
     expect(restricted.status).toBe(400);
     expect((await get('/admin/team')).status).toBe(403);
 

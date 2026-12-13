@@ -51,7 +51,7 @@ const EMPTY_SETTINGS = {
 
 /**
  * Store settings: one database row (id = 1, enforced by a CHECK constraint).
- * Editing requires settings.manage, which only the Super Admin holds.
+ * Editing requires system_settings.manage, which only the Super Admin holds.
  */
 @Injectable()
 export class SettingsService {

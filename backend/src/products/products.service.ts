@@ -20,6 +20,7 @@ import {
 import { ProductImageDto } from './dto/product-image.dto';
 import { CreateStandaloneVideoDto } from './dto/create-standalone-video.dto';
 import { isAllowedMediaUrl } from '../media/media-url';
+import { hasExpectedVideoSignature } from '../media/video-signature';
 import { normalizeProductSizes } from './product-sizes';
 import {
   PaginationQuery,
@@ -80,6 +81,10 @@ interface NormalizedProductInput {
   teluguName: string | null | undefined;
   description: string | null;
   price: number;
+  // undefined: not sent (unchanged on edit). null: no discount.
+  salePrice: number | null | undefined;
+  // undefined: not sent (unchanged on edit). null: no SKU.
+  sku: string | null | undefined;
   category: string;
   subCategory: string | null;
   // undefined: not sent (unchanged on edit).
@@ -144,6 +149,39 @@ function normalizeProductInput(
     throw new BadRequestException(
       'Product price must be a non-negative amount with up to two decimal places.',
     );
+  }
+
+  const salePrice = data.salePrice;
+  if (salePrice != null) {
+    if (
+      typeof salePrice !== 'number' ||
+      !Number.isFinite(salePrice) ||
+      salePrice < 0 ||
+      Number(salePrice.toFixed(2)) !== salePrice
+    ) {
+      throw new BadRequestException(
+        'Discount price must be a non-negative amount with up to two decimal places.',
+      );
+    }
+    if (salePrice >= data.price) {
+      throw new BadRequestException(
+        'Discount price must be lower than the regular price.',
+      );
+    }
+  }
+
+  let sku: string | null | undefined = undefined;
+  if (data.sku !== undefined) {
+    if (data.sku !== null && typeof data.sku !== 'string') {
+      throw new BadRequestException('Invalid SKU.');
+    }
+    const candidate = (data.sku ?? '').trim().toUpperCase();
+    if (candidate && !/^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(candidate)) {
+      throw new BadRequestException(
+        'SKU may contain letters, numbers and . _ - only (up to 64).',
+      );
+    }
+    sku = candidate || null;
   }
 
   const category =
@@ -239,6 +277,8 @@ function normalizeProductInput(
     teluguName: data.teluguName,
     description,
     price: data.price,
+    salePrice,
+    sku,
     category,
     subCategory,
     sizes:
@@ -297,9 +337,8 @@ export class ProductsService {
     const orderBy = parseProductSort(query.sort);
     const include = {
       images: {
-        orderBy: {
-          createdAt: 'asc' as const,
-        },
+        // id breaks ties: images saved together share createdAt.
+        orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
       },
       videos: true,
     };
@@ -352,6 +391,7 @@ export class ProductsService {
           { teluguName: { contains: search, mode: 'insensitive' } },
           { description: { contains: search, mode: 'insensitive' } },
           { subCategory: { contains: search, mode: 'insensitive' } },
+          { sku: { contains: search, mode: 'insensitive' } },
         ],
       });
     }
@@ -389,9 +429,8 @@ export class ProductsService {
       where: { id },
       include: {
         images: {
-          orderBy: {
-            createdAt: 'asc',
-          },
+          // id breaks ties: images saved together share createdAt.
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
         videos: true,
       },
@@ -424,9 +463,8 @@ export class ProductsService {
       where: { id },
       include: {
         images: {
-          orderBy: {
-            createdAt: 'asc',
-          },
+          // id breaks ties: images saved together share createdAt.
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
         videos: true,
       },
@@ -437,40 +475,58 @@ export class ProductsService {
   async create(data: ProductInputDto) {
     const input = normalizeProductInput(data, 0, true);
 
-    return this.prisma.product.create({
-      data: {
-        name: input.name,
-        teluguName: input.teluguName ?? null,
-        description: input.description,
-        price: input.price,
-        category: input.category,
-        subCategory: input.subCategory,
-        sizes: input.sizes ?? [],
-        stock: input.stock,
-        isActive: input.isActive,
-        images: {
-          create: input.images,
-        },
-        videos: input.videoUrl
-          ? {
-              create: [
-                {
-                  url: input.videoUrl,
-                  title: input.videoTitle,
-                },
-              ],
-            }
-          : undefined,
-      },
-      include: {
-        images: {
-          orderBy: {
-            createdAt: 'asc',
+    return this.withSkuConflict(() =>
+      this.prisma.product.create({
+        data: {
+          name: input.name,
+          teluguName: input.teluguName ?? null,
+          description: input.description,
+          price: input.price,
+          salePrice: input.salePrice ?? null,
+          sku: input.sku ?? null,
+          category: input.category,
+          subCategory: input.subCategory,
+          sizes: input.sizes ?? [],
+          stock: input.stock,
+          isActive: input.isActive,
+          images: {
+            create: input.images,
           },
+          videos: input.videoUrl
+            ? {
+                create: [
+                  {
+                    url: input.videoUrl,
+                    title: input.videoTitle,
+                  },
+                ],
+              }
+            : undefined,
         },
-        videos: true,
-      },
-    });
+        include: {
+          images: {
+            // id breaks ties: images saved together share createdAt.
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          },
+          videos: true,
+        },
+      }),
+    );
+  }
+
+  /** A duplicate SKU is a 409 with a clear message, not a 500. */
+  private async withSkuConflict<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Another product already uses this SKU.');
+      }
+      throw error;
+    }
   }
 
   // UPDATE PRODUCT
@@ -488,21 +544,36 @@ export class ProductsService {
 
     const input = normalizeProductInput(data, existingProduct.stock);
 
-    await this.prisma.product.update({
-      where: { id },
-      data: {
-        name: input.name,
-        teluguName: input.teluguName,
-        description: input.description,
-        price: input.price,
-        category: input.category,
-        subCategory: input.subCategory,
-        sizes: input.sizes,
-        // stock is not written: a stale value must never overwrite a
-        // concurrent inventory change.
-        isActive: input.isActive,
-      },
-    });
+    // A kept discount must still be below a lowered price.
+    if (
+      input.salePrice === undefined &&
+      existingProduct.salePrice != null &&
+      Number(existingProduct.salePrice) >= input.price
+    ) {
+      throw new BadRequestException(
+        'The current discount price is not lower than the new price. Change or remove the discount price too.',
+      );
+    }
+
+    await this.withSkuConflict(() =>
+      this.prisma.product.update({
+        where: { id },
+        data: {
+          name: input.name,
+          teluguName: input.teluguName,
+          description: input.description,
+          price: input.price,
+          salePrice: input.salePrice,
+          sku: input.sku,
+          category: input.category,
+          subCategory: input.subCategory,
+          sizes: input.sizes,
+          // stock is not written: a stale value must never overwrite a
+          // concurrent inventory change.
+          isActive: input.isActive,
+        },
+      }),
+    );
 
     if (Array.isArray(data.images)) {
       await this.prisma.productImage.deleteMany({
@@ -551,6 +622,26 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
     return updatedProduct;
+  }
+
+  /**
+   * Publish (Active) or hide (Draft) one product. Changes only the visibility
+   * flag: images, video, prices and stock are never re-written, so the image
+   * order and cover image stay exactly as they were.
+   */
+  async setPublished(id: number, published: boolean) {
+    const result = await this.prisma.product.updateMany({
+      where: { id },
+      data: { isActive: published },
+    });
+    if (result.count === 0) {
+      throw new NotFoundException('Product not found');
+    }
+    const product = await this.findProductById(id);
+    if (!product) {
+      throw new NotFoundException('Product not found');
+    }
+    return product;
   }
 
   // DELETE PRODUCT
@@ -623,6 +714,11 @@ export class ProductsService {
 
   // UPLOAD VIDEO TO CLOUDINARY
   async uploadVideo(file: { buffer: Buffer; mimetype: string }) {
+    if (!hasExpectedVideoSignature(file?.buffer, file?.mimetype)) {
+      throw new BadRequestException(
+        'The file content is not a valid MP4, WEBM, MOV or AVI video.',
+      );
+    }
     const result = await this.cloudinaryService.uploadVideo(file);
 
     return {

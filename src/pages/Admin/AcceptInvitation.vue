@@ -22,6 +22,11 @@
           </RouterLink>
         </div>
 
+        <!-- Declined -->
+        <div v-else-if="declined" class="text-center">
+          <p class="rounded-xl bg-[#fff4f5] px-4 py-3 text-sm text-[#65575a]" role="status">{{ declined }}</p>
+        </div>
+
         <!-- Checking the link -->
         <p v-else-if="loading" class="text-center text-sm text-[#806d6d]" role="status">Checking your invitation…</p>
 
@@ -91,6 +96,15 @@
           >
             {{ busy ? "Saving…" : "Accept invitation" }}
           </button>
+
+          <button
+            type="button"
+            :disabled="busy"
+            class="mt-3 w-full rounded-full border border-[#ead9d8] px-6 py-3 text-sm font-semibold text-[#65575a] hover:border-[#9b4056] hover:text-[#9b4056] disabled:opacity-60"
+            @click="decline"
+          >
+            Decline invitation
+          </button>
         </form>
       </div>
     </div>
@@ -121,6 +135,7 @@ const show = ref(false);
 const busy = ref(false);
 const error = ref("");
 const done = ref("");
+const declined = ref("");
 
 // After a successful acceptance, go to the admin sign-in page automatically
 // after a short pause. The "Go to admin sign in" button stays as a fallback.
@@ -168,6 +183,30 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+async function decline() {
+  if (
+    !window.confirm(
+      "Decline this invitation? The link stops working and nothing changes for your email address.",
+    )
+  ) {
+    return;
+  }
+  error.value = "";
+  busy.value = true;
+  try {
+    await adminTeamService.declineInvitation(token);
+    token = "";
+    invitation.value = null;
+    declined.value = "You declined the invitation. You can close this page.";
+  } catch (err) {
+    error.value = messageOf(err, "Could not decline the invitation.");
+  } finally {
+    password.value = "";
+    confirmation.value = "";
+    busy.value = false;
+  }
+}
 
 async function submit() {
   error.value = validateNewPassword(password.value, confirmation.value);

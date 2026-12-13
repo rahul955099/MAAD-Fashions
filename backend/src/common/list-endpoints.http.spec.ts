@@ -101,7 +101,7 @@ describe('List endpoints over HTTP (pagination, validation, authorization)', () 
           tokenVersion: 0,
           permissions:
             where.id === 1
-              ? ['orders.view', 'customers.view', 'products.manage']
+              ? ['orders.view', 'customers.view', 'products.view']
               : [],
         }),
     );

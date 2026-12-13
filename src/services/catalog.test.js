@@ -197,3 +197,23 @@ describe("catalog service", () => {
     assert.equal(calls[0].path, "/products/standalone-videos");
   });
 });
+
+describe("catalog discount prices", () => {
+  it("charges the discount price and keeps the regular price for display", async () => {
+    const { apiClient } = createApiMock([
+      Promise.resolve([
+        { id: 1, name: "A", price: "2499.50", salePrice: "1999.00" },
+        { id: 2, name: "B", price: "1000.00", salePrice: null },
+        // Not a real discount: ignored, the regular price is charged.
+        { id: 3, name: "C", price: "500.00", salePrice: "600.00" },
+      ]),
+    ]);
+    const [a, b, c] = await createCatalogService(apiClient).getProducts();
+    assert.equal(a.price, 1999);
+    assert.equal(a.compareAtPrice, 2499.5);
+    assert.equal(b.price, 1000);
+    assert.equal(b.compareAtPrice, null);
+    assert.equal(c.price, 500);
+    assert.equal(c.compareAtPrice, null);
+  });
+});

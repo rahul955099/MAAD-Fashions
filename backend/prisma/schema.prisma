@@ -112,6 +112,11 @@ model Product {
   name        String
   description String?
   price       Decimal @db.Decimal(10, 2)
+  // Optional discounted price charged instead of price. A database check
+  // keeps it at least 0 and below price.
+  salePrice   Decimal? @db.Decimal(10, 2)
+  // Optional stock-keeping code, stored upper-case, unique when set.
+  sku         String?  @unique
   category    String
   subCategory String?
   // Sizes this product is offered in (e.g. S, M, L or Free Size). Empty: no
@@ -391,6 +396,8 @@ enum AdminInvitationStatus {
   PENDING
   ACCEPTED
   REVOKED
+  // The invitee turned the invitation down. The link can never be used.
+  DECLINED
   // Set when an expired pending invitation is replaced. Reads also treat a
   // PENDING row past expiresAt as expired.
   EXPIRED
@@ -431,6 +438,7 @@ model AdminInvitation {
   lastSentAt DateTime  @default(now())
   acceptedAt DateTime?
   revokedAt  DateTime?
+  declinedAt DateTime?
 
   createdAt DateTime @default(now())
 
@@ -570,4 +578,31 @@ model CustomerAddress {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+enum SuperAdminSetupStatus {
+  PENDING
+  COMPLETED
+  // Replaced by a newer request, or its e-mail could not be delivered.
+  CANCELLED
+}
+
+// A request to set up the single Super Admin, created only by the
+// backend-only bootstrap script. Nothing about any account changes until the
+// e-mailed one-time link is used. Only the SHA-256 hash of the token is
+// stored. Database checks keep at most one PENDING request at a time.
+model SuperAdminSetup {
+  id               Int                   @id @default(autoincrement())
+  email            String
+  tokenHash        String                @unique
+  status           SuperAdminSetupStatus @default(PENDING)
+  expiresAt        DateTime
+  // True only once the e-mail provider accepted the link for this token.
+  deliveredByEmail Boolean               @default(false)
+  createdAt        DateTime              @default(now())
+  completedAt      DateTime?
+  completedUserId  Int?
+  cancelledAt      DateTime?
+
+  @@index([status, createdAt])
 }

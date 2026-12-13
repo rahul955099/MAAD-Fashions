@@ -1,15 +1,29 @@
-// Controlled, backend-only Super Admin bootstrap. There is no public API for
-// this. No password is stored in code or environment variables: the command
-// prints a ONE-TIME setup link (valid 30 minutes) to the operator's terminal,
-// and the owner chooses the password on that page.
+// Controlled, backend-only Super Admin setup. There is no public API that
+// starts this, and no password is stored in code or environment variables.
+//
+// The command changes NO account. It records a setup request (only the
+// SHA-256 hash of a one-time token, valid 30 minutes) and e-mails the link to
+// the given address through Resend. The Super Admin role is assigned only when
+// that e-mailed link is opened and a password is chosen, which proves the
+// owner controls the mailbox. If the address already has a customer account,
+// the setup page asks the owner to confirm converting it; it is never
+// converted automatically.
 //
 // Local:       npm run local:bootstrap-super-admin -- --email you@example.com
+//              (without e-mail settings the link is printed instead; such a
+//              link works only on a server that is not in production)
 // Remote:      DATABASE_URL=... FRONTEND_URL=https://your-domain,https://www.your-domain \
+//              MAIL_PROVIDER=resend RESEND_API_KEY=... MAIL_FROM="MAAD <no-reply@your-domain>" \
 //              node scripts/bootstrap-super-admin.cjs --email you@example.com \
 //                --allow-remote-database --confirm-database=<database name>
 //
 // Rules: exactly one SUPER_ADMIN may exist (also enforced by a database
-// trigger). Re-running for the same email only issues a new setup link.
+// trigger). A request for a different e-mail is refused while one exists.
+// Running again for the Super Admin's own e-mail sends a link that only sets
+// a new password. A new request cancels the previous unused one.
+//
+// Remote runs refuse, before connecting, unless e-mail delivery is
+// configured: a remote link is never printed.
 //
 // Target check: a remote database needs --allow-remote-database AND
 // --confirm-database=<name>. The name must match, exactly, both the database
@@ -177,29 +191,109 @@ function checkConnectedDatabase(connectedDatabase, confirmDatabase) {
   return { ok: true };
 }
 
+const RESEND_KEY_PATTERN = /^re_[A-Za-z0-9_]+$/;
+const SENDER_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+/**
+ * How the link will reach the owner. Pure: no I/O.
+ * Returns { ok: true, mode: 'email' | 'print', frontend } or { ok: false, error }.
+ * Never includes the API key in a message.
+ */
+function checkDelivery(location, env) {
+  const frontend = (env.FRONTEND_URL || '')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+  const provider = (env.MAIL_PROVIDER || '').trim().toLowerCase();
+  const key = (env.RESEND_API_KEY || '').trim();
+  const fromRaw = (env.MAIL_FROM || '').trim();
+  // eslint-disable-next-line no-control-regex
+  const named = /^([^<>"]*)<([^<>]+)>$/.exec(fromRaw);
+  const sender = (named ? named[2] : fromRaw).trim();
+  const emailConfigured =
+    provider === 'resend' &&
+    RESEND_KEY_PATTERN.test(key) &&
+    SENDER_PATTERN.test(sender) &&
+    // eslint-disable-next-line no-control-regex
+    !/[\u0000-\u001f\u007f]/.test(fromRaw);
+
+  if (location === 'remote') {
+    if (!emailConfigured) {
+      return {
+        ok: false,
+        error:
+          'A remote setup link must be e-mailed. Set MAIL_PROVIDER=resend, RESEND_API_KEY and MAIL_FROM in this terminal. Nothing was changed.',
+      };
+    }
+    if (!/^https:\/\/[^/]+$/.test(frontend)) {
+      return {
+        ok: false,
+        error:
+          'Set FRONTEND_URL to the https storefront address (e.g. https://your-domain). Nothing was changed.',
+      };
+    }
+    return { ok: true, mode: 'email', frontend };
+  }
+  return {
+    ok: true,
+    mode: emailConfigured ? 'email' : 'print',
+    frontend: frontend || 'http://localhost:5173',
+  };
+}
+
+async function sendSetupEmail(env, to, link) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.MAIL_FROM.trim(),
+      to: [to],
+      subject: 'Set up your MAAD Fashions Super Admin account',
+      text: [
+        'Someone with server access asked to set up the MAAD Fashions Super Admin account for this e-mail address.',
+        '',
+        `Open this link within ${SETUP_VALID_MINUTES} minutes to choose your password:`,
+        link,
+        '',
+        'The link works once. If you did not expect this e-mail, ignore it: nothing changes unless the link is used.',
+      ].join('\n'),
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return response.ok;
+}
+
 async function main() {
   const request = checkBootstrapRequest(process.argv.slice(2), process.env);
   if (!request.ok) {
     throw new Error(request.error);
   }
-  const { email, confirmDatabase } = request;
+  const { email, confirmDatabase, location } = request;
+  const delivery = checkDelivery(location, process.env);
+  if (!delivery.ok) {
+    throw new Error(delivery.error);
+  }
 
   // Loaded only once the request passed its checks, so the pure checks above
   // can be unit tested without native modules.
-  const bcrypt = require('bcrypt');
   const { Client } = require('pg');
 
-  // Canonical (first) FRONTEND_URL origin, the same rule as
-  // src/config/frontend-origins.ts (this script runs without the TS build).
-  const frontend =
-    (process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/+$/, '') ||
-    'http://localhost:5173';
   const token = crypto.randomBytes(32).toString('base64url');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const expiresAt = new Date(Date.now() + SETUP_VALID_MINUTES * 60_000);
+  const link = `${delivery.frontend}/admin/super-admin-setup#token=${token}`;
 
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
+  // Prisma stores every TIMESTAMP(3) column as UTC wall time. Pin this
+  // session to UTC so NOW() writes the same, whatever the server default.
+  // Times are computed in SQL, never sent as JavaScript Dates: node-pg sends
+  // a Date in this machine's local time, which a column without a time zone
+  // would store unconverted (an IST machine would add 5 h 30 min).
+  await client.query("SET TIME ZONE 'UTC'");
+  let setupId;
   try {
     // Read-only check before any write: the server we reached must be serving
     // the confirmed database (not just the name written in the URL).
@@ -218,60 +312,88 @@ async function main() {
     );
     if (existingSuper.rowCount > 0 && existingSuper.rows[0].email !== email) {
       throw new Error(
-        'A different Super Admin account already exists. Only one is allowed.',
+        'A different Super Admin account already exists. Only one is allowed. Nothing was changed.',
+      );
+    }
+    const account = await client.query(
+      'SELECT role::text AS role FROM "User" WHERE email = $1',
+      [email],
+    );
+    const role = account.rows[0]?.role;
+    if (role && role !== 'CUSTOMER' && role !== 'SUPER_ADMIN') {
+      throw new Error(
+        'This e-mail belongs to a team member. Remove their team access first. Nothing was changed.',
       );
     }
 
-    const user = await client.query('SELECT id, role FROM "User" WHERE email = $1 FOR UPDATE', [email]);
-    let userId;
-    let action;
-    if (user.rowCount > 0) {
-      userId = user.rows[0].id;
-      const promoting = user.rows[0].role !== 'SUPER_ADMIN';
-      action = promoting ? 'SUPER_ADMIN_BOOTSTRAPPED' : 'SUPER_ADMIN_SETUP_LINK_REISSUED';
-      // Promoting an existing account: its old password must not grant
-      // Super Admin access. Replace it with an unusable random hash so the
-      // one-time setup link is the only way in.
-      const passwordHash = promoting
-        ? await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12)
-        : null;
-      await client.query(
-        `UPDATE "User"
-            SET role = 'SUPER_ADMIN', "isActive" = true, permissions = ARRAY[]::text[],
-                "resetPasswordToken" = $2, "resetPasswordExpires" = $3,
-                "passwordHash" = COALESCE($4, "passwordHash"),
-                "tokenVersion" = "tokenVersion" + 1, "updatedAt" = NOW()
-          WHERE id = $1`,
-        [userId, tokenHash, expiresAt, passwordHash],
-      );
-    } else {
-      action = 'SUPER_ADMIN_BOOTSTRAPPED';
-      // Unusable random password until the setup link is used.
-      const unusable = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
-      const inserted = await client.query(
-        `INSERT INTO "User" (name, email, "passwordHash", role, "isActive",
-                             "resetPasswordToken", "resetPasswordExpires", "createdAt", "updatedAt")
-         VALUES ('MAAD Super Admin', $1, $2, 'SUPER_ADMIN', true, $3, $4, NOW(), NOW())
-         RETURNING id`,
-        [email, unusable, tokenHash, expiresAt],
-      );
-      userId = inserted.rows[0].id;
-    }
-
+    // One waiting request at a time: the newest link replaces older ones.
+    await client.query(
+      `UPDATE "SuperAdminSetup" SET status = 'CANCELLED', "cancelledAt" = NOW()
+        WHERE status = 'PENDING'`,
+    );
+    const inserted = await client.query(
+      `INSERT INTO "SuperAdminSetup" (email, "tokenHash", "expiresAt")
+       VALUES ($1, $2, NOW() + make_interval(mins => $3::int)) RETURNING id`,
+      [email, tokenHash, SETUP_VALID_MINUTES],
+    );
+    setupId = inserted.rows[0].id;
     await client.query(
       `INSERT INTO "AdminActivityLog" ("actorId", action, "targetType", "targetId", details, "createdAt")
-       VALUES (NULL, $1, 'User', $2, $3, NOW())`,
-      [action, String(userId), JSON.stringify({ email, via: 'bootstrap-script' })],
+       VALUES (NULL, 'SUPER_ADMIN_SETUP_REQUESTED', 'SuperAdminSetup', $1, $2, NOW())`,
+      [
+        String(setupId),
+        JSON.stringify({
+          email,
+          via: 'bootstrap-script',
+          delivery: delivery.mode,
+          existingAccount: role ? role.toLowerCase() : null,
+        }),
+      ],
     );
     await client.query('COMMIT');
-
-    console.log(`Super Admin: ${email} (${action === 'SUPER_ADMIN_BOOTSTRAPPED' ? 'assigned' : 'setup link reissued'})`);
-    console.log('');
-    console.log(`ONE-TIME setup link (valid ${SETUP_VALID_MINUTES} minutes). Open it yourself; do not share it:`);
-    console.log(`${frontend}/admin/setup-account#token=${token}`);
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
+    await client.end();
     throw error;
+  }
+
+  try {
+    if (delivery.mode === 'email') {
+      let sent = false;
+      try {
+        sent = await sendSetupEmail(process.env, email, link);
+      } catch {
+        sent = false;
+      }
+      if (!sent) {
+        // An undeliverable request can never be used: cancel it.
+        await client.query(
+          `UPDATE "SuperAdminSetup" SET status = 'CANCELLED', "cancelledAt" = NOW()
+            WHERE id = $1 AND status = 'PENDING'`,
+          [setupId],
+        );
+        await client.query(
+          `INSERT INTO "AdminActivityLog" ("actorId", action, "targetType", "targetId", details, "createdAt")
+           VALUES (NULL, 'SUPER_ADMIN_SETUP_EMAIL_FAILED', 'SuperAdminSetup', $1, $2, NOW())`,
+          [String(setupId), JSON.stringify({ email })],
+        );
+        throw new Error(
+          'The setup e-mail could not be sent, so the request was cancelled. No account was changed. Check the e-mail settings and try again.',
+        );
+      }
+      await client.query(
+        `UPDATE "SuperAdminSetup" SET "deliveredByEmail" = true
+          WHERE id = $1 AND "tokenHash" = $2 AND status = 'PENDING'`,
+        [setupId, tokenHash],
+      );
+      console.log(`Setup link e-mailed to ${email}. It works once, for ${SETUP_VALID_MINUTES} minutes.`);
+      console.log('No account changes until the link in that e-mail is used.');
+    } else {
+      console.log(`Super Admin setup requested for ${email} (local: no e-mail settings, link printed).`);
+      console.log('');
+      console.log(`ONE-TIME setup link (valid ${SETUP_VALID_MINUTES} minutes). Open it yourself; do not share it:`);
+      console.log(link);
+    }
   } finally {
     await client.end();
   }
@@ -284,4 +406,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkBootstrapRequest, checkConnectedDatabase };
+module.exports = { checkBootstrapRequest, checkConnectedDatabase, checkDelivery };

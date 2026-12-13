@@ -86,7 +86,7 @@ export class CustomOrdersController {
   // =========================
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  @RequirePermissions(PERMISSIONS.ORDERS_MANAGE)
+  @RequirePermissions(PERMISSIONS.ORDERS_UPDATE)
   @Patch(':id/status')
   async updateCustomOrderStatus(
     @Req() req: AuthenticatedRequest,

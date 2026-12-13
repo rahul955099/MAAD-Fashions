@@ -105,6 +105,7 @@ describe('ProductsService list pagination', () => {
             { teluguName: { contains: 'silk', mode: 'insensitive' } },
             { description: { contains: 'silk', mode: 'insensitive' } },
             { subCategory: { contains: 'silk', mode: 'insensitive' } },
+            { sku: { contains: 'silk', mode: 'insensitive' } },
           ],
         },
       ],

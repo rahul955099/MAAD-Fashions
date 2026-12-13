@@ -40,7 +40,8 @@ export function fromServerItem(item) {
     teluguName: product.teluguName ?? null,
     category: product.category ?? "",
     subCategory: product.subCategory ?? "",
-    price: Number(product.price ?? 0),
+    // What the customer pays: the discount price when there is one.
+    price: Number(product.salePrice ?? product.price ?? 0),
     stock: Number(product.stock ?? 0),
     image,
     images: image ? [{ url: image }] : [],

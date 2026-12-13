@@ -6,23 +6,29 @@
 export const PERMISSIONS = Object.freeze({
   DASHBOARD_VIEW: "dashboard.view",
   FINANCE_VIEW: "finance.view",
-  PRODUCTS_MANAGE: "products.manage",
+  PRODUCTS_VIEW: "products.view",
+  PRODUCTS_CREATE: "products.create",
+  PRODUCTS_UPDATE: "products.update",
+  PRODUCTS_DELETE: "products.delete",
+  CATEGORIES_MANAGE: "categories.manage",
   INVENTORY_MANAGE: "inventory.manage",
   ORDERS_VIEW: "orders.view",
-  ORDERS_MANAGE: "orders.manage",
+  ORDERS_UPDATE: "orders.update",
   CUSTOMERS_VIEW: "customers.view",
   SUPPORT_MANAGE: "support.manage",
   CONTENT_MANAGE: "content.manage",
   REPORTS_VIEW: "reports.view",
-  TEAM_MANAGE: "team.manage",
-  SETTINGS_MANAGE: "settings.manage",
+  ADMIN_MANAGE: "admin.manage",
+  SYSTEM_SETTINGS_MANAGE: "system_settings.manage",
+  SUPER_ADMIN_MANAGE: "super_admin.manage",
   AUDIT_VIEW: "audit.view",
 });
 
 /** Super Admin-only permissions: the backend never lets anyone grant these. */
 export const SUPER_ADMIN_ONLY_PERMISSIONS = Object.freeze([
-  PERMISSIONS.TEAM_MANAGE,
-  PERMISSIONS.SETTINGS_MANAGE,
+  PERMISSIONS.ADMIN_MANAGE,
+  PERMISSIONS.SYSTEM_SETTINGS_MANAGE,
+  PERMISSIONS.SUPER_ADMIN_MANAGE,
   PERMISSIONS.AUDIT_VIEW,
 ]);
 
@@ -37,13 +43,33 @@ export const PERMISSION_INFO = Object.freeze({
     label: "View revenue",
     description: "See revenue, order value and money columns in reports.",
   },
-  "products.manage": {
-    group: "Catalogue",
-    label: "Manage products",
-    description: "Create, edit, publish and delete products, images and videos; edit categories.",
+  "products.view": {
+    group: "Products",
+    label: "View products",
+    description: "Open the product list, including unpublished products.",
+  },
+  "products.create": {
+    group: "Products",
+    label: "Add products",
+    description: "Create products and upload their images and videos.",
+  },
+  "products.update": {
+    group: "Products",
+    label: "Edit products",
+    description: "Change details, prices, stock, images and publish or unpublish products.",
+  },
+  "products.delete": {
+    group: "Products",
+    label: "Delete products",
+    description: "Delete products that have never been ordered (ordered products can only be unpublished).",
+  },
+  "categories.manage": {
+    group: "Products",
+    label: "Manage categories",
+    description: "Rename, reorder, show or hide shop categories.",
   },
   "inventory.manage": {
-    group: "Catalogue",
+    group: "Products",
     label: "Manage inventory",
     description: "See stock levels, add or remove stock with a reason, and view stock history.",
   },
@@ -52,7 +78,7 @@ export const PERMISSION_INFO = Object.freeze({
     label: "View orders",
     description: "See orders and custom-order requests.",
   },
-  "orders.manage": {
+  "orders.update": {
     group: "Orders",
     label: "Update orders",
     description: "Change order and custom-order status.",
@@ -77,15 +103,20 @@ export const PERMISSION_INFO = Object.freeze({
     label: "View reports",
     description: "Open sales and order reports and export them as CSV.",
   },
-  "team.manage": {
+  "admin.manage": {
     group: "Super Admin",
-    label: "Manage team",
-    description: "Invite, change, suspend and remove admin team members.",
+    label: "Manage admins",
+    description: "Invite, change, suspend and remove admin accounts.",
   },
-  "settings.manage": {
+  "system_settings.manage": {
     group: "Super Admin",
-    label: "Manage settings",
+    label: "Manage store settings",
     description: "Change store profile, contact details, hours and order acceptance.",
+  },
+  "super_admin.manage": {
+    group: "Super Admin",
+    label: "Super Admin controls",
+    description: "Owner-only controls. Never granted to anyone else.",
   },
   "audit.view": {
     group: "Super Admin",
@@ -110,8 +141,8 @@ export const ROLE_INFO = Object.freeze({
     description: "The store owner. Full control, including the team.",
   },
   ADMIN: {
-    label: "Administrator",
-    description: "Dashboard only, plus the permissions you grant explicitly.",
+    label: "Limited Admin",
+    description: "Dashboard only, plus exactly the permissions you tick.",
   },
   PRODUCT_MANAGER: {
     label: "Product Manager",
@@ -177,9 +208,9 @@ export const ADMIN_NAVIGATION = Object.freeze([
   {
     section: "Store",
     items: [
-      { label: "Products", to: "/admin/products", icon: "◇", permission: P.PRODUCTS_MANAGE },
+      { label: "Products", to: "/admin/products", icon: "◇", permission: P.PRODUCTS_VIEW },
       { label: "Inventory", to: "/admin/inventory", icon: "▥", permission: P.INVENTORY_MANAGE },
-      { label: "Categories", to: "/admin/categories", icon: "▦", permission: P.PRODUCTS_MANAGE },
+      { label: "Categories", to: "/admin/categories", icon: "▦", permission: P.CATEGORIES_MANAGE },
       { label: "Orders", to: "/admin/orders", icon: "▣", permission: P.ORDERS_VIEW },
       { label: "Custom Orders", to: "/admin/custom-orders", icon: "✎", permission: P.ORDERS_VIEW },
       { label: "Customers", to: "/admin/customers", icon: "♙", permission: P.CUSTOMERS_VIEW },
@@ -202,9 +233,9 @@ export const ADMIN_NAVIGATION = Object.freeze([
   {
     section: "Super Admin",
     items: [
-      { label: "Store Settings", to: "/admin/settings", icon: "⚙", permission: P.SETTINGS_MANAGE },
-      { label: "Admin Team", to: "/admin/team", icon: "◎", permission: P.TEAM_MANAGE },
-      { label: "Roles & Permissions", to: "/admin/roles", icon: "⚿", permission: P.TEAM_MANAGE },
+      { label: "Store Settings", to: "/admin/settings", icon: "⚙", permission: P.SYSTEM_SETTINGS_MANAGE },
+      { label: "Admin Management", to: "/admin/team", icon: "◎", permission: P.ADMIN_MANAGE },
+      { label: "Roles & Permissions", to: "/admin/roles", icon: "⚿", permission: P.ADMIN_MANAGE },
       { label: "Activity Logs", to: "/admin/activity-logs", icon: "≡", permission: P.AUDIT_VIEW },
       { label: "Login History", to: "/admin/login-history", icon: "⟲", permission: P.AUDIT_VIEW },
     ],

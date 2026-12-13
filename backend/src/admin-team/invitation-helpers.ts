@@ -9,7 +9,8 @@ export const MAX_INVITATION_SENDS = 5;
 /** Minimum time between two sends of the same invitation. */
 export const RESEND_COOLDOWN_SECONDS = 60;
 
-export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+export type InvitationStatus =
+  'PENDING' | 'ACCEPTED' | 'REVOKED' | 'DECLINED' | 'EXPIRED';
 
 /** A PENDING row past its expiry is reported (and treated) as EXPIRED. */
 export function effectiveInvitationStatus(
@@ -66,6 +67,32 @@ export function buildInvitationEmail(input: {
       input.link,
       '',
       'The link works once. If it has expired, ask the owner to send a new invitation.',
+      'If you did not expect this e-mail, you can ignore it. Nothing changes until the link is used.',
+    ].join('\n'),
+  };
+}
+
+/** A new one-time setup link for an existing team member (e-mail only). */
+export function buildSetupLinkEmail(input: {
+  to: string;
+  name: string;
+  link: string;
+  validMinutes: number;
+}) {
+  const name = input.name.replace(/[\r\n]+/g, ' ').trim();
+  const hours = Math.round(input.validMinutes / 60);
+  return {
+    to: input.to,
+    subject: 'Finish setting up your MAAD Fashions admin account',
+    text: [
+      `Hello ${name},`,
+      '',
+      'The owner of MAAD Fashions has sent you a new link to choose your admin password.',
+      '',
+      `Open this link within ${hours} hours:`,
+      input.link,
+      '',
+      'The link works once, and any earlier setup link no longer works.',
       'If you did not expect this e-mail, you can ignore it. Nothing changes until the link is used.',
     ].join('\n'),
   };

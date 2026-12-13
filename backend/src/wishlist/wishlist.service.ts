@@ -17,6 +17,7 @@ const PRODUCT_SELECT = {
   name: true,
   teluguName: true,
   price: true,
+  salePrice: true,
   category: true,
   subCategory: true,
   sizes: true,
@@ -62,6 +63,10 @@ export class WishlistService {
         product: {
           ...row.product,
           price: Number(row.product.price),
+          salePrice:
+            row.product.salePrice == null
+              ? null
+              : Number(row.product.salePrice),
           image: row.product.images[0]?.url ?? null,
         },
       })),

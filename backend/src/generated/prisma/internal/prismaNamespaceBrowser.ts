@@ -72,7 +72,8 @@ export const ModelName = {
   Category: 'Category',
   StoreSettings: 'StoreSettings',
   WishlistItem: 'WishlistItem',
-  CustomerAddress: 'CustomerAddress'
+  CustomerAddress: 'CustomerAddress',
+  SuperAdminSetup: 'SuperAdminSetup'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -118,6 +119,8 @@ export const ProductScalarFieldEnum = {
   name: 'name',
   description: 'description',
   price: 'price',
+  salePrice: 'salePrice',
+  sku: 'sku',
   category: 'category',
   subCategory: 'subCategory',
   sizes: 'sizes',
@@ -354,6 +357,7 @@ export const AdminInvitationScalarFieldEnum = {
   lastSentAt: 'lastSentAt',
   acceptedAt: 'acceptedAt',
   revokedAt: 'revokedAt',
+  declinedAt: 'declinedAt',
   createdAt: 'createdAt'
 } as const
 
@@ -446,6 +450,22 @@ export const CustomerAddressScalarFieldEnum = {
 } as const
 
 export type CustomerAddressScalarFieldEnum = (typeof CustomerAddressScalarFieldEnum)[keyof typeof CustomerAddressScalarFieldEnum]
+
+
+export const SuperAdminSetupScalarFieldEnum = {
+  id: 'id',
+  email: 'email',
+  tokenHash: 'tokenHash',
+  status: 'status',
+  expiresAt: 'expiresAt',
+  deliveredByEmail: 'deliveredByEmail',
+  createdAt: 'createdAt',
+  completedAt: 'completedAt',
+  completedUserId: 'completedUserId',
+  cancelledAt: 'cancelledAt'
+} as const
+
+export type SuperAdminSetupScalarFieldEnum = (typeof SuperAdminSetupScalarFieldEnum)[keyof typeof SuperAdminSetupScalarFieldEnum]
 
 
 export const SortOrder = {

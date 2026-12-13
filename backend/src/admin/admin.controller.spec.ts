@@ -61,7 +61,7 @@ describe('AdminController', () => {
         sub: 9,
         email: 'pm@example.com',
         role: 'PRODUCT_MANAGER',
-        permissions: ['dashboard.view', 'products.manage'],
+        permissions: ['dashboard.view', 'products.view'],
       },
     });
 
@@ -76,13 +76,13 @@ describe('AdminController', () => {
           sub: 3,
           email: 'pm@example.com',
           role: 'PRODUCT_MANAGER',
-          permissions: ['dashboard.view', 'products.manage'],
+          permissions: ['dashboard.view', 'products.view'],
         },
       },
       '7',
     );
     expect(overviewService.getOverview).toHaveBeenCalledWith(
-      ['dashboard.view', 'products.manage'],
+      ['dashboard.view', 'products.view'],
       7,
     );
   });

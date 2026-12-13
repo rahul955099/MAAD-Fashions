@@ -37,6 +37,7 @@ function invitationRow(overrides: Row = {}): Row {
     lastSentAt: new Date(Date.now() - 10 * 60_000),
     acceptedAt: null,
     revokedAt: null,
+    declinedAt: null,
     createdAt: new Date(),
     invitedBy: { id: OWNER_ID, name: 'Owner' },
     acceptedUser: null,
@@ -130,7 +131,7 @@ describe('AdminInvitationService.invite', () => {
     },
   );
 
-  it.each(['team.manage', 'settings.manage', 'audit.view', 'made.up'])(
+  it.each(['admin.manage', 'system_settings.manage', 'audit.view', 'made.up'])(
     'refuses to grant restricted permission %s',
     async (permission) => {
       const { service, prisma } = setup();
@@ -480,6 +481,7 @@ describe('AdminInvitationService.preview / accept', () => {
     ['expired', { expiresAt: new Date(Date.now() - 1000) }, /expired/],
     ['expired (stored)', { status: 'EXPIRED' }, /expired/],
     ['revoked', { status: 'REVOKED', revokedAt: new Date() }, /revoked/],
+    ['declined', { status: 'DECLINED', declinedAt: new Date() }, /declined/],
     [
       'used',
       { status: 'ACCEPTED', acceptedAt: new Date() },
@@ -671,7 +673,7 @@ describe('AdminInvitationService.preview / accept', () => {
     );
     prisma.$queryRaw.mockResolvedValueOnce([{ id: 10 }]);
     prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
-      invitationRow({ permissions: ['team.manage'] }),
+      invitationRow({ permissions: ['admin.manage'] }),
     );
     await expect(service.accept(TOKEN, 'Password123')).rejects.toThrow(
       ForbiddenException,
@@ -704,5 +706,144 @@ describe('AdminInvitationService.list', () => {
     const select = argOf(prisma.adminInvitation.findMany).select as Row;
     expect(select).not.toHaveProperty('tokenHash');
     expect(select).not.toHaveProperty('activeEmail');
+  });
+});
+
+/** Runs fn with NODE_ENV=production, restoring the previous value after. */
+async function inProduction(fn: () => Promise<void>) {
+  const previous = {
+    NODE_ENV: process.env.NODE_ENV,
+    FRONTEND_URL: process.env.FRONTEND_URL,
+  };
+  process.env.NODE_ENV = 'production';
+  process.env.FRONTEND_URL = 'https://shop.example.test';
+  try {
+    await fn();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+describe('AdminInvitationService in production (email ownership required)', () => {
+  const TOKEN = 'B'.repeat(43);
+  const input = {
+    name: 'Invitee',
+    email: 'invitee@example.com',
+    role: 'ADMIN',
+  };
+
+  it('never returns a copy link when the e-mail could not be sent', async () => {
+    await inProduction(async () => {
+      for (const options of [
+        { sendResult: false },
+        { provider: 'disabled' as const },
+      ]) {
+        const { service } = setup(options);
+        const result = await service.invite(OWNER_ID, input);
+        expect(result.emailSent).toBe(false);
+        expect(result).not.toHaveProperty('setupUrl');
+        expect(result).toMatchObject({ requiresEmailDelivery: true });
+      }
+    });
+  });
+
+  it('refuses to preview or accept a link that was not delivered by e-mail, even for a new person', async () => {
+    await inProduction(async () => {
+      const { service, prisma } = setup();
+      prisma.adminInvitation.findUnique.mockResolvedValue(invitationRow());
+      await expect(service.preview(TOKEN)).rejects.toThrow(
+        /must be delivered by email/,
+      );
+
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 10 }])
+        .mockResolvedValueOnce([]);
+      prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
+        invitationRow(),
+      );
+      await expect(service.accept(TOKEN, 'Password123')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.adminInvitation.update).not.toHaveBeenCalled();
+    });
+  });
+
+  it('accepts an e-mailed link for a new person', async () => {
+    await inProduction(async () => {
+      const { service, prisma } = setup();
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 10 }])
+        .mockResolvedValueOnce([]);
+      prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
+        invitationRow({ deliveredByEmail: true, role: 'ADMIN' }),
+      );
+      await service.accept(TOKEN, 'Password123');
+      expect(prisma.user.create).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe('AdminInvitationService.decline', () => {
+  const TOKEN = 'C'.repeat(43);
+
+  it('marks a pending invitation declined, by token hash, and audits it', async () => {
+    const { service, prisma, audit } = setup();
+    prisma.adminInvitation.findUnique.mockResolvedValue(invitationRow());
+    await expect(service.decline(TOKEN, '203.0.113.9')).resolves.toEqual({
+      declined: true,
+    });
+    const update = argOf(prisma.adminInvitation.updateMany);
+    expect(update.where).toMatchObject({
+      id: 10,
+      tokenHash: hashSetupToken(TOKEN),
+      status: 'PENDING',
+    });
+    expect(update.data).toMatchObject({
+      status: 'DECLINED',
+      activeEmail: null,
+    });
+    expect((update.data as Row).declinedAt).toBeInstanceOf(Date);
+    expect(audit.record).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({
+        action: 'INVITATION_DECLINED',
+        targetId: 10,
+      }),
+    );
+    // Declining never touches any account.
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['unknown', null, /invalid/],
+    ['revoked', invitationRow({ status: 'REVOKED' }), /revoked/],
+    ['accepted', invitationRow({ status: 'ACCEPTED' }), /already been used/],
+    ['declined', invitationRow({ status: 'DECLINED' }), /declined/],
+    [
+      'expired',
+      invitationRow({ expiresAt: new Date(Date.now() - 1000) }),
+      /expired/,
+    ],
+  ])('refuses a %s invitation', async (_l, row, message) => {
+    const { service, prisma, audit } = setup();
+    prisma.adminInvitation.findUnique.mockResolvedValue(row);
+    await expect(service.decline(TOKEN)).rejects.toThrow(message);
+    expect(prisma.adminInvitation.updateMany).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('loses a race with a concurrent accept or revoke', async () => {
+    const { service, prisma, audit } = setup();
+    prisma.adminInvitation.findUnique.mockResolvedValue(invitationRow());
+    prisma.adminInvitation.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.decline(TOKEN)).rejects.toThrow(
+      /can no longer be declined/,
+    );
+    expect(audit.record).not.toHaveBeenCalled();
   });
 });

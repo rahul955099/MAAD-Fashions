@@ -11,9 +11,17 @@ type BootstrapCheck =
     }
   | { ok: false; error: string };
 
-const { checkBootstrapRequest, checkConnectedDatabase } =
+type DeliveryCheck =
+  | { ok: true; mode: 'email' | 'print'; frontend: string }
+  | { ok: false; error: string };
+
+const { checkBootstrapRequest, checkConnectedDatabase, checkDelivery } =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('../scripts/bootstrap-super-admin.cjs') as {
+    checkDelivery: (
+      location: 'local' | 'remote',
+      env: Record<string, string | undefined>,
+    ) => DeliveryCheck;
     checkBootstrapRequest: (
       argv: string[],
       env: Record<string, string | undefined>,
@@ -301,5 +309,83 @@ describe('bootstrap-super-admin: script order', () => {
     const begin = source.indexOf("client.query('BEGIN')");
     expect(check).toBeGreaterThan(-1);
     expect(begin).toBeGreaterThan(check);
+  });
+});
+
+describe('bootstrap-super-admin: how the setup link is delivered', () => {
+  // Fake values only; nothing is sent by these tests.
+  const mail = {
+    MAIL_PROVIDER: 'resend',
+    RESEND_API_KEY: 're_fake_key_for_tests',
+    MAIL_FROM: 'MAAD Fashions <no-reply@maad.example>',
+  };
+
+  it('refuses a remote run without e-mail settings, before connecting', () => {
+    for (const env of [
+      {},
+      { ...mail, MAIL_PROVIDER: 'log' },
+      { ...mail, RESEND_API_KEY: 'not-a-key' },
+      { ...mail, MAIL_FROM: 'no sender' },
+    ]) {
+      const result = checkDelivery('remote', {
+        ...env,
+        FRONTEND_URL: 'https://maad.example',
+      });
+      expect(result).toMatchObject({ ok: false });
+      expect(JSON.stringify(result)).toMatch(/must be e-mailed/);
+    }
+  });
+
+  it('refuses a remote run whose storefront address is not https', () => {
+    for (const FRONTEND_URL of [
+      undefined,
+      'http://maad.example',
+      'https://maad.example/path',
+    ]) {
+      expect(checkDelivery('remote', { ...mail, FRONTEND_URL })).toMatchObject({
+        ok: false,
+      });
+    }
+  });
+
+  it('e-mails remote links and never prints them', () => {
+    expect(
+      checkDelivery('remote', {
+        ...mail,
+        FRONTEND_URL: 'https://maad.example/,https://www.maad.example',
+      }),
+    ).toEqual({ ok: true, mode: 'email', frontend: 'https://maad.example' });
+  });
+
+  it('prints the link locally only when no e-mail is configured', () => {
+    expect(checkDelivery('local', {})).toEqual({
+      ok: true,
+      mode: 'print',
+      frontend: 'http://localhost:5173',
+    });
+    expect(checkDelivery('local', mail)).toMatchObject({ mode: 'email' });
+  });
+
+  it('never echoes the API key', () => {
+    const result = checkDelivery('remote', {
+      ...mail,
+      FRONTEND_URL: 'http://x',
+    });
+    expect(JSON.stringify(result)).not.toContain(mail.RESEND_API_KEY);
+  });
+});
+
+describe('bootstrap-super-admin: changes no account', () => {
+  it('never writes the User table, so the role is assigned only by the e-mailed link', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { readFileSync } = require('node:fs') as typeof import('node:fs');
+    const source = readFileSync(
+      `${__dirname}/../scripts/bootstrap-super-admin.cjs`,
+      'utf8',
+    );
+    expect(source).not.toMatch(/(UPDATE|INSERT INTO)\s+"User"/);
+    expect(source).not.toMatch(/passwordHash/);
+    // The token itself is never stored, only its SHA-256 hash.
+    expect(source).toMatch(/createHash\('sha256'\)/);
   });
 });

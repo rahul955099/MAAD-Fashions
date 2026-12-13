@@ -148,6 +148,13 @@
                 <div class="mt-1 flex items-center justify-between gap-2">
                   <strong class="text-[13px] font-bold text-[#8f3b52] sm:text-lg">
                     ₹{{ Number(product.price || 0).toLocaleString("en-IN") }}
+                    <s
+                      v-if="product.compareAtPrice"
+                      class="ml-1 text-[11px] font-normal text-[#8b777a] sm:text-sm"
+                      aria-label="Regular price"
+                    >
+                      ₹{{ Number(product.compareAtPrice).toLocaleString("en-IN") }}
+                    </s>
                   </strong>
                   <span
                     v-if="product.stock <= 0"

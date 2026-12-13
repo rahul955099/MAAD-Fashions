@@ -42,7 +42,7 @@ describe('AdminTeamController authorization', () => {
       'ADMIN',
     ]);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, AdminTeamController)).toEqual([
-      PERMISSIONS.TEAM_MANAGE,
+      PERMISSIONS.ADMIN_MANAGE,
     ]);
   });
 
@@ -78,7 +78,7 @@ describe('AdminTeamController authorization', () => {
     )) {
       // Even when someone tries to grant every permission to the role.
       const permissions = effectivePermissions(role, [...ALL_PERMISSIONS]);
-      expect(permissions).not.toContain(PERMISSIONS.TEAM_MANAGE);
+      expect(permissions).not.toContain(PERMISSIONS.ADMIN_MANAGE);
       expect(() => guard.canActivate(context(role, permissions))).toThrow(
         'You do not have permission',
       );
@@ -113,8 +113,8 @@ describe('invitation DTOs', () => {
   it.each([
     [{ role: 'SUPER_ADMIN' }],
     [{ role: 'CUSTOMER' }],
-    [{ permissions: ['team.manage'] }],
-    [{ permissions: ['settings.manage'] }],
+    [{ permissions: ['admin.manage'] }],
+    [{ permissions: ['system_settings.manage'] }],
     [{ permissions: ['audit.view'] }],
     [{ email: 'not-an-email' }],
   ])('rejects %j', async (change) => {

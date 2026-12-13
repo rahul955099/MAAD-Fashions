@@ -167,6 +167,7 @@
               <span v-else-if="invitation.status === 'EXPIRED'">Expired {{ formatDateTime(invitation.expiresAt) }}</span>
               <span v-else-if="invitation.status === 'ACCEPTED'">Accepted {{ formatDateTime(invitation.acceptedAt) }}</span>
               <span v-else-if="invitation.status === 'REVOKED'">Revoked {{ formatDateTime(invitation.revokedAt) }}</span>
+              <span v-else-if="invitation.status === 'DECLINED'">Declined by the invitee {{ formatDateTime(invitation.declinedAt) }}</span>
               <span v-if="invitation.invitedBy">by {{ invitation.invitedBy.name }}</span>
               <span v-if="invitation.status === 'PENDING' && !invitation.deliveredByEmail" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Not e-mailed</span>
             </div>
@@ -224,9 +225,11 @@
         <fieldset class="mt-4">
           <legend class="mb-1 text-[11px] font-semibold">Permissions</legend>
           <p class="mb-2 text-[10px] text-[#806d6d]">Role defaults are included automatically. Tick extra permissions to grant on top.</p>
+          <div v-for="group in grantableGroups" :key="group.name" class="mb-2">
+          <p class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#9b4056]">{{ group.name }}</p>
           <div class="grid gap-1.5 sm:grid-cols-2">
             <label
-              v-for="permission in meta?.grantablePermissions || []"
+              v-for="permission in group.permissions"
               :key="permission"
               class="flex gap-2 rounded-lg border border-[#f0e4e6] p-2 text-xs"
               :class="roleDefaults.includes(permission) ? 'bg-[#fffaf8] text-[#9a8588]' : 'cursor-pointer'"
@@ -244,7 +247,8 @@
               </span>
             </label>
           </div>
-          <p class="mt-2 text-[10px] text-[#9a8588]">Team management, settings and audit history are Super Admin only and cannot be granted.</p>
+          </div>
+          <p class="mt-2 text-[10px] text-[#9a8588]">Admin management, store settings, Super Admin controls and audit history are Super Admin only and cannot be granted.</p>
         </fieldset>
 
         <div class="mt-4 rounded-xl bg-[#fffaf8] p-3">
@@ -369,6 +373,7 @@ const INVITATION_BADGES = {
   ACCEPTED: { label: "Accepted", css: "bg-green-50 text-green-700" },
   EXPIRED: { label: "Expired", css: "bg-gray-100 text-gray-600" },
   REVOKED: { label: "Revoked", css: "bg-red-50 text-red-700" },
+  DECLINED: { label: "Declined", css: "bg-gray-100 text-gray-600" },
 };
 const tab = ref("members");
 const members = ref([]);
@@ -430,9 +435,19 @@ const filtered = computed(() => {
 const editor = reactive({ open: false, member: null, name: "", email: "", role: "", permissions: [], busy: false, error: "" });
 const roleDefaults = computed(() => meta.value?.roleDefaults?.[editor.role] ?? []);
 const previewPermissions = computed(() => [...new Set([...roleDefaults.value, ...editor.permissions])]);
+// Grantable permissions grouped by area (Products, Orders, …) in list order.
+const grantableGroups = computed(() => {
+  const groups = new Map();
+  for (const permission of meta.value?.grantablePermissions || []) {
+    const name = PERMISSION_INFO[permission]?.group || "Other";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(permission);
+  }
+  return [...groups].map(([name, permissions]) => ({ name, permissions }));
+});
 
 function openInvite() {
-  Object.assign(editor, { open: true, member: null, name: "", email: "", role: meta.value?.roles?.[0] ?? "", permissions: [], busy: false, error: "" });
+  Object.assign(editor, { open: true, member: null, name: "", email: "", role: meta.value?.roles?.includes("ADMIN") ? "ADMIN" : (meta.value?.roles?.[0] ?? ""), permissions: [], busy: false, error: "" });
 }
 function openEdit(member) {
   Object.assign(editor, { open: true, member, role: member.role, permissions: [...member.permissions], busy: false, error: "" });
@@ -488,7 +503,7 @@ function announceInvitation(result, verb) {
     notice.value = "";
     warning.value =
       `Invitation ${verb} for ${email}, but the e-mail could not be delivered. ` +
-      "This email already has a customer account, so the invitation can only be accepted from a delivered e-mail " +
+      "An invitation can only be accepted from a delivered e-mail, which proves the invitee owns this address " +
       "(no copy link is available). Check the e-mail settings, then use Resend.";
   } else {
     showLink({ url: result.setupUrl, email, expiresAt: result.expiresAt, kind: "invitation" });
@@ -534,7 +549,7 @@ const confirmCopy = computed(() => {
     case "remove":
       return { title: "Revoke admin access?", message: `${name} loses all admin access and becomes a customer account. Their history stays in the audit log.`, button: "Revoke access" };
     case "reinvite":
-      return { title: "Create a new setup link?", message: `A new one-time link will be created for ${name}. Any earlier link stops working.`, button: "Create link" };
+      return { title: "Send a new setup link?", message: `A new one-time link is created for ${name} and e-mailed to ${confirm.member?.email} (shown here instead only on a local development server). Any earlier link stops working.`, button: "Send link" };
     case "resendInvitation":
       return { title: "Resend invitation?", message: `A new link is sent to ${confirm.member?.email}. The previous link stops working and the 72-hour period starts again.`, button: "Resend" };
     case "revokeInvitation":
@@ -558,8 +573,13 @@ async function runConfirmed() {
       notice.value = `Admin access removed for ${member.name}.`;
     } else if (action === "reinvite") {
       const result = await adminTeamService.reinvite(member.id);
-      showLink({ url: result.setupUrl, email: member.email, expiresAt: result.expiresAt, kind: "setup" });
-      notice.value = `New setup link created for ${member.name}.`;
+      if (result.emailSent) {
+        // Outside local development the link is only e-mailed, never shown.
+        notice.value = `A new setup link was e-mailed to ${member.email}.`;
+      } else {
+        showLink({ url: result.setupUrl, email: member.email, expiresAt: result.expiresAt, kind: "setup" });
+        notice.value = `New setup link created for ${member.name}.`;
+      }
     } else if (action === "resendInvitation") {
       announceInvitation(await adminTeamService.resendInvitation(member.id), "resent");
     } else if (action === "revokeInvitation") {
