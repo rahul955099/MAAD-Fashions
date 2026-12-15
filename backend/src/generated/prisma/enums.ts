@@ -116,6 +116,14 @@ export const StockMovementType = {
 export type StockMovementType = (typeof StockMovementType)[keyof typeof StockMovementType]
 
 
+export const SuperAdminSetupMethod = {
+  EMAIL_LINK: 'EMAIL_LINK',
+  ACCOUNT_CLAIM: 'ACCOUNT_CLAIM'
+} as const
+
+export type SuperAdminSetupMethod = (typeof SuperAdminSetupMethod)[keyof typeof SuperAdminSetupMethod]
+
+
 export const SuperAdminSetupStatus = {
   PENDING: 'PENDING',
   COMPLETED: 'COMPLETED',

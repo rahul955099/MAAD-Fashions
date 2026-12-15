@@ -28,6 +28,7 @@ function setupRow(overrides: Row = {}): Row {
     status: 'PENDING',
     expiresAt: new Date(Date.now() + 10 * 60_000),
     deliveredByEmail: true,
+    method: 'EMAIL_LINK',
     ...overrides,
   };
 }

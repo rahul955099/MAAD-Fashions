@@ -21,6 +21,7 @@ import { createPolicyRoutes, pageTitle, scrollBehavior } from "./siteRoutes.js";
 const CategoryUnavailable = () => import("../pages/CategoryUnavailable.vue");
 const Search = () => import("../pages/Search.vue");
 const ResetPassword = () => import("../pages/ResetPassword.vue");
+const SuperAdminClaim = () => import("../pages/SuperAdminClaim.vue");
 const NotFound = () => import("../pages/NotFound.vue");
 const PolicyPage = () => import("../pages/PolicyPage.vue");
 
@@ -186,6 +187,16 @@ const router = createRouter({
       },
     },
     createCustomerOrdersRoute(Account),
+    {
+      // The signed-in owner claims Super Admin for this same account, after
+      // the backend setup command opened a claim (--claim-existing-account).
+      path: "/account/super-admin-claim",
+      name: "SuperAdminClaim",
+      component: SuperAdminClaim,
+      meta: {
+        requiresCustomer: true,
+      },
+    },
 
     /* POLICIES (shipping, returns, privacy, terms) */
 

@@ -25,6 +25,18 @@
 // Remote runs refuse, before connecting, unless e-mail delivery is
 // configured: a remote link is never printed.
 //
+// Account claim (--claim-existing-account): for an EXISTING, active customer
+// account when e-mail cannot be used. No e-mail is sent, no link or token is
+// created or printed, and no account changes. The command opens a claim, valid
+// 15 minutes, for that one account id. The owner then signs in to the shop as
+// that account, opens /account/super-admin-claim, re-enters the current
+// password and chooses a new one; only then does the same account (same id
+// and data) become the Super Admin. One wrong password cancels the claim.
+// Refused if any Super Admin already exists, or if the account is missing,
+// suspended, or not a customer.
+//   node scripts/bootstrap-super-admin.cjs --email you@example.com \
+//     --claim-existing-account --allow-remote-database --confirm-database=<name>
+//
 // Target check: a remote database needs --allow-remote-database AND
 // --confirm-database=<name>. The name must match, exactly, both the database
 // named in DATABASE_URL (checked before connecting) and current_database() on
@@ -41,6 +53,8 @@
 const crypto = require('node:crypto');
 
 const SETUP_VALID_MINUTES = 30;
+const CLAIM_VALID_MINUTES = 15;
+const CLAIM_FLAG = '--claim-existing-account';
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const CONFIRM_FLAG = '--confirm-database';
 // pg 8 treats these as full verification unless uselibpqcompat=true, where
@@ -171,6 +185,7 @@ function checkBootstrapRequest(argv, env) {
     database,
     location: isLocal ? 'local' : 'remote',
     confirmDatabase,
+    claim: argv.includes(CLAIM_FLAG),
   };
 }
 
@@ -266,12 +281,111 @@ async function sendSetupEmail(env, to, link) {
   return response.ok;
 }
 
+/**
+ * Opens an account claim for an existing, active customer account. Changes no
+ * account and creates no token: the claim names the account id, and only that
+ * account (signed in, re-entering its password) can complete it.
+ */
+async function openAccountClaim(email, confirmDatabase) {
+  const { Client } = require('pg');
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  // UTC session, and times computed in SQL (see main()).
+  await client.query("SET TIME ZONE 'UTC'");
+  let opened;
+  try {
+    const connected = await client.query('SELECT current_database() AS name');
+    const target = checkConnectedDatabase(
+      connected.rows[0]?.name,
+      confirmDatabase,
+    );
+    if (!target.ok) {
+      throw new Error(target.error);
+    }
+
+    await client.query('BEGIN');
+    const existingSuper = await client.query(
+      `SELECT id FROM "User" WHERE role = 'SUPER_ADMIN' FOR UPDATE`,
+    );
+    if (existingSuper.rowCount > 0) {
+      throw new Error(
+        'A Super Admin account already exists, so no account can be claimed. Nothing was changed.',
+      );
+    }
+    const account = await client.query(
+      `SELECT id, role::text AS role, "isActive" FROM "User" WHERE email = $1 FOR UPDATE`,
+      [email],
+    );
+    const user = account.rows[0];
+    if (!user) {
+      throw new Error(
+        'No account uses this e-mail. A claim needs an existing customer account. Nothing was changed.',
+      );
+    }
+    if (user.role !== 'CUSTOMER') {
+      throw new Error(
+        'Only a customer account can be claimed. Nothing was changed.',
+      );
+    }
+    if (!user.isActive) {
+      throw new Error(
+        'This account is suspended and cannot be claimed. Nothing was changed.',
+      );
+    }
+
+    // One waiting request at a time: this replaces any older one.
+    await client.query(
+      `UPDATE "SuperAdminSetup" SET status = 'CANCELLED', "cancelledAt" = NOW()
+        WHERE status = 'PENDING'`,
+    );
+    const inserted = await client.query(
+      `INSERT INTO "SuperAdminSetup" (email, method, "targetUserId", "expiresAt")
+       VALUES ($1, 'ACCOUNT_CLAIM', $2, NOW() + make_interval(mins => $3::int))
+       RETURNING id, to_char("expiresAt", 'HH24:MI') AS "expiresAtUtc"`,
+      [email, user.id, CLAIM_VALID_MINUTES],
+    );
+    opened = inserted.rows[0];
+    await client.query(
+      `INSERT INTO "AdminActivityLog" ("actorId", action, "targetType", "targetId", details, "createdAt")
+       VALUES (NULL, 'SUPER_ADMIN_SETUP_REQUESTED', 'SuperAdminSetup', $1, $2, NOW())`,
+      [
+        String(opened.id),
+        JSON.stringify({
+          email,
+          via: 'bootstrap-script',
+          delivery: 'account-claim',
+          targetUserId: user.id,
+          existingAccount: 'customer',
+        }),
+      ],
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    await client.end();
+  }
+
+  console.log(
+    `Super Admin claim opened for ${email}. It is valid for ${CLAIM_VALID_MINUTES} minutes (until ${opened.expiresAtUtc} UTC).`,
+  );
+  console.log(
+    'Sign in to the shop as this account, open /account/super-admin-claim, re-enter your current password and choose a new one.',
+  );
+  console.log('No account changes until you complete the claim there.');
+}
+
 async function main() {
   const request = checkBootstrapRequest(process.argv.slice(2), process.env);
   if (!request.ok) {
     throw new Error(request.error);
   }
   const { email, confirmDatabase, location } = request;
+  if (request.claim) {
+    // No e-mail settings are read and nothing is sent in claim mode.
+    return openAccountClaim(email, confirmDatabase);
+  }
   const delivery = checkDelivery(location, process.env);
   if (!delivery.ok) {
     throw new Error(delivery.error);

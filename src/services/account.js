@@ -65,6 +65,14 @@ export function buildAddressPayload(form, { partial = false } = {}) {
   return payload;
 }
 
+/** Staff passwords (the Super Admin claim): at least 10 characters. */
+export function validateStaffPassword(password, confirm) {
+  if (typeof password !== "string" || password.length < 10 || password.length > 72) {
+    return "Password must be 10 to 72 characters.";
+  }
+  return validateNewPassword(password, confirm);
+}
+
 export function validateNewPassword(password, confirm) {
   if (typeof password !== "string" || password.length < 8 || password.length > 72) {
     return "Password must be 8 to 72 characters.";
@@ -152,6 +160,48 @@ export function createAccountService({
     return apiClient.post("/auth/reset-password", { token, newPassword });
   }
 
+  /** Whether the server has an open Super Admin claim for this account. */
+  async function superAdminClaimStatus() {
+    const status = await apiClient.get("/auth/super-admin-setup/claim", await auth());
+    if (!status || typeof status.open !== "boolean") {
+      throw new TypeError("The claim status endpoint did not return a valid answer.");
+    }
+    return status;
+  }
+
+  /**
+   * Turns this signed-in customer account into the Super Admin account. The
+   * server ends every session of the account, so this one is cleared too and
+   * the owner signs in again on the admin panel with the new password.
+   */
+  async function claimSuperAdmin({
+    currentPassword,
+    newPassword,
+    confirmation,
+    confirmAccountConversion,
+  } = {}) {
+    if (typeof currentPassword !== "string" || !currentPassword) {
+      throw new Error("Enter your current password.");
+    }
+    const error = validateStaffPassword(newPassword, confirmation);
+    if (error) throw new Error(error);
+    if (newPassword === currentPassword) {
+      throw new Error("Choose a new password that is different from your current password.");
+    }
+    if (confirmAccountConversion !== true) {
+      throw new Error(
+        "Tick the box to confirm that this account becomes the Super Admin account.",
+      );
+    }
+    const result = await apiClient.post(
+      "/auth/super-admin-setup/claim",
+      { currentPassword, newPassword, confirmAccountConversion: true },
+      await auth(),
+    );
+    authentication.logout("customer");
+    return result;
+  }
+
   return {
     listAddresses,
     createAddress,
@@ -161,6 +211,8 @@ export function createAccountService({
     changePassword,
     requestPasswordReset,
     resetPassword,
+    superAdminClaimStatus,
+    claimSuperAdmin,
   };
 }
 

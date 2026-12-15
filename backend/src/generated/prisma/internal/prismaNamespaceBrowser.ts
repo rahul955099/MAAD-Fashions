@@ -456,6 +456,8 @@ export const SuperAdminSetupScalarFieldEnum = {
   id: 'id',
   email: 'email',
   tokenHash: 'tokenHash',
+  method: 'method',
+  targetUserId: 'targetUserId',
   status: 'status',
   expiresAt: 'expiresAt',
   deliveredByEmail: 'deliveredByEmail',

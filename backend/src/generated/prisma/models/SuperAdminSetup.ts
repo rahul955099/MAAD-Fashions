@@ -28,11 +28,13 @@ export type AggregateSuperAdminSetup = {
 
 export type SuperAdminSetupAvgAggregateOutputType = {
   id: number | null
+  targetUserId: number | null
   completedUserId: number | null
 }
 
 export type SuperAdminSetupSumAggregateOutputType = {
   id: number | null
+  targetUserId: number | null
   completedUserId: number | null
 }
 
@@ -40,6 +42,8 @@ export type SuperAdminSetupMinAggregateOutputType = {
   id: number | null
   email: string | null
   tokenHash: string | null
+  method: $Enums.SuperAdminSetupMethod | null
+  targetUserId: number | null
   status: $Enums.SuperAdminSetupStatus | null
   expiresAt: Date | null
   deliveredByEmail: boolean | null
@@ -53,6 +57,8 @@ export type SuperAdminSetupMaxAggregateOutputType = {
   id: number | null
   email: string | null
   tokenHash: string | null
+  method: $Enums.SuperAdminSetupMethod | null
+  targetUserId: number | null
   status: $Enums.SuperAdminSetupStatus | null
   expiresAt: Date | null
   deliveredByEmail: boolean | null
@@ -66,6 +72,8 @@ export type SuperAdminSetupCountAggregateOutputType = {
   id: number
   email: number
   tokenHash: number
+  method: number
+  targetUserId: number
   status: number
   expiresAt: number
   deliveredByEmail: number
@@ -79,11 +87,13 @@ export type SuperAdminSetupCountAggregateOutputType = {
 
 export type SuperAdminSetupAvgAggregateInputType = {
   id?: true
+  targetUserId?: true
   completedUserId?: true
 }
 
 export type SuperAdminSetupSumAggregateInputType = {
   id?: true
+  targetUserId?: true
   completedUserId?: true
 }
 
@@ -91,6 +101,8 @@ export type SuperAdminSetupMinAggregateInputType = {
   id?: true
   email?: true
   tokenHash?: true
+  method?: true
+  targetUserId?: true
   status?: true
   expiresAt?: true
   deliveredByEmail?: true
@@ -104,6 +116,8 @@ export type SuperAdminSetupMaxAggregateInputType = {
   id?: true
   email?: true
   tokenHash?: true
+  method?: true
+  targetUserId?: true
   status?: true
   expiresAt?: true
   deliveredByEmail?: true
@@ -117,6 +131,8 @@ export type SuperAdminSetupCountAggregateInputType = {
   id?: true
   email?: true
   tokenHash?: true
+  method?: true
+  targetUserId?: true
   status?: true
   expiresAt?: true
   deliveredByEmail?: true
@@ -216,7 +232,9 @@ export type SuperAdminSetupGroupByArgs<ExtArgs extends runtime.Types.Extensions.
 export type SuperAdminSetupGroupByOutputType = {
   id: number
   email: string
-  tokenHash: string
+  tokenHash: string | null
+  method: $Enums.SuperAdminSetupMethod
+  targetUserId: number | null
   status: $Enums.SuperAdminSetupStatus
   expiresAt: Date
   deliveredByEmail: boolean
@@ -252,7 +270,9 @@ export type SuperAdminSetupWhereInput = {
   NOT?: Prisma.SuperAdminSetupWhereInput | Prisma.SuperAdminSetupWhereInput[]
   id?: Prisma.IntFilter<"SuperAdminSetup"> | number
   email?: Prisma.StringFilter<"SuperAdminSetup"> | string
-  tokenHash?: Prisma.StringFilter<"SuperAdminSetup"> | string
+  tokenHash?: Prisma.StringNullableFilter<"SuperAdminSetup"> | string | null
+  method?: Prisma.EnumSuperAdminSetupMethodFilter<"SuperAdminSetup"> | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.IntNullableFilter<"SuperAdminSetup"> | number | null
   status?: Prisma.EnumSuperAdminSetupStatusFilter<"SuperAdminSetup"> | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeFilter<"SuperAdminSetup"> | Date | string
   deliveredByEmail?: Prisma.BoolFilter<"SuperAdminSetup"> | boolean
@@ -265,7 +285,9 @@ export type SuperAdminSetupWhereInput = {
 export type SuperAdminSetupOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   email?: Prisma.SortOrder
-  tokenHash?: Prisma.SortOrder
+  tokenHash?: Prisma.SortOrderInput | Prisma.SortOrder
+  method?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   deliveredByEmail?: Prisma.SortOrder
@@ -282,6 +304,8 @@ export type SuperAdminSetupWhereUniqueInput = Prisma.AtLeast<{
   OR?: Prisma.SuperAdminSetupWhereInput[]
   NOT?: Prisma.SuperAdminSetupWhereInput | Prisma.SuperAdminSetupWhereInput[]
   email?: Prisma.StringFilter<"SuperAdminSetup"> | string
+  method?: Prisma.EnumSuperAdminSetupMethodFilter<"SuperAdminSetup"> | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.IntNullableFilter<"SuperAdminSetup"> | number | null
   status?: Prisma.EnumSuperAdminSetupStatusFilter<"SuperAdminSetup"> | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeFilter<"SuperAdminSetup"> | Date | string
   deliveredByEmail?: Prisma.BoolFilter<"SuperAdminSetup"> | boolean
@@ -294,7 +318,9 @@ export type SuperAdminSetupWhereUniqueInput = Prisma.AtLeast<{
 export type SuperAdminSetupOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   email?: Prisma.SortOrder
-  tokenHash?: Prisma.SortOrder
+  tokenHash?: Prisma.SortOrderInput | Prisma.SortOrder
+  method?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   deliveredByEmail?: Prisma.SortOrder
@@ -315,7 +341,9 @@ export type SuperAdminSetupScalarWhereWithAggregatesInput = {
   NOT?: Prisma.SuperAdminSetupScalarWhereWithAggregatesInput | Prisma.SuperAdminSetupScalarWhereWithAggregatesInput[]
   id?: Prisma.IntWithAggregatesFilter<"SuperAdminSetup"> | number
   email?: Prisma.StringWithAggregatesFilter<"SuperAdminSetup"> | string
-  tokenHash?: Prisma.StringWithAggregatesFilter<"SuperAdminSetup"> | string
+  tokenHash?: Prisma.StringNullableWithAggregatesFilter<"SuperAdminSetup"> | string | null
+  method?: Prisma.EnumSuperAdminSetupMethodWithAggregatesFilter<"SuperAdminSetup"> | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.IntNullableWithAggregatesFilter<"SuperAdminSetup"> | number | null
   status?: Prisma.EnumSuperAdminSetupStatusWithAggregatesFilter<"SuperAdminSetup"> | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeWithAggregatesFilter<"SuperAdminSetup"> | Date | string
   deliveredByEmail?: Prisma.BoolWithAggregatesFilter<"SuperAdminSetup"> | boolean
@@ -327,7 +355,9 @@ export type SuperAdminSetupScalarWhereWithAggregatesInput = {
 
 export type SuperAdminSetupCreateInput = {
   email: string
-  tokenHash: string
+  tokenHash?: string | null
+  method?: $Enums.SuperAdminSetupMethod
+  targetUserId?: number | null
   status?: $Enums.SuperAdminSetupStatus
   expiresAt: Date | string
   deliveredByEmail?: boolean
@@ -340,7 +370,9 @@ export type SuperAdminSetupCreateInput = {
 export type SuperAdminSetupUncheckedCreateInput = {
   id?: number
   email: string
-  tokenHash: string
+  tokenHash?: string | null
+  method?: $Enums.SuperAdminSetupMethod
+  targetUserId?: number | null
   status?: $Enums.SuperAdminSetupStatus
   expiresAt: Date | string
   deliveredByEmail?: boolean
@@ -352,7 +384,9 @@ export type SuperAdminSetupUncheckedCreateInput = {
 
 export type SuperAdminSetupUpdateInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  tokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  method?: Prisma.EnumSuperAdminSetupMethodFieldUpdateOperationsInput | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.EnumSuperAdminSetupStatusFieldUpdateOperationsInput | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   deliveredByEmail?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -365,7 +399,9 @@ export type SuperAdminSetupUpdateInput = {
 export type SuperAdminSetupUncheckedUpdateInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  tokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  method?: Prisma.EnumSuperAdminSetupMethodFieldUpdateOperationsInput | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.EnumSuperAdminSetupStatusFieldUpdateOperationsInput | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   deliveredByEmail?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -378,7 +414,9 @@ export type SuperAdminSetupUncheckedUpdateInput = {
 export type SuperAdminSetupCreateManyInput = {
   id?: number
   email: string
-  tokenHash: string
+  tokenHash?: string | null
+  method?: $Enums.SuperAdminSetupMethod
+  targetUserId?: number | null
   status?: $Enums.SuperAdminSetupStatus
   expiresAt: Date | string
   deliveredByEmail?: boolean
@@ -390,7 +428,9 @@ export type SuperAdminSetupCreateManyInput = {
 
 export type SuperAdminSetupUpdateManyMutationInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  tokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  method?: Prisma.EnumSuperAdminSetupMethodFieldUpdateOperationsInput | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.EnumSuperAdminSetupStatusFieldUpdateOperationsInput | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   deliveredByEmail?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -403,7 +443,9 @@ export type SuperAdminSetupUpdateManyMutationInput = {
 export type SuperAdminSetupUncheckedUpdateManyInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  tokenHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  method?: Prisma.EnumSuperAdminSetupMethodFieldUpdateOperationsInput | $Enums.SuperAdminSetupMethod
+  targetUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.EnumSuperAdminSetupStatusFieldUpdateOperationsInput | $Enums.SuperAdminSetupStatus
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   deliveredByEmail?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -417,6 +459,8 @@ export type SuperAdminSetupCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   email?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  method?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrder
   status?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   deliveredByEmail?: Prisma.SortOrder
@@ -428,6 +472,7 @@ export type SuperAdminSetupCountOrderByAggregateInput = {
 
 export type SuperAdminSetupAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrder
   completedUserId?: Prisma.SortOrder
 }
 
@@ -435,6 +480,8 @@ export type SuperAdminSetupMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   email?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  method?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrder
   status?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   deliveredByEmail?: Prisma.SortOrder
@@ -448,6 +495,8 @@ export type SuperAdminSetupMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   email?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  method?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrder
   status?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   deliveredByEmail?: Prisma.SortOrder
@@ -459,7 +508,12 @@ export type SuperAdminSetupMinOrderByAggregateInput = {
 
 export type SuperAdminSetupSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  targetUserId?: Prisma.SortOrder
   completedUserId?: Prisma.SortOrder
+}
+
+export type EnumSuperAdminSetupMethodFieldUpdateOperationsInput = {
+  set?: $Enums.SuperAdminSetupMethod
 }
 
 export type EnumSuperAdminSetupStatusFieldUpdateOperationsInput = {
@@ -472,6 +526,8 @@ export type SuperAdminSetupSelect<ExtArgs extends runtime.Types.Extensions.Inter
   id?: boolean
   email?: boolean
   tokenHash?: boolean
+  method?: boolean
+  targetUserId?: boolean
   status?: boolean
   expiresAt?: boolean
   deliveredByEmail?: boolean
@@ -485,6 +541,8 @@ export type SuperAdminSetupSelectCreateManyAndReturn<ExtArgs extends runtime.Typ
   id?: boolean
   email?: boolean
   tokenHash?: boolean
+  method?: boolean
+  targetUserId?: boolean
   status?: boolean
   expiresAt?: boolean
   deliveredByEmail?: boolean
@@ -498,6 +556,8 @@ export type SuperAdminSetupSelectUpdateManyAndReturn<ExtArgs extends runtime.Typ
   id?: boolean
   email?: boolean
   tokenHash?: boolean
+  method?: boolean
+  targetUserId?: boolean
   status?: boolean
   expiresAt?: boolean
   deliveredByEmail?: boolean
@@ -511,6 +571,8 @@ export type SuperAdminSetupSelectScalar = {
   id?: boolean
   email?: boolean
   tokenHash?: boolean
+  method?: boolean
+  targetUserId?: boolean
   status?: boolean
   expiresAt?: boolean
   deliveredByEmail?: boolean
@@ -520,7 +582,7 @@ export type SuperAdminSetupSelectScalar = {
   cancelledAt?: boolean
 }
 
-export type SuperAdminSetupOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "email" | "tokenHash" | "status" | "expiresAt" | "deliveredByEmail" | "createdAt" | "completedAt" | "completedUserId" | "cancelledAt", ExtArgs["result"]["superAdminSetup"]>
+export type SuperAdminSetupOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "email" | "tokenHash" | "method" | "targetUserId" | "status" | "expiresAt" | "deliveredByEmail" | "createdAt" | "completedAt" | "completedUserId" | "cancelledAt", ExtArgs["result"]["superAdminSetup"]>
 
 export type $SuperAdminSetupPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "SuperAdminSetup"
@@ -528,7 +590,9 @@ export type $SuperAdminSetupPayload<ExtArgs extends runtime.Types.Extensions.Int
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
     email: string
-    tokenHash: string
+    tokenHash: string | null
+    method: $Enums.SuperAdminSetupMethod
+    targetUserId: number | null
     status: $Enums.SuperAdminSetupStatus
     expiresAt: Date
     deliveredByEmail: boolean
@@ -962,6 +1026,8 @@ export interface SuperAdminSetupFieldRefs {
   readonly id: Prisma.FieldRef<"SuperAdminSetup", 'Int'>
   readonly email: Prisma.FieldRef<"SuperAdminSetup", 'String'>
   readonly tokenHash: Prisma.FieldRef<"SuperAdminSetup", 'String'>
+  readonly method: Prisma.FieldRef<"SuperAdminSetup", 'SuperAdminSetupMethod'>
+  readonly targetUserId: Prisma.FieldRef<"SuperAdminSetup", 'Int'>
   readonly status: Prisma.FieldRef<"SuperAdminSetup", 'SuperAdminSetupStatus'>
   readonly expiresAt: Prisma.FieldRef<"SuperAdminSetup", 'DateTime'>
   readonly deliveredByEmail: Prisma.FieldRef<"SuperAdminSetup", 'Boolean'>

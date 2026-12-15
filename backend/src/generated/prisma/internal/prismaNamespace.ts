@@ -2544,6 +2544,8 @@ export const SuperAdminSetupScalarFieldEnum = {
   id: 'id',
   email: 'email',
   tokenHash: 'tokenHash',
+  method: 'method',
+  targetUserId: 'targetUserId',
   status: 'status',
   expiresAt: 'expiresAt',
   deliveredByEmail: 'deliveredByEmail',
@@ -2817,6 +2819,20 @@ export type EnumStockMovementTypeFieldRefInput<$PrismaModel> = FieldRefInputType
  * Reference to a field of type 'StockMovementType[]'
  */
 export type ListEnumStockMovementTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'StockMovementType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'SuperAdminSetupMethod'
+ */
+export type EnumSuperAdminSetupMethodFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'SuperAdminSetupMethod'>
+    
+
+
+/**
+ * Reference to a field of type 'SuperAdminSetupMethod[]'
+ */
+export type ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'SuperAdminSetupMethod[]'>
     
 
 

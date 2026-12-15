@@ -8,6 +8,7 @@ type BootstrapCheck =
       database: string;
       location: 'local' | 'remote';
       confirmDatabase: string | undefined;
+      claim: boolean;
     }
   | { ok: false; error: string };
 
@@ -54,6 +55,7 @@ describe('bootstrap-super-admin: request checks before connecting', () => {
       database: 'maad_staging',
       location: 'remote',
       confirmDatabase: 'maad_staging',
+      claim: false,
     });
   });
 
@@ -156,6 +158,7 @@ describe('bootstrap-super-admin: request checks before connecting', () => {
       location: 'local',
       database: 'maad_local',
       confirmDatabase: undefined,
+      claim: false,
     });
   });
 
@@ -387,5 +390,88 @@ describe('bootstrap-super-admin: changes no account', () => {
     expect(source).not.toMatch(/passwordHash/);
     // The token itself is never stored, only its SHA-256 hash.
     expect(source).toMatch(/createHash\('sha256'\)/);
+  });
+});
+
+describe('bootstrap-super-admin: account claim (--claim-existing-account)', () => {
+  const claimArgs = [
+    ...remote,
+    '--confirm-database=maad_staging',
+    '--claim-existing-account',
+  ];
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { readFileSync } = require('node:fs') as typeof import('node:fs');
+  const source = readFileSync(
+    `${__dirname}/../scripts/bootstrap-super-admin.cjs`,
+    'utf8',
+  );
+  const claimSource = source.slice(
+    source.indexOf('async function openAccountClaim'),
+    source.indexOf('async function main'),
+  );
+
+  it('is off unless the flag is given', () => {
+    expect(
+      checkBootstrapRequest(
+        [...remote, '--confirm-database=maad_staging'],
+        stagingEnv,
+      ),
+    ).toMatchObject({ ok: true, claim: false });
+    expect(checkBootstrapRequest(claimArgs, stagingEnv)).toMatchObject({
+      ok: true,
+      claim: true,
+      email: 'owner@example.com',
+    });
+  });
+
+  it('keeps every remote-target and TLS check', () => {
+    // No --allow-remote-database.
+    expect(
+      checkBootstrapRequest(
+        [
+          ...email,
+          '--confirm-database=maad_staging',
+          '--claim-existing-account',
+        ],
+        stagingEnv,
+      ),
+    ).toMatchObject({ ok: false });
+    // No confirmed name.
+    expect(
+      checkBootstrapRequest(
+        [...remote, '--claim-existing-account'],
+        stagingEnv,
+      ),
+    ).toMatchObject({ ok: false });
+    // No verified TLS.
+    expect(
+      checkBootstrapRequest(claimArgs, { DATABASE_URL: stagingUrl }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it('sends no e-mail and creates, stores or prints no token', () => {
+    expect(claimSource.length).toBeGreaterThan(0);
+    expect(claimSource).not.toMatch(/fetch\(|sendSetupEmail|RESEND_API_KEY/);
+    expect(claimSource).not.toMatch(/randomBytes|tokenHash|#token=/);
+  });
+
+  it('only opens a claim for an existing, active customer and no existing Super Admin', () => {
+    expect(claimSource).toMatch(/role = 'SUPER_ADMIN' FOR UPDATE/);
+    expect(claimSource).toMatch(/user\.role !== 'CUSTOMER'/);
+    expect(claimSource).toMatch(/!user\.isActive/);
+    expect(claimSource).toMatch(/'ACCOUNT_CLAIM'/);
+    expect(claimSource).toMatch(/SUPER_ADMIN_SETUP_REQUESTED/);
+  });
+
+  it('verifies current_database() before every BEGIN', () => {
+    const begins = [...source.matchAll(/client\.query\('BEGIN'\)/g)].map(
+      (m) => m.index,
+    );
+    expect(begins.length).toBe(2);
+    for (const begin of begins) {
+      const check = source.lastIndexOf('SELECT current_database()', begin);
+      const previousFn = source.lastIndexOf('async function', begin);
+      expect(check).toBeGreaterThan(previousFn);
+    }
   });
 });

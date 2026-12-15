@@ -580,6 +580,13 @@ model CustomerAddress {
   @@index([userId])
 }
 
+// How the owner proves the request is theirs: an e-mailed one-time link, or
+// signing in to the existing customer account and re-entering its password.
+enum SuperAdminSetupMethod {
+  EMAIL_LINK
+  ACCOUNT_CLAIM
+}
+
 enum SuperAdminSetupStatus {
   PENDING
   COMPLETED
@@ -594,7 +601,11 @@ enum SuperAdminSetupStatus {
 model SuperAdminSetup {
   id               Int                   @id @default(autoincrement())
   email            String
-  tokenHash        String                @unique
+  // SHA-256 of the e-mailed token. NULL for an account claim (no token).
+  tokenHash        String?               @unique
+  method           SuperAdminSetupMethod @default(EMAIL_LINK)
+  // Account claim only: the existing customer account that may claim it.
+  targetUserId     Int?
   status           SuperAdminSetupStatus @default(PENDING)
   expiresAt        DateTime
   // True only once the e-mail provider accepted the link for this token.

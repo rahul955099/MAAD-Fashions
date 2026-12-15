@@ -477,11 +477,28 @@ export type EnumStockMovementTypeWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedEnumStockMovementTypeFilter<$PrismaModel>
 }
 
+export type EnumSuperAdminSetupMethodFilter<$PrismaModel = never> = {
+  equals?: $Enums.SuperAdminSetupMethod | Prisma.EnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  in?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSuperAdminSetupMethodFilter<$PrismaModel> | $Enums.SuperAdminSetupMethod
+}
+
 export type EnumSuperAdminSetupStatusFilter<$PrismaModel = never> = {
   equals?: $Enums.SuperAdminSetupStatus | Prisma.EnumSuperAdminSetupStatusFieldRefInput<$PrismaModel>
   in?: $Enums.SuperAdminSetupStatus[] | Prisma.ListEnumSuperAdminSetupStatusFieldRefInput<$PrismaModel>
   notIn?: $Enums.SuperAdminSetupStatus[] | Prisma.ListEnumSuperAdminSetupStatusFieldRefInput<$PrismaModel>
   not?: Prisma.NestedEnumSuperAdminSetupStatusFilter<$PrismaModel> | $Enums.SuperAdminSetupStatus
+}
+
+export type EnumSuperAdminSetupMethodWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SuperAdminSetupMethod | Prisma.EnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  in?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSuperAdminSetupMethodWithAggregatesFilter<$PrismaModel> | $Enums.SuperAdminSetupMethod
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSuperAdminSetupMethodFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSuperAdminSetupMethodFilter<$PrismaModel>
 }
 
 export type EnumSuperAdminSetupStatusWithAggregatesFilter<$PrismaModel = never> = {
@@ -943,11 +960,28 @@ export type NestedEnumStockMovementTypeWithAggregatesFilter<$PrismaModel = never
   _max?: Prisma.NestedEnumStockMovementTypeFilter<$PrismaModel>
 }
 
+export type NestedEnumSuperAdminSetupMethodFilter<$PrismaModel = never> = {
+  equals?: $Enums.SuperAdminSetupMethod | Prisma.EnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  in?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSuperAdminSetupMethodFilter<$PrismaModel> | $Enums.SuperAdminSetupMethod
+}
+
 export type NestedEnumSuperAdminSetupStatusFilter<$PrismaModel = never> = {
   equals?: $Enums.SuperAdminSetupStatus | Prisma.EnumSuperAdminSetupStatusFieldRefInput<$PrismaModel>
   in?: $Enums.SuperAdminSetupStatus[] | Prisma.ListEnumSuperAdminSetupStatusFieldRefInput<$PrismaModel>
   notIn?: $Enums.SuperAdminSetupStatus[] | Prisma.ListEnumSuperAdminSetupStatusFieldRefInput<$PrismaModel>
   not?: Prisma.NestedEnumSuperAdminSetupStatusFilter<$PrismaModel> | $Enums.SuperAdminSetupStatus
+}
+
+export type NestedEnumSuperAdminSetupMethodWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SuperAdminSetupMethod | Prisma.EnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  in?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SuperAdminSetupMethod[] | Prisma.ListEnumSuperAdminSetupMethodFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSuperAdminSetupMethodWithAggregatesFilter<$PrismaModel> | $Enums.SuperAdminSetupMethod
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSuperAdminSetupMethodFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSuperAdminSetupMethodFilter<$PrismaModel>
 }
 
 export type NestedEnumSuperAdminSetupStatusWithAggregatesFilter<$PrismaModel = never> = {

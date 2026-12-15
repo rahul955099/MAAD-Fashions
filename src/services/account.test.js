@@ -6,6 +6,7 @@ import {
   createAccountService,
   readResetToken,
   validateNewPassword,
+  validateStaffPassword,
 } from "./account.js";
 import { buildCreateOrderPayload, createIdempotencyKey } from "./orders.js";
 import { createCatalogService } from "./catalog.js";
@@ -28,6 +29,10 @@ function fakeAuth(token = "customer-token") {
     isAuthenticated: () => true,
     getToken: () => token,
     replaceToken: (context, value) => replaced.push([context, value]),
+    loggedOut: [],
+    logout(context) {
+      this.loggedOut.push(context);
+    },
   };
 }
 
@@ -129,6 +134,75 @@ describe("account: passwords", () => {
     assert.equal(apiClient.calls.length, 0);
     await service.resetPassword("b".repeat(64), "New1Password");
     assert.equal(apiClient.calls[0].path, "/auth/reset-password");
+  });
+});
+
+describe("account: Super Admin claim", () => {
+  const valid = {
+    currentPassword: "Old1Password",
+    newPassword: "NewOwner1Pass",
+    confirmation: "NewOwner1Pass",
+    confirmAccountConversion: true,
+  };
+
+  it("uses the staff password rule (at least 10 characters)", () => {
+    assert.match(validateStaffPassword("aB1"), /10 to 72/);
+    assert.match(validateStaffPassword("Abcdefgh1"), /10 to 72/);
+    assert.equal(validateStaffPassword("Abcdefgh12", "Abcdefgh12"), "");
+  });
+
+  it("checks everything before calling the API", async () => {
+    const apiClient = recordingApi({});
+    const service = createAccountService({ apiClient, authentication: fakeAuth() });
+    await assert.rejects(service.claimSuperAdmin({ ...valid, currentPassword: "" }), /current password/);
+    await assert.rejects(service.claimSuperAdmin({ ...valid, newPassword: "short", confirmation: "short" }), /10 to 72/);
+    await assert.rejects(service.claimSuperAdmin({ ...valid, confirmation: "Other1Password" }), /do not match/);
+    await assert.rejects(
+      service.claimSuperAdmin({ ...valid, currentPassword: "Same1Password", newPassword: "Same1Password", confirmation: "Same1Password" }),
+      /different/,
+    );
+    await assert.rejects(service.claimSuperAdmin({ ...valid, confirmAccountConversion: false }), /Tick the box/);
+    assert.equal(apiClient.calls.length, 0);
+  });
+
+  it("sends the claim with the customer session and then signs this device out", async () => {
+    const auth = fakeAuth("customer-token");
+    const apiClient = recordingApi({ message: "ready", role: "SUPER_ADMIN" });
+    const result = await createAccountService({ apiClient, authentication: auth }).claimSuperAdmin(valid);
+    assert.equal(result.role, "SUPER_ADMIN");
+    assert.equal(apiClient.calls[0].path, "/auth/super-admin-setup/claim");
+    assert.deepEqual(apiClient.calls[0].body, {
+      currentPassword: "Old1Password",
+      newPassword: "NewOwner1Pass",
+      confirmAccountConversion: true,
+    });
+    assert.deepEqual(apiClient.calls[0].options, {
+      auth: { context: "customer", token: "customer-token" },
+    });
+    assert.deepEqual(auth.loggedOut, ["customer"]);
+  });
+
+  it("keeps the session when the claim is refused", async () => {
+    const auth = fakeAuth();
+    const apiClient = recordingApi(() => {
+      throw new Error("refused");
+    });
+    await assert.rejects(
+      createAccountService({ apiClient, authentication: auth }).claimSuperAdmin(valid),
+      /refused/,
+    );
+    assert.deepEqual(auth.loggedOut, []);
+  });
+
+  it("reads the claim status with the customer session", async () => {
+    const apiClient = recordingApi({ open: false });
+    const service = createAccountService({ apiClient, authentication: fakeAuth() });
+    assert.deepEqual(await service.superAdminClaimStatus(), { open: false });
+    assert.equal(apiClient.calls[0].path, "/auth/super-admin-setup/claim");
+    await assert.rejects(
+      createAccountService({ apiClient: recordingApi({}), authentication: fakeAuth() }).superAdminClaimStatus(),
+      /valid answer/,
+    );
   });
 });
 
