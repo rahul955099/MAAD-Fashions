@@ -1,5 +1,5 @@
-// Super Admin / admin-team API client. All authorization is enforced by the
-// backend; these helpers only validate input and response shapes.
+// Owner (Super Admin) / admin-team API client. All authorization is enforced
+// by the backend; these helpers only validate input and response shapes.
 import { api } from "./api.js";
 import { authService } from "./auth.js";
 import { adminPortalService } from "./adminPortal.js";
@@ -78,20 +78,20 @@ const failureMessage = (reason, fallback) =>
   (reason && (reason.serverMessage || reason.message)) || fallback;
 
 /**
- * Loads the Team page data independently: members and roles are required,
- * invitations are optional. An invitation failure never hides the members.
+ * Loads the Team page data independently: members are required, invitations
+ * are optional. An invitation failure never hides the members.
  */
 export async function loadTeamPage(service) {
-  const [members, meta, invitations] = await Promise.allSettled([
+  const [members, invitations] = await Promise.allSettled([
     service.listMembers(),
-    service.getMeta(),
     service.listInvitations(),
   ]);
-  const failed = [members, meta].find((r) => r.status === "rejected");
   return {
     members: members.status === "fulfilled" ? members.value : [],
-    meta: meta.status === "fulfilled" ? meta.value : null,
-    error: failed ? failureMessage(failed.reason, "Could not load the team.") : "",
+    error:
+      members.status === "rejected"
+        ? failureMessage(members.reason, "Could not load the team.")
+        : "",
     invitations:
       invitations.status === "fulfilled"
         ? invitations.value.filter((i) => INVITATION_STATUSES.includes(i?.status))
@@ -105,24 +105,34 @@ export async function loadTeamPage(service) {
 
 export const INVITATION_STATUSES = ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED", "DECLINED"];
 
+/** Every invited person becomes an ADMIN; there is nothing else to choose. */
 export function buildInvitePayload(form) {
   const name = String(form?.name ?? "").trim();
   const email = String(form?.email ?? "").trim().toLowerCase();
   if (!name || name.length > 100) {
-    throw new Error("Enter the team member's name (up to 100 characters).");
+    throw new Error("Enter the administrator's name (up to 100 characters).");
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     throw new Error("Enter a valid email address.");
   }
-  if (!form?.role) {
-    throw new Error("Choose a role.");
+  return { name, email };
+}
+
+/** Phrase the owner types to confirm an ownership transfer (server-checked). */
+export const TRANSFER_CONFIRMATION = "TRANSFER OWNERSHIP";
+
+export function buildTransferPayload({ newOwnerId, currentPassword, confirmation }) {
+  const id = positiveId(newOwnerId, "New owner");
+  if (typeof currentPassword !== "string" || !currentPassword) {
+    throw new Error("Enter your current password.");
   }
-  return {
-    name,
-    email,
-    role: form.role,
-    permissions: Array.isArray(form.permissions) ? [...new Set(form.permissions)] : [],
-  };
+  if (currentPassword.length > 72) {
+    throw new Error("Your password is at most 72 characters.");
+  }
+  if (String(confirmation ?? "").trim() !== TRANSFER_CONFIRMATION) {
+    throw new Error(`Type ${TRANSFER_CONFIRMATION} to confirm.`);
+  }
+  return { newOwnerId: id, currentPassword, confirmation: TRANSFER_CONFIRMATION };
 }
 
 export function createAdminTeamService({
@@ -140,13 +150,6 @@ export function createAdminTeamService({
         await request("GET", `/admin/overview?days=${Number(days)}`),
         "Admin overview",
       );
-    },
-
-    async getMeta() {
-      const meta = assertRecord(await request("GET", "/admin/team/meta"), "Team roles");
-      assertArray(meta.roles, "Team roles");
-      assertArray(meta.grantablePermissions, "Team permissions");
-      return meta;
     },
 
     async listMembers() {
@@ -181,7 +184,7 @@ export function createAdminTeamService({
       );
     },
 
-    /** Public: what an invitation link is for (email, role, permissions). */
+    /** Public: what an invitation link is for (email, role, expiry). */
     async previewInvitation(token) {
       if (!SETUP_TOKEN_PATTERN.test(token)) {
         throw new Error("This invitation link is invalid. Ask the store owner for a new one.");
@@ -237,21 +240,11 @@ export function createAdminTeamService({
       return apiClient.post("/auth/super-admin-setup/complete", body);
     },
 
-    /** New one-time setup link for an existing team member. */
+    /** New one-time setup link for a member whose account setup is pending. */
     async reinvite(id) {
       return assertRecord(
         await request("POST", `/admin/team/${positiveId(id, "Team member")}/reinvite`),
         "Invitation",
-      );
-    },
-
-    async updateAccess(id, { role, permissions }) {
-      const body = {};
-      if (role !== undefined) body.role = role;
-      if (permissions !== undefined) body.permissions = [...new Set(permissions)];
-      return assertRecord(
-        await request("PATCH", `/admin/team/${positiveId(id, "Team member")}`, body),
-        "Team member",
       );
     },
 
@@ -270,13 +263,18 @@ export function createAdminTeamService({
       );
     },
 
-    async memberActivity(id) {
+    /**
+     * Hands the owner role to an existing administrator. The server checks
+     * the password again and signs both accounts out everywhere.
+     */
+    async transferOwnership(input) {
       const result = assertRecord(
-        await request("GET", `/admin/team/${positiveId(id, "Team member")}/activity`),
-        "Member activity",
+        await request("POST", "/admin/team/transfer-ownership", buildTransferPayload(input)),
+        "Ownership transfer",
       );
-      assertArray(result.actions, "Member actions");
-      assertArray(result.logins, "Member logins");
+      if (result.success !== true) {
+        throw new TypeError("The ownership transfer was not confirmed.");
+      }
       return result;
     },
 

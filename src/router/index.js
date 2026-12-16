@@ -37,7 +37,6 @@ const SuperAdminSetup = () => import("../pages/Admin/SuperAdminSetup.vue");
 const Overview = () => import("../pages/Admin/Overview.vue");
 const Storefront = () => import("../pages/Admin/Storefront.vue");
 const Team = () => import("../pages/Admin/Team.vue");
-const Roles = () => import("../pages/Admin/Roles.vue");
 const ActivityLogs = () => import("../pages/Admin/ActivityLogs.vue");
 const LoginHistory = () => import("../pages/Admin/LoginHistory.vue");
 const Profile = () => import("../pages/Admin/Profile.vue");
@@ -246,7 +245,6 @@ const router = createRouter({
     adminRoute("/admin/style-stories", "AdminStyleStories", StyleStories, P.CONTENT_MANAGE),
     adminRoute("/admin/storefront", "AdminStorefront", Storefront, P.CONTENT_MANAGE),
     adminRoute("/admin/team", "AdminTeam", Team, P.ADMIN_MANAGE),
-    adminRoute("/admin/roles", "AdminRoles", Roles, P.ADMIN_MANAGE),
     adminRoute("/admin/activity-logs", "AdminActivityLogs", ActivityLogs, P.AUDIT_VIEW),
     adminRoute("/admin/login-history", "AdminLoginHistory", LoginHistory, P.AUDIT_VIEW),
     adminRoute("/admin/profile", "AdminProfile", Profile, null),

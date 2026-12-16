@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  TRANSFER_CONFIRMATION,
   buildInvitePayload,
+  buildTransferPayload,
   createAdminTeamService,
   loadTeamPage,
   readSetupToken,
@@ -34,22 +36,44 @@ describe("admin team service", () => {
     assert.equal(validateNewPassword("GoodPassw0rd", "GoodPassw0rd"), "");
   });
 
-  it("normalizes invitations", () => {
+  it("invites with name and e-mail only (every invitee becomes an admin)", () => {
     assert.deepEqual(
       buildInvitePayload({
         name: "  Asha ",
         email: " Asha@Example.COM ",
         role: "ORDER_MANAGER",
-        permissions: ["reports.view", "reports.view"],
-      }),
-      {
-        name: "Asha",
-        email: "asha@example.com",
-        role: "ORDER_MANAGER",
         permissions: ["reports.view"],
-      },
+      }),
+      { name: "Asha", email: "asha@example.com" },
     );
-    assert.throws(() => buildInvitePayload({ name: "A", email: "bad", role: "X" }), /valid email/);
+    assert.throws(() => buildInvitePayload({ name: "A", email: "bad" }), /valid email/);
+    assert.throws(() => buildInvitePayload({ name: "", email: "a@b.co" }), /name/);
+  });
+
+  it("builds a transfer request only with a password and the exact phrase", () => {
+    assert.deepEqual(
+      buildTransferPayload({ newOwnerId: "7", currentPassword: "Secret-1", confirmation: " TRANSFER OWNERSHIP " }),
+      { newOwnerId: 7, currentPassword: "Secret-1", confirmation: TRANSFER_CONFIRMATION },
+    );
+    assert.throws(() => buildTransferPayload({ newOwnerId: 7, currentPassword: "", confirmation: TRANSFER_CONFIRMATION }), /password/);
+    assert.throws(() => buildTransferPayload({ newOwnerId: 7, currentPassword: "x", confirmation: "transfer" }), /TRANSFER OWNERSHIP/);
+    assert.throws(() => buildTransferPayload({ newOwnerId: 0, currentPassword: "x", confirmation: TRANSFER_CONFIRMATION }), /positive integer/);
+  });
+
+  it("sends the transfer to the owner-only endpoint and requires a confirmed result", async () => {
+    const portal = fakePortal([{ success: true, newOwnerId: 7 }, { ok: true }]);
+    const service = createAdminTeamService({ portal });
+    const input = { newOwnerId: 7, currentPassword: "Secret-1", confirmation: TRANSFER_CONFIRMATION };
+    await service.transferOwnership(input);
+    assert.deepEqual(portal.calls[0], {
+      method: "POST",
+      path: "/admin/team/transfer-ownership",
+      body: { newOwnerId: 7, currentPassword: "Secret-1", confirmation: TRANSFER_CONFIRMATION },
+    });
+    await assert.rejects(service.transferOwnership(input), /not confirmed/);
+    // Invalid input never reaches the server.
+    await assert.rejects(service.transferOwnership({ ...input, confirmation: "no" }));
+    assert.equal(portal.calls.length, 2);
   });
 
   it("calls the real team and audit endpoints", async () => {
@@ -231,10 +255,8 @@ describe("admin team service", () => {
 
 describe("Team page loading", () => {
   const member = { id: 1, name: "Owner", role: "SUPER_ADMIN" };
-  const meta = { roles: ["ADMIN"], grantablePermissions: [] };
   const service = (overrides = {}) => ({
     listMembers: async () => [member],
-    getMeta: async () => meta,
     listInvitations: async () => [
       { id: 1, status: "PENDING" },
       { id: 2, status: "UNKNOWN" },
@@ -242,16 +264,16 @@ describe("Team page loading", () => {
     ...overrides,
   });
 
-  it("loads members, roles and invitations together", async () => {
+  it("loads members and invitations together", async () => {
     const page = await loadTeamPage(service());
     assert.deepEqual(page.members, [member]);
-    assert.equal(page.meta, meta);
+    assert.equal("meta" in page, false);
     assert.deepEqual(page.invitations, [{ id: 1, status: "PENDING" }]);
     assert.equal(page.error, "");
     assert.equal(page.invitationsError, "");
   });
 
-  it("keeps the members tab working when invitations fail to load", async () => {
+  it("keeps the members list working when invitations fail to load", async () => {
     const page = await loadTeamPage(
       service({
         listInvitations: async () => {
@@ -260,7 +282,6 @@ describe("Team page loading", () => {
       }),
     );
     assert.deepEqual(page.members, [member]);
-    assert.equal(page.meta, meta);
     assert.equal(page.error, "");
     assert.deepEqual(page.invitations, []);
     assert.equal(page.invitationsError, "Invitations are unavailable.");

@@ -2,102 +2,84 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ADMIN_NAVIGATION,
-  PERMISSION_INFO,
+  OPERATIONAL_PERMISSIONS,
+  OWNER_ONLY_PERMISSIONS,
   PERMISSIONS,
+  ROLE_INFO,
+  STAFF_ROLES,
   canAccess,
   homePathFor,
+  isStaffRole,
+  roleLabel,
   visibleNavigation,
 } from "./access.js";
 
 const user = (role, permissions) => ({ id: 1, role, permissions });
 const labels = (nav) => nav.flatMap((section) => section.items.map((i) => i.label));
+const owner = () => user("SUPER_ADMIN", Object.values(PERMISSIONS));
+// What the server returns for every ADMIN (see backend permissions.ts).
+const admin = () => user("ADMIN", [...OPERATIONAL_PERMISSIONS]);
+const OWNER_PAGES = ["Admin Team", "Activity Logs", "Login History", "Store Settings"];
 
 describe("admin access rules", () => {
-  it("describes every backend permission", () => {
-    for (const permission of Object.values(PERMISSIONS)) {
-      assert.ok(PERMISSION_INFO[permission], permission);
+  it("has exactly two staff roles: Owner and Admin", () => {
+    assert.deepEqual([...STAFF_ROLES], ["SUPER_ADMIN", "ADMIN"]);
+    assert.deepEqual(Object.keys(ROLE_INFO).sort(), ["ADMIN", "SUPER_ADMIN"]);
+    assert.equal(roleLabel("SUPER_ADMIN"), "Owner");
+    assert.equal(roleLabel("ADMIN"), "Admin");
+    assert.equal(ROLE_INFO.SUPER_ADMIN.badge, "OWNER");
+    assert.equal(ROLE_INFO.ADMIN.badge, "ADMIN");
+    for (const retired of ["PRODUCT_MANAGER", "ORDER_MANAGER", "CUSTOMER_SUPPORT", "MARKETING_MANAGER", "REPORTS_MANAGER"]) {
+      assert.equal(isStaffRole(retired), false, retired);
     }
   });
 
-  it("shows the Super Admin every module", () => {
-    const superAdmin = user("SUPER_ADMIN", Object.values(PERMISSIONS));
+  it("splits permissions into operational and owner-only", () => {
+    assert.deepEqual([...OWNER_ONLY_PERMISSIONS].sort(), ["admin.manage", "audit.view", "super_admin.manage", "system_settings.manage"]);
+    assert.equal(OPERATIONAL_PERMISSIONS.length + OWNER_ONLY_PERMISSIONS.length, Object.values(PERMISSIONS).length);
+  });
+
+  it("shows the owner every module", () => {
     const all = ADMIN_NAVIGATION.flatMap((s) => s.items.map((i) => i.label));
-    assert.deepEqual(labels(visibleNavigation(superAdmin)), all);
-  });
-
-  it("limits a Product Manager to products", () => {
-    const nav = labels(
-      visibleNavigation(
-        user("PRODUCT_MANAGER", ["dashboard.view", "products.view", "products.create", "products.update", "products.delete", "categories.manage", "inventory.manage"]),
-      ),
-    );
-    assert.deepEqual(nav, ["Dashboard", "Products", "Categories", "Inventory", "My Profile"]);
-  });
-
-  it("shows Store Settings only to the Super Admin and Reports only with reports.view", () => {
-    const admin = user("ADMIN", Object.values(PERMISSIONS).filter((p) => !["admin.manage", "system_settings.manage", "super_admin.manage", "audit.view"].includes(p)));
-    const adminNav = labels(visibleNavigation(admin));
-    assert.equal(adminNav.includes("Store Settings"), false);
-    assert.equal(adminNav.includes("Reports"), true);
-    assert.equal(adminNav.includes("Inventory"), true);
-
-    const superNav = labels(visibleNavigation(user("SUPER_ADMIN", Object.values(PERMISSIONS))));
-    assert.equal(superNav.includes("Store Settings"), true);
-
-    const orders = labels(visibleNavigation(user("ORDER_MANAGER", ["dashboard.view", "orders.view"])));
-    for (const hidden of ["Inventory", "Categories", "Reports", "Store Settings"]) {
-      assert.equal(orders.includes(hidden), false, hidden);
+    assert.deepEqual(labels(visibleNavigation(owner())), all);
+    for (const item of ADMIN_NAVIGATION.flatMap((s) => s.items)) {
+      assert.equal(canAccess(owner(), item.permission), true, item.to);
     }
-    const reports = labels(visibleNavigation(user("REPORTS_MANAGER", ["dashboard.view", "reports.view", "finance.view"])));
-    assert.deepEqual(reports, ["Dashboard", "Reports", "My Profile"]);
+    assert.equal(homePathFor(owner()), "/admin/dashboard");
   });
 
-  it("never shows team or audit pages without the Super Admin permissions", () => {
-    const admin = user("ADMIN", [
-      "dashboard.view",
-      "finance.view",
-      "products.view",
-      "orders.view",
-      "orders.update",
-      "customers.view",
-      "support.manage",
-      "content.manage",
-      "reports.view",
+  it("shows every admin all operational modules and no owner page", () => {
+    const nav = labels(visibleNavigation(admin()));
+    assert.deepEqual(nav, [
+      "Dashboard",
+      "Products",
+      "Categories",
+      "Inventory",
+      "Orders",
+      "Custom Orders",
+      "Customers",
+      "Messages",
+      "Storefront Content",
+      "Style Stories",
+      "Reports",
+      "My Profile",
     ]);
-    const nav = labels(visibleNavigation(admin));
-    for (const hidden of ["Admin Team", "Roles & Permissions", "Activity Logs", "Login History", "Store Settings"]) {
-      assert.equal(nav.includes(hidden), false, hidden);
-    }
+    for (const hidden of OWNER_PAGES) assert.equal(nav.includes(hidden), false, hidden);
+    assert.equal(homePathFor(admin()), "/admin/dashboard");
+  });
+
+  it("has no Roles & Permissions page any more", () => {
+    const all = ADMIN_NAVIGATION.flatMap((s) => s.items);
+    assert.equal(all.some((i) => i.to === "/admin/roles" || /Roles/.test(i.label)), false);
+    const ownerSection = ADMIN_NAVIGATION.find((s) => s.section === "Owner");
+    assert.deepEqual(ownerSection.items.map((i) => i.label), OWNER_PAGES);
   });
 
   it("refuses customers and unknown roles", () => {
     assert.equal(canAccess(user("CUSTOMER", ["dashboard.view"]), null), false);
     assert.equal(canAccess(user("HACKER", ["admin.manage"]), "admin.manage"), false);
+    assert.equal(canAccess(user("PRODUCT_MANAGER", ["products.view"]), "products.view"), false);
     assert.equal(canAccess(null, null), false);
-  });
-
-  it("shows a default ADMIN (dashboard.view only) nothing but the dashboard and profile", () => {
-    const admin = user("ADMIN", ["dashboard.view"]);
-    assert.deepEqual(labels(visibleNavigation(admin)), ["Dashboard", "My Profile"]);
-    for (const permission of Object.values(PERMISSIONS).filter((p) => p !== "dashboard.view")) {
-      assert.equal(canAccess(admin, permission), false, permission);
-    }
-    assert.equal(homePathFor(admin), "/admin/dashboard");
-  });
-
-  it("opens exactly the modules the owner granted to an ADMIN", () => {
-    const admin = user("ADMIN", ["dashboard.view", "orders.view"]);
-    assert.deepEqual(labels(visibleNavigation(admin)), ["Dashboard", "Orders", "Custom Orders", "My Profile"]);
-    assert.equal(canAccess(admin, "products.view"), false);
-    assert.equal(canAccess(admin, "admin.manage"), false);
-  });
-
-  it("sends the Super Admin to the dashboard first, with every module visible", () => {
-    const superAdmin = user("SUPER_ADMIN", Object.values(PERMISSIONS));
-    assert.equal(homePathFor(superAdmin), "/admin/dashboard");
-    for (const item of ADMIN_NAVIGATION.flatMap((s) => s.items)) {
-      assert.equal(canAccess(superAdmin, item.permission), true, item.to);
-    }
   });
 
   it("gives a customer no admin page, even with permissions in the stored profile", () => {
@@ -107,11 +89,14 @@ describe("admin access rules", () => {
     for (const item of ADMIN_NAVIGATION.flatMap((s) => s.items)) {
       assert.equal(canAccess(customer, item.permission), false, item.to);
     }
-    assert.equal(canAccess(customer, Object.values(PERMISSIONS)), false);
   });
 
-  it("sends a user without the dashboard permission to their first page", () => {
-    assert.equal(homePathFor(user("ORDER_MANAGER", ["orders.view"])), "/admin/orders");
-    assert.equal(homePathFor(user("MARKETING_MANAGER", [])), "/admin/profile");
+  it("follows the server's permissions, not the role name alone", () => {
+    // If the server ever returned fewer permissions, the UI hides those pages
+    // (the server refuses them anyway).
+    const partial = user("ADMIN", ["orders.view"]);
+    assert.equal(canAccess(partial, "products.view"), false);
+    assert.equal(homePathFor(partial), "/admin/orders");
+    assert.equal(homePathFor(user("ADMIN", [])), "/admin/profile");
   });
 });

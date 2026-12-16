@@ -1,334 +1,279 @@
 <template>
-  <AdminLayout title="Admin team" :breadcrumbs="['Super Admin', 'Admin team']">
+  <AdminLayout title="Admin Team" :breadcrumbs="['Owner', 'Admin Team']">
     <template #actions>
       <button
         type="button"
-        class="rounded-full bg-[#9b4056] px-3 py-2 text-xs font-semibold text-white hover:bg-[#84354a] sm:px-4"
-        :disabled="!meta"
+        class="rounded-full bg-[#1f3d2c] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2c5240] sm:px-4"
         @click="openInvite"
       >
-        + <span class="hidden sm:inline">Invite admin</span>
+        + <span class="hidden sm:inline">Add administrator</span>
       </button>
     </template>
 
-    <!-- Tabs -->
-    <div class="mb-3 flex gap-1.5" role="tablist" aria-label="Admin team sections">
-      <button
-        v-for="item in TABS"
-        :key="item.key"
-        type="button"
-        role="tab"
-        :aria-selected="tab === item.key"
-        class="rounded-full border px-3 py-1.5 text-xs font-semibold"
-        :class="tab === item.key ? 'border-[#9b4056] bg-[#9b4056] text-white' : 'border-[#ead9d8] bg-white text-[#65575a]'"
-        @click="tab = item.key"
-      >
-        {{ item.label }}<span v-if="item.key === 'invitations' && pendingInvitations" class="ml-1 rounded-full bg-amber-100 px-1.5 text-[10px] text-amber-800">{{ pendingInvitations }}</span>
-      </button>
-    </div>
+    <!-- Summary -->
+    <section class="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Team summary">
+      <div class="card">
+        <p class="card-label">Total members</p>
+        <p class="card-value">{{ loading && !members.length ? "…" : members.length }}</p>
+      </div>
+      <div class="card">
+        <p class="card-label">Owner</p>
+        <p class="card-value">{{ owner ? 1 : "…" }}</p>
+        <p class="truncate text-[11px] text-[#5d6b62]">{{ owner?.name || "" }}</p>
+      </div>
+      <div class="card">
+        <p class="card-label">Administrators</p>
+        <p class="card-value">{{ admins.length }}</p>
+        <p class="text-[11px] text-[#5d6b62]">{{ activeAdmins.length }} active</p>
+      </div>
+      <div class="card">
+        <p class="card-label">Pending invitations</p>
+        <p class="card-value">{{ pendingInvitations.length }}</p>
+      </div>
+    </section>
 
-    <p v-if="notice" class="mb-3 rounded-xl bg-green-50 px-4 py-2.5 text-xs text-green-700" role="status">{{ notice }}</p>
+    <p v-if="notice" class="mb-3 rounded-xl bg-green-50 px-4 py-2.5 text-xs text-green-800" role="status">{{ notice }}</p>
     <p v-if="warning" class="mb-3 rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-800" role="alert">{{ warning }}</p>
 
-    <template v-if="tab === 'members'">
-    <!-- Filters -->
-    <div class="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-      <input
-        v-model.trim="search"
-        type="search"
-        placeholder="Search name or email"
-        aria-label="Search team members"
-        class="rounded-full border border-[#ead9d8] bg-white px-4 py-2 text-xs outline-none focus:border-[#9b4056]"
-      />
-      <select v-model="roleFilter" aria-label="Filter by role" class="rounded-full border border-[#ead9d8] bg-white px-3 py-2 text-xs">
-        <option value="">All roles</option>
-        <option v-for="role in STAFF_ROLES" :key="role" :value="role">{{ roleLabel(role) }}</option>
-      </select>
-      <select v-model="statusFilter" aria-label="Filter by status" class="rounded-full border border-[#ead9d8] bg-white px-3 py-2 text-xs">
-        <option value="">Any status</option>
-        <option value="active">Active</option>
-        <option value="invited">Setup link pending</option>
-        <option value="suspended">Suspended</option>
-      </select>
-    </div>
+    <!-- Members -->
+    <section class="rounded-2xl border border-[#e3e8e2] bg-white shadow-sm">
+      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef1ec] px-4 py-3">
+        <h2 class="text-sm font-semibold text-[#26302a]">Members</h2>
+        <button
+          type="button"
+          class="rounded-full border border-[#1f3d2c] px-3 py-1.5 text-[11px] font-semibold text-[#1f3d2c] hover:bg-[#eef4ef] disabled:opacity-50"
+          :disabled="!eligibleNewOwners.length"
+          :title="eligibleNewOwners.length ? '' : 'Add an active administrator first.'"
+          @click="openTransfer"
+        >
+          Transfer ownership
+        </button>
+      </header>
 
-    <AdminState
-      :loading="loading"
-      :error="error"
-      :retry="load"
-      :empty="!filtered.length"
-      :empty-text="members.length ? 'No team members match these filters.' : 'No team members yet.'"
-    >
-      <!-- Phones: one card per member so every action stays reachable -->
-      <ul class="grid gap-2 md:hidden" aria-label="Team members">
-        <li v-for="member in filtered" :key="member.id" class="rounded-2xl border border-[#ead9d8] bg-white p-3.5 text-xs shadow-sm">
-          <div class="flex items-start justify-between gap-2">
+      <AdminState
+        :loading="loading"
+        :error="error"
+        :retry="load"
+        :empty="!members.length"
+        empty-text="No team members yet."
+      >
+        <ul class="divide-y divide-[#eef1ec]" aria-label="Team members">
+          <li
+            v-for="member in members"
+            :key="member.id"
+            class="flex flex-col gap-2.5 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          >
             <div class="min-w-0">
-              <p class="font-semibold text-[#302525]">{{ member.name }}<span v-if="member.id === me?.id" class="ml-1 text-[10px] font-normal text-[#9a8588]">(you)</span></p>
-              <p class="break-all text-[11px] text-[#806d6d]">{{ member.email }}</p>
+              <p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-[#26302a]">
+                {{ member.name }}
+                <span v-if="member.id === me?.id" class="text-[10px] font-normal text-[#7b877f]">(you)</span>
+                <span
+                  class="rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide"
+                  :class="member.role === 'SUPER_ADMIN' ? 'bg-[#1f3d2c] text-white' : 'bg-[#eef4ef] text-[#1f3d2c]'"
+                >
+                  {{ ROLE_INFO[member.role]?.badge || member.role }}
+                </span>
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" :class="statusOf(member).css">{{ statusOf(member).label }}</span>
+              </p>
+              <p class="mt-0.5 break-all text-[11px] text-[#5d6b62]">{{ member.email }}</p>
+              <p class="mt-0.5 text-[10px] text-[#7b877f]">
+                Member ID #{{ member.id }} · Last sign-in {{ formatDateTime(member.lastLoginAt) }}
+              </p>
             </div>
-            <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" :class="statusOf(member).css">{{ statusOf(member).label }}</span>
-          </div>
-          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#65575a]">
-            <span class="rounded-full bg-[#f8e6ea] px-2 py-0.5 text-[10px] font-bold text-[#9b4056]">{{ roleLabel(member.role) }}</span>
-            <span>{{ member.effectivePermissions.length }} permissions<span v-if="member.permissions.length" class="text-[#9b4056]"> (+{{ member.permissions.length }} extra)</span></span>
-            <span>Last sign-in: {{ formatDateTime(member.lastLoginAt) }}</span>
-          </div>
-          <div class="mt-3 flex flex-wrap gap-1.5 border-t border-[#f5ecee] pt-2.5">
-            <button type="button" class="btn-ghost" @click="openDetails(member)">View</button>
-            <template v-if="isManageable(member)">
-              <button type="button" class="btn-ghost" @click="openEdit(member)">Edit access</button>
-              <button v-if="member.invitationPending || !member.lastLoginAt" type="button" class="btn-ghost" @click="ask('reinvite', member)">New setup link</button>
-              <button v-if="member.isActive" type="button" class="btn-ghost" @click="ask('suspend', member)">Suspend</button>
-              <button v-else type="button" class="btn-ghost" @click="ask('reactivate', member)">Reactivate</button>
-              <button type="button" class="btn-ghost text-red-700" @click="ask('remove', member)">Revoke access</button>
-            </template>
-            <span v-else class="self-center text-[10px] text-[#9a8588]">🔒 Protected</span>
-          </div>
-        </li>
-      </ul>
 
-      <div class="hidden overflow-x-auto rounded-2xl border border-[#ead9d8] bg-white shadow-sm md:block">
-        <table class="w-full min-w-[48rem] text-left text-xs">
-          <thead class="bg-[#fffaf8] text-[10px] uppercase tracking-wider text-[#9a8588]">
-            <tr>
-              <th class="px-4 py-2.5">Member</th>
-              <th class="px-3 py-2.5">Role</th>
-              <th class="px-3 py-2.5">Status</th>
-              <th class="px-3 py-2.5">Permissions</th>
-              <th class="px-3 py-2.5">Last sign-in</th>
-              <th class="px-3 py-2.5">Added</th>
-              <th class="px-4 py-2.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="member in filtered" :key="member.id" class="border-t border-[#f5ecee] align-top">
-              <td class="px-4 py-3">
-                <p class="font-semibold text-[#302525]">{{ member.name }}<span v-if="member.id === me?.id" class="ml-1 text-[10px] font-normal text-[#9a8588]">(you)</span></p>
-                <p class="break-all text-[11px] text-[#806d6d]">{{ member.email }}</p>
-              </td>
-              <td class="px-3 py-3">
-                <span class="rounded-full bg-[#f8e6ea] px-2 py-0.5 text-[10px] font-bold text-[#9b4056]">{{ roleLabel(member.role) }}</span>
-              </td>
-              <td class="px-3 py-3"><span class="rounded-full px-2 py-0.5 text-[10px] font-bold" :class="statusOf(member).css">{{ statusOf(member).label }}</span></td>
-              <td class="px-3 py-3 text-[11px] text-[#65575a]">
-                {{ member.effectivePermissions.length }} total
-                <span v-if="member.permissions.length" class="block text-[10px] text-[#9b4056]">+{{ member.permissions.length }} extra</span>
-              </td>
-              <td class="px-3 py-3 text-[11px]">{{ formatDateTime(member.lastLoginAt) }}</td>
-              <td class="px-3 py-3 text-[11px]">{{ formatDate(member.createdAt) }}</td>
-              <td class="px-4 py-3">
-                <div class="flex flex-wrap justify-end gap-1.5">
-                  <button type="button" class="btn-ghost" @click="openDetails(member)">View</button>
-                  <template v-if="isManageable(member)">
-                    <button type="button" class="btn-ghost" @click="openEdit(member)">Edit access</button>
-                    <button v-if="member.invitationPending || !member.lastLoginAt" type="button" class="btn-ghost" @click="ask('reinvite', member)">New setup link</button>
-                    <button v-if="member.isActive" type="button" class="btn-ghost" @click="ask('suspend', member)">Suspend</button>
-                    <button v-else type="button" class="btn-ghost" @click="ask('reactivate', member)">Reactivate</button>
-                    <button type="button" class="btn-ghost text-red-700" @click="ask('remove', member)">Revoke access</button>
-                  </template>
-                  <span v-else class="self-center text-[10px] text-[#9a8588]">🔒 Protected</span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="mt-2 text-[10px] text-[#9a8588]">
-        {{ members.length }} team members. The Super Admin account is protected and cannot be changed here.
-        Access changes sign the member out of existing sessions.
-      </p>
-    </AdminState>
-    </template>
+            <div class="flex shrink-0 flex-wrap gap-1.5">
+              <template v-if="isManageable(member)">
+                <button
+                  v-if="member.invitationPending && !member.lastLoginAt"
+                  type="button"
+                  class="btn"
+                  @click="ask('reinvite', member)"
+                >
+                  New setup link
+                </button>
+                <button v-if="member.isActive" type="button" class="btn" @click="ask('suspend', member)">Suspend</button>
+                <button v-else type="button" class="btn" @click="ask('reactivate', member)">Reactivate</button>
+                <button type="button" class="btn text-red-700" @click="ask('remove', member)">Remove</button>
+              </template>
+              <span v-else-if="member.role === 'SUPER_ADMIN'" class="self-center text-[10px] text-[#7b877f]">🔒 Owner account</span>
+            </div>
+          </li>
+        </ul>
+        <p class="border-t border-[#eef1ec] px-4 py-2.5 text-[10px] leading-4 text-[#7b877f]">
+          Every admin has the same full access to store operations. Only the owner manages this team, store settings and
+          the audit history. Suspending or removing an admin signs them out everywhere; removed admins keep their
+          account as a customer.
+        </p>
+      </AdminState>
+    </section>
 
     <!-- Invitations -->
-    <template v-else>
+    <section class="mt-4 rounded-2xl border border-[#e3e8e2] bg-white shadow-sm">
+      <header class="border-b border-[#eef1ec] px-4 py-3">
+        <h2 class="text-sm font-semibold text-[#26302a]">Invitations</h2>
+      </header>
       <AdminState
         :loading="loading"
         :error="invitationsError"
         :retry="load"
-        :empty="!invitations.length"
-        empty-text="No invitations yet. Use “Invite admin” to add a team member."
+        :empty="!openInvitations.length"
+        empty-text="No open invitations. Use “Add administrator” to invite someone."
       >
-        <ul class="grid gap-2" aria-label="Invitations">
-          <li v-for="invitation in invitations" :key="invitation.id" class="rounded-2xl border border-[#ead9d8] bg-white p-3.5 text-xs shadow-sm">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0">
-                <p class="font-semibold text-[#302525]">{{ invitation.name }}</p>
-                <p class="break-all text-[11px] text-[#806d6d]">{{ invitation.email }}</p>
-              </div>
-              <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" :class="INVITATION_BADGES[invitation.status]?.css">{{ INVITATION_BADGES[invitation.status]?.label || invitation.status }}</span>
+        <ul class="divide-y divide-[#eef1ec]" aria-label="Invitations">
+          <li
+            v-for="invitation in openInvitations"
+            :key="invitation.id"
+            class="flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0">
+              <p class="flex flex-wrap items-center gap-2 font-semibold text-[#26302a]">
+                {{ invitation.name }}
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" :class="INVITATION_BADGES[invitation.status]?.css">
+                  {{ INVITATION_BADGES[invitation.status]?.label || invitation.status }}
+                </span>
+                <span v-if="invitation.status === 'PENDING' && !invitation.deliveredByEmail" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  Not e-mailed
+                </span>
+              </p>
+              <p class="mt-0.5 break-all text-[11px] text-[#5d6b62]">{{ invitation.email }}</p>
+              <p class="mt-0.5 text-[10px] text-[#7b877f]">
+                {{ invitation.status === "PENDING" ? "Expires" : "Expired" }} {{ formatDateTime(invitation.expiresAt) }}
+                · sent {{ invitation.sendCount }}×
+              </p>
             </div>
-            <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#65575a]">
-              <span class="rounded-full bg-[#f8e6ea] px-2 py-0.5 text-[10px] font-bold text-[#9b4056]">{{ roleLabel(invitation.role) }}</span>
-              <span>{{ invitation.effectivePermissions.length }} permissions<span v-if="invitation.permissions.length" class="text-[#9b4056]"> (+{{ invitation.permissions.length }} extra)</span></span>
-              <span>Sent {{ invitation.sendCount }}× · last {{ formatDateTime(invitation.lastSentAt) }}</span>
-              <span v-if="invitation.status === 'PENDING'">Expires {{ formatDateTime(invitation.expiresAt) }}</span>
-              <span v-else-if="invitation.status === 'EXPIRED'">Expired {{ formatDateTime(invitation.expiresAt) }}</span>
-              <span v-else-if="invitation.status === 'ACCEPTED'">Accepted {{ formatDateTime(invitation.acceptedAt) }}</span>
-              <span v-else-if="invitation.status === 'REVOKED'">Revoked {{ formatDateTime(invitation.revokedAt) }}</span>
-              <span v-else-if="invitation.status === 'DECLINED'">Declined by the invitee {{ formatDateTime(invitation.declinedAt) }}</span>
-              <span v-if="invitation.invitedBy">by {{ invitation.invitedBy.name }}</span>
-              <span v-if="invitation.status === 'PENDING' && !invitation.deliveredByEmail" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Not e-mailed</span>
-            </div>
-            <div v-if="invitation.status === 'PENDING' || invitation.status === 'EXPIRED'" class="mt-3 flex flex-wrap gap-1.5 border-t border-[#f5ecee] pt-2.5">
+            <div class="flex shrink-0 flex-wrap gap-1.5">
               <button
                 type="button"
-                class="btn-ghost disabled:opacity-50"
+                class="btn disabled:opacity-50"
                 :disabled="!invitation.resendsLeft"
-                :title="invitation.resendsLeft ? '' : 'Send limit reached. Revoke and create a new invitation.'"
+                :title="invitation.resendsLeft ? '' : 'Send limit reached. Revoke it and send a new invitation.'"
                 @click="ask('resendInvitation', invitation)"
               >
                 Resend
               </button>
-              <button v-if="invitation.status === 'PENDING'" type="button" class="btn-ghost text-red-700" @click="ask('revokeInvitation', invitation)">Revoke</button>
+              <button v-if="invitation.status === 'PENDING'" type="button" class="btn text-red-700" @click="ask('revokeInvitation', invitation)">
+                Revoke
+              </button>
             </div>
           </li>
         </ul>
-        <p class="mt-2 text-[10px] text-[#9a8588]">
-          An invitation gives no access by itself. The account is created (or an existing customer account is upgraded)
-          only when the invitee opens the link and sets a password. Links expire after 72 hours and work once.
-          An existing customer account can only be upgraded through a link delivered by e-mail, never a copied link.
+        <p class="border-t border-[#eef1ec] px-4 py-2.5 text-[10px] leading-4 text-[#7b877f]">
+          An invitation gives no access by itself. The person becomes an admin only after opening the link and setting a
+          password. Links work once and expire after 72 hours.
         </p>
       </AdminState>
-    </template>
+    </section>
 
-    <!-- Invite / edit -->
-    <AdminModal :open="editor.open" :title="editor.member ? `Edit access · ${editor.member.name}` : 'Invite a team member'" wide @close="editor.open = false">
-      <form novalidate @submit.prevent="saveEditor">
-        <div v-if="!editor.member" class="grid gap-3 sm:grid-cols-2">
+    <!-- Add administrator -->
+    <AdminModal :open="invite.open" title="Add administrator" @close="invite.open = false">
+      <form novalidate @submit.prevent="sendInvite">
+        <div class="grid gap-3">
           <div>
             <label for="invite-name" class="mb-1 block text-[11px] font-semibold">Name</label>
-            <input id="invite-name" v-model="editor.name" maxlength="100" class="input" autocomplete="off" />
+            <input id="invite-name" v-model="invite.name" maxlength="100" class="input" autocomplete="off" />
           </div>
           <div>
             <label for="invite-email" class="mb-1 block text-[11px] font-semibold">Email</label>
-            <input id="invite-email" v-model="editor.email" type="email" maxlength="254" class="input" autocomplete="off" />
+            <input id="invite-email" v-model="invite.email" type="email" maxlength="254" class="input" autocomplete="off" />
           </div>
         </div>
-
-        <fieldset class="mt-4">
-          <legend class="mb-1.5 text-[11px] font-semibold">Role</legend>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <label
-              v-for="role in meta?.roles || []"
-              :key="role"
-              class="flex cursor-pointer gap-2 rounded-xl border p-2.5 text-xs"
-              :class="editor.role === role ? 'border-[#9b4056] bg-[#fff4f5]' : 'border-[#ead9d8]'"
-            >
-              <input v-model="editor.role" type="radio" :value="role" class="mt-0.5 accent-[#9b4056]" />
-              <span><span class="block font-semibold">{{ roleLabel(role) }}</span><span class="text-[10px] text-[#806d6d]">{{ ROLE_INFO[role]?.description }}</span></span>
-            </label>
-          </div>
-        </fieldset>
-
-        <fieldset class="mt-4">
-          <legend class="mb-1 text-[11px] font-semibold">Permissions</legend>
-          <p class="mb-2 text-[10px] text-[#806d6d]">Role defaults are included automatically. Tick extra permissions to grant on top.</p>
-          <div v-for="group in grantableGroups" :key="group.name" class="mb-2">
-          <p class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#9b4056]">{{ group.name }}</p>
-          <div class="grid gap-1.5 sm:grid-cols-2">
-            <label
-              v-for="permission in group.permissions"
-              :key="permission"
-              class="flex gap-2 rounded-lg border border-[#f0e4e6] p-2 text-xs"
-              :class="roleDefaults.includes(permission) ? 'bg-[#fffaf8] text-[#9a8588]' : 'cursor-pointer'"
-            >
-              <input
-                type="checkbox"
-                class="mt-0.5 accent-[#9b4056]"
-                :checked="roleDefaults.includes(permission) || editor.permissions.includes(permission)"
-                :disabled="roleDefaults.includes(permission)"
-                @change="togglePermission(permission, $event.target.checked)"
-              />
-              <span>
-                <span class="block font-medium">{{ permissionLabel(permission) }}<span v-if="roleDefaults.includes(permission)" class="ml-1 text-[9px] uppercase">role default</span></span>
-                <span class="text-[10px] text-[#806d6d]">{{ PERMISSION_INFO[permission]?.description }}</span>
-              </span>
-            </label>
-          </div>
-          </div>
-          <p class="mt-2 text-[10px] text-[#9a8588]">Admin management, store settings, Super Admin controls and audit history are Super Admin only and cannot be granted.</p>
-        </fieldset>
-
-        <div class="mt-4 rounded-xl bg-[#fffaf8] p-3">
-          <p class="text-[11px] font-semibold">Permission preview</p>
-          <p class="mb-1.5 text-[10px] text-[#806d6d]">{{ editor.member ? editor.member.name : editor.name || "This member" }} will be able to:</p>
-          <ul class="flex flex-wrap gap-1.5">
-            <li v-for="permission in previewPermissions" :key="permission" class="rounded-full border border-[#ead9d8] bg-white px-2 py-0.5 text-[10px]">{{ permissionLabel(permission) }}</li>
-          </ul>
-          <p v-if="!editor.member" class="mt-2 text-[10px] text-[#9a8588]">
-            An e-mail invitation is sent. Nothing changes for this email address until the invitation is accepted.
-          </p>
-        </div>
-
-        <p v-if="editor.error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{{ editor.error }}</p>
+        <p class="mt-3 rounded-xl bg-[#f5f8f4] px-3 py-2.5 text-[11px] leading-5 text-[#3d4a42]">
+          <strong>Admin access:</strong> {{ ROLE_INFO.ADMIN.description }} An e-mail invitation is sent; nothing
+          changes for this address until it is accepted.
+        </p>
+        <p v-if="invite.error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{{ invite.error }}</p>
         <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" class="rounded-full border border-[#ead9d8] px-4 py-2 text-xs font-semibold" @click="editor.open = false">Cancel</button>
-          <button type="submit" class="rounded-full bg-[#9b4056] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60" :disabled="editor.busy">
-            {{ editor.busy ? "Saving…" : editor.member ? "Save access" : "Send invitation" }}
+          <button type="button" class="rounded-full border border-[#d9e0d8] px-4 py-2 text-xs font-semibold" @click="invite.open = false">Cancel</button>
+          <button type="submit" class="rounded-full bg-[#1f3d2c] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60" :disabled="invite.busy">
+            {{ invite.busy ? "Sending…" : "Send invitation" }}
           </button>
         </div>
       </form>
     </AdminModal>
 
-    <!-- One-time setup link -->
+    <!-- Transfer ownership (two steps, re-authenticated) -->
+    <AdminModal :open="transfer.open" title="Transfer ownership" @close="closeTransfer">
+      <form v-if="transfer.step === 1" novalidate @submit.prevent="transferNext">
+        <p class="text-xs leading-5 text-[#3d4a42]">
+          The store has exactly one owner. Choose the administrator who will become the new owner.
+        </p>
+        <label for="transfer-target" class="mb-1 mt-3 block text-[11px] font-semibold">New owner</label>
+        <select id="transfer-target" v-model.number="transfer.targetId" class="input">
+          <option :value="0" disabled>Choose an administrator</option>
+          <option v-for="member in eligibleNewOwners" :key="member.id" :value="member.id">
+            {{ member.name }} · {{ member.email }} (#{{ member.id }})
+          </option>
+        </select>
+        <ul class="mt-3 list-disc space-y-1 rounded-xl bg-amber-50 py-2.5 pl-7 pr-3 text-[11px] leading-5 text-amber-900">
+          <li>The selected administrator becomes the owner (Super Admin).</li>
+          <li>You become an administrator and lose the Admin Team and other owner-only areas.</li>
+          <li>Both of you are signed out everywhere and must sign in again.</li>
+          <li>Only the new owner can transfer ownership back.</li>
+        </ul>
+        <label class="mt-3 flex items-start gap-2 text-[11px] leading-5">
+          <input v-model="transfer.understood" type="checkbox" class="mt-1 accent-[#1f3d2c]" />
+          I understand these changes.
+        </label>
+        <p v-if="transfer.error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{{ transfer.error }}</p>
+        <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" class="rounded-full border border-[#d9e0d8] px-4 py-2 text-xs font-semibold" @click="closeTransfer">Cancel</button>
+          <button type="submit" class="rounded-full bg-[#1f3d2c] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60" :disabled="!transfer.targetId || !transfer.understood">
+            Continue
+          </button>
+        </div>
+      </form>
+
+      <form v-else novalidate @submit.prevent="transferNow">
+        <p class="rounded-xl bg-[#f5f8f4] px-3 py-2.5 text-xs leading-5 text-[#26302a]">
+          New owner: <strong>{{ transferTarget?.name }}</strong><br />
+          <span class="break-all text-[11px] text-[#5d6b62]">{{ transferTarget?.email }} · Member ID #{{ transferTarget?.id }}</span>
+        </p>
+        <label for="transfer-password" class="mb-1 mt-3 block text-[11px] font-semibold">Your current password</label>
+        <input
+          id="transfer-password"
+          v-model="transfer.password"
+          type="password"
+          maxlength="72"
+          autocomplete="current-password"
+          class="input"
+        />
+        <label for="transfer-confirm" class="mb-1 mt-3 block text-[11px] font-semibold">
+          Type <span class="font-mono">{{ TRANSFER_CONFIRMATION }}</span> to confirm
+        </label>
+        <input
+          id="transfer-confirm"
+          v-model="transfer.confirmation"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          class="input font-mono"
+        />
+        <p v-if="transfer.error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{{ transfer.error }}</p>
+        <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" class="rounded-full border border-[#d9e0d8] px-4 py-2 text-xs font-semibold" :disabled="transfer.busy" @click="transfer.step = 1">Back</button>
+          <button
+            type="submit"
+            class="rounded-full bg-red-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
+            :disabled="transfer.busy || !transfer.password || transfer.confirmation.trim() !== TRANSFER_CONFIRMATION"
+          >
+            {{ transfer.busy ? "Transferring…" : "Transfer ownership now" }}
+          </button>
+        </div>
+      </form>
+    </AdminModal>
+
+    <!-- One-time link (only when e-mail is not configured) -->
     <AdminModal :open="Boolean(link.url)" :title="link.kind === 'invitation' ? 'Invitation link' : 'One-time setup link'" @close="closeLink">
-      <p class="text-xs leading-5 text-[#65575a]">
+      <p class="text-xs leading-5 text-[#3d4a42]">
         Send this link privately to <strong>{{ link.email }}</strong>. It can be used once and
         expires {{ formatDateTime(link.expiresAt) }}. It will not be shown again.
       </p>
       <div class="mt-3 flex gap-2">
         <input :value="link.url" readonly aria-label="Setup link" class="input font-mono text-[10px]" @focus="$event.target.select()" />
-        <button type="button" class="shrink-0 rounded-full bg-[#9b4056] px-3 py-2 text-xs font-semibold text-white" @click="copyLink">
+        <button type="button" class="shrink-0 rounded-full bg-[#1f3d2c] px-3 py-2 text-xs font-semibold text-white" @click="copyLink">
           {{ link.copied ? "Copied" : "Copy" }}
         </button>
       </div>
-      <p class="mt-3 text-[10px] text-[#9a8588]">
-        {{ link.kind === 'invitation'
-          ? "The invitation e-mail could not be sent (e-mail is not configured or delivery failed), so share the link yourself through a trusted channel."
-          : "Share this link yourself through a trusted channel." }}
-      </p>
-    </AdminModal>
-
-    <!-- Details -->
-    <AdminModal :open="Boolean(details.member)" :title="details.member?.name || ''" wide @close="details.member = null">
-      <template v-if="details.member">
-        <dl class="grid gap-2 text-xs sm:grid-cols-2">
-          <div><dt class="text-[10px] text-[#9a8588]">Email</dt><dd class="break-all">{{ details.member.email }}</dd></div>
-          <div><dt class="text-[10px] text-[#9a8588]">Role</dt><dd>{{ roleLabel(details.member.role) }}</dd></div>
-          <div><dt class="text-[10px] text-[#9a8588]">Status</dt><dd>{{ statusOf(details.member).label }}</dd></div>
-          <div><dt class="text-[10px] text-[#9a8588]">Last sign-in</dt><dd>{{ formatDateTime(details.member.lastLoginAt) }}</dd></div>
-        </dl>
-        <h3 class="mt-4 text-[11px] font-semibold">Effective permissions</h3>
-        <ul class="mt-1.5 flex flex-wrap gap-1.5">
-          <li v-for="permission in details.member.effectivePermissions" :key="permission" class="rounded-full border border-[#ead9d8] px-2 py-0.5 text-[10px]">{{ permissionLabel(permission) }}</li>
-        </ul>
-
-        <AdminState class="mt-4" :loading="details.loading" :error="details.error">
-          <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <h3 class="text-[11px] font-semibold">Recent actions</h3>
-              <p v-if="!details.actions.length" class="mt-1 text-[11px] text-[#806d6d]">No actions recorded.</p>
-              <ul class="mt-1 max-h-56 space-y-1.5 overflow-y-auto">
-                <li v-for="entry in details.actions" :key="entry.id" class="text-[11px]">
-                  {{ humanizeCode(entry.action) }}<span class="block text-[10px] text-[#9a8588]">{{ formatDateTime(entry.createdAt) }}</span>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <h3 class="text-[11px] font-semibold">Recent sign-ins</h3>
-              <p v-if="!details.logins.length" class="mt-1 text-[11px] text-[#806d6d]">No sign-ins recorded.</p>
-              <ul class="mt-1 max-h-56 space-y-1.5 overflow-y-auto">
-                <li v-for="login in details.logins" :key="login.id" class="text-[11px]">
-                  <span :class="login.success ? 'text-green-700' : 'text-red-700'">{{ login.success ? "✓ Success" : `✕ Failed (${humanizeCode(login.reason)})` }}</span>
-                  <span class="block text-[10px] text-[#9a8588]">{{ formatDateTime(login.createdAt) }} · {{ describeUserAgent(login.userAgent) }}</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </AdminState>
-      </template>
     </AdminModal>
 
     <AdminConfirm
@@ -336,7 +281,7 @@
       :title="confirmCopy.title"
       :message="confirmCopy.message"
       :confirm-label="confirmCopy.button"
-      :danger="confirm.action === 'remove' || confirm.action === 'suspend' || confirm.action === 'revokeInvitation'"
+      :danger="['remove', 'suspend', 'revokeInvitation'].includes(confirm.action)"
       :busy="confirm.busy"
       :error="confirm.error"
       @cancel="confirm.action = null"
@@ -347,62 +292,54 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
 import AdminLayout from "../../components/admin/AdminLayout.vue";
 import AdminState from "../../components/admin/AdminState.vue";
 import AdminModal from "../../components/admin/AdminModal.vue";
 import AdminConfirm from "../../components/admin/AdminConfirm.vue";
 import { authService } from "../../services/auth.js";
 import { ApiError } from "../../services/api.js";
-import { adminTeamService, loadTeamPage } from "../../services/adminTeam.js";
-import {
-  PERMISSION_INFO,
-  ROLE_INFO,
-  STAFF_ROLES,
-  permissionLabel,
-  roleLabel,
-} from "../../admin/access.js";
-import { describeUserAgent, formatDate, formatDateTime, humanizeCode } from "../../admin/format.js";
+import { TRANSFER_CONFIRMATION, adminTeamService, loadTeamPage } from "../../services/adminTeam.js";
+import { ROLE_INFO } from "../../admin/access.js";
+import { formatDateTime } from "../../admin/format.js";
 
+const router = useRouter();
 const me = computed(() => authService.state.admin.user);
-const TABS = [
-  { key: "members", label: "Members" },
-  { key: "invitations", label: "Invitations" },
-];
 const INVITATION_BADGES = {
   PENDING: { label: "Pending", css: "bg-amber-50 text-amber-800" },
-  ACCEPTED: { label: "Accepted", css: "bg-green-50 text-green-700" },
   EXPIRED: { label: "Expired", css: "bg-gray-100 text-gray-600" },
-  REVOKED: { label: "Revoked", css: "bg-red-50 text-red-700" },
-  DECLINED: { label: "Declined", css: "bg-gray-100 text-gray-600" },
 };
-const tab = ref("members");
+
 const members = ref([]);
 const invitations = ref([]);
-const pendingInvitations = computed(
-  () => invitations.value.filter((i) => i.status === "PENDING").length,
-);
-const meta = ref(null);
 const loading = ref(false);
 const error = ref("");
 const invitationsError = ref("");
 const notice = ref("");
 const warning = ref("");
-const search = ref("");
-const roleFilter = ref("");
-const statusFilter = ref("");
+
+// Owner first, then administrators by name.
+const sortedMembers = (list) =>
+  [...list].sort((a, b) =>
+    a.role === b.role ? a.name.localeCompare(b.name) : a.role === "SUPER_ADMIN" ? -1 : 1,
+  );
+const owner = computed(() => members.value.find((m) => m.role === "SUPER_ADMIN"));
+const admins = computed(() => members.value.filter((m) => m.role === "ADMIN"));
+const activeAdmins = computed(() => admins.value.filter((m) => m.isActive));
+const eligibleNewOwners = computed(() => activeAdmins.value.filter((m) => m.id !== me.value?.id));
+const openInvitations = computed(() =>
+  invitations.value.filter((i) => i.status === "PENDING" || i.status === "EXPIRED"),
+);
+const pendingInvitations = computed(() => invitations.value.filter((i) => i.status === "PENDING"));
 
 const messageOf = (err, fallback) =>
   err instanceof ApiError ? err.serverMessage : err?.message || fallback;
 
-/** Members and invitations load independently: one failing never hides the other. */
 async function load() {
   loading.value = true;
-  error.value = "";
-  invitationsError.value = "";
   try {
     const page = await loadTeamPage(adminTeamService);
-    members.value = page.members;
-    meta.value = page.meta;
+    members.value = sortedMembers(page.members);
     invitations.value = page.invitations;
     error.value = page.error;
     invitationsError.value = page.invitationsError;
@@ -412,77 +349,36 @@ async function load() {
 }
 
 function statusOf(member) {
-  if (!member.isActive) return { key: "suspended", label: "Suspended", css: "bg-red-50 text-red-700" };
-  if (member.invitationPending && !member.lastLoginAt) return { key: "invited", label: "Setup link pending", css: "bg-amber-50 text-amber-800" };
-  return { key: "active", label: "Active", css: "bg-green-50 text-green-700" };
+  if (!member.isActive) return { label: "Suspended", css: "bg-red-50 text-red-700" };
+  if (member.invitationPending && !member.lastLoginAt) return { label: "Setup pending", css: "bg-amber-50 text-amber-800" };
+  return { label: "Active", css: "bg-green-50 text-green-800" };
 }
 
 function isManageable(member) {
-  return member.role !== "SUPER_ADMIN" && member.id !== me.value?.id;
+  return member.role === "ADMIN" && member.id !== me.value?.id;
 }
 
-const filtered = computed(() => {
-  const term = search.value.toLowerCase();
-  return members.value.filter(
-    (m) =>
-      (!term || m.name.toLowerCase().includes(term) || m.email.toLowerCase().includes(term)) &&
-      (!roleFilter.value || m.role === roleFilter.value) &&
-      (!statusFilter.value || statusOf(m).key === statusFilter.value),
-  );
-});
-
-/* Invite / edit */
-const editor = reactive({ open: false, member: null, name: "", email: "", role: "", permissions: [], busy: false, error: "" });
-const roleDefaults = computed(() => meta.value?.roleDefaults?.[editor.role] ?? []);
-const previewPermissions = computed(() => [...new Set([...roleDefaults.value, ...editor.permissions])]);
-// Grantable permissions grouped by area (Products, Orders, …) in list order.
-const grantableGroups = computed(() => {
-  const groups = new Map();
-  for (const permission of meta.value?.grantablePermissions || []) {
-    const name = PERMISSION_INFO[permission]?.group || "Other";
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(permission);
-  }
-  return [...groups].map(([name, permissions]) => ({ name, permissions }));
-});
-
+/* Add administrator */
+const invite = reactive({ open: false, name: "", email: "", busy: false, error: "" });
 function openInvite() {
-  Object.assign(editor, { open: true, member: null, name: "", email: "", role: meta.value?.roles?.includes("ADMIN") ? "ADMIN" : (meta.value?.roles?.[0] ?? ""), permissions: [], busy: false, error: "" });
+  Object.assign(invite, { open: true, name: "", email: "", busy: false, error: "" });
 }
-function openEdit(member) {
-  Object.assign(editor, { open: true, member, role: member.role, permissions: [...member.permissions], busy: false, error: "" });
-}
-function togglePermission(permission, checked) {
-  editor.permissions = checked
-    ? [...new Set([...editor.permissions, permission])]
-    : editor.permissions.filter((p) => p !== permission);
-}
-
-async function saveEditor() {
-  editor.error = "";
+async function sendInvite() {
+  invite.error = "";
+  invite.busy = true;
   warning.value = "";
-  editor.busy = true;
-  // Only send extras that are not already part of the chosen role.
-  const extras = editor.permissions.filter((p) => !roleDefaults.value.includes(p));
   try {
-    if (editor.member) {
-      await adminTeamService.updateAccess(editor.member.id, { role: editor.role, permissions: extras });
-      notice.value = `Access updated for ${editor.member.name}. They will need to sign in again.`;
-    } else {
-      const result = await adminTeamService.invite({ name: editor.name, email: editor.email, role: editor.role, permissions: extras });
-      announceInvitation(result, "created");
-      tab.value = "invitations";
-    }
-    editor.open = false;
+    announceInvitation(await adminTeamService.invite({ name: invite.name, email: invite.email }), "sent");
+    invite.open = false;
     await load();
   } catch (err) {
-    editor.error = messageOf(err, "Could not save.");
+    invite.error = messageOf(err, "Could not send the invitation.");
   } finally {
-    editor.busy = false;
+    invite.busy = false;
   }
 }
 
-/* Setup link (shown once, kept only in memory) */
+/* One-time link (kept only in memory) */
 const link = reactive({ url: "", email: "", expiresAt: null, copied: false, kind: "setup" });
 function showLink({ url, email, expiresAt, kind }) {
   Object.assign(link, { url, email, expiresAt, kind, copied: false });
@@ -490,21 +386,15 @@ function showLink({ url, email, expiresAt, kind }) {
 function closeLink() {
   Object.assign(link, { url: "", email: "", expiresAt: null, copied: false, kind: "setup" });
 }
-/**
- * E-mailed: just confirm. Existing account without e-mail: no link exists,
- * explain why. Otherwise: show the one-time link once.
- */
 function announceInvitation(result, verb) {
   const email = result.invitation.email;
-  warning.value = "";
   if (result.emailSent) {
-    notice.value = `Invitation ${verb} and e-mailed to ${email}. It expires ${formatDateTime(result.expiresAt)}.`;
+    notice.value = `Invitation ${verb} to ${email}. It expires ${formatDateTime(result.expiresAt)}.`;
   } else if (result.requiresEmailDelivery) {
     notice.value = "";
     warning.value =
-      `Invitation ${verb} for ${email}, but the e-mail could not be delivered. ` +
-      "An invitation can only be accepted from a delivered e-mail, which proves the invitee owns this address " +
-      "(no copy link is available). Check the e-mail settings, then use Resend.";
+      `Invitation ${verb} for ${email}, but the e-mail could not be delivered. This address already has a ` +
+      "customer account, which can only be upgraded from a delivered e-mail. Check the e-mail settings, then use Resend.";
   } else {
     showLink({ url: result.setupUrl, email, expiresAt: result.expiresAt, kind: "invitation" });
     notice.value = `Invitation ${verb} for ${email}. E-mail was not sent: share the link yourself.`;
@@ -519,41 +409,63 @@ async function copyLink() {
   }
 }
 
-/* Details */
-const details = reactive({ member: null, loading: false, error: "", actions: [], logins: [] });
-async function openDetails(member) {
-  Object.assign(details, { member, loading: true, error: "", actions: [], logins: [] });
+/* Transfer ownership */
+const transfer = reactive({ open: false, step: 1, targetId: 0, understood: false, password: "", confirmation: "", busy: false, error: "" });
+const transferTarget = computed(() => eligibleNewOwners.value.find((m) => m.id === transfer.targetId));
+function openTransfer() {
+  Object.assign(transfer, { open: true, step: 1, targetId: 0, understood: false, password: "", confirmation: "", busy: false, error: "" });
+}
+function closeTransfer() {
+  if (transfer.busy) return;
+  // Never keep the password around after the dialog closes.
+  Object.assign(transfer, { open: false, password: "", confirmation: "", error: "" });
+}
+function transferNext() {
+  transfer.error = transferTarget.value ? "" : "Choose an active administrator.";
+  if (!transfer.error && transfer.understood) transfer.step = 2;
+}
+async function transferNow() {
+  transfer.error = "";
+  transfer.busy = true;
   try {
-    const result = await adminTeamService.memberActivity(member.id);
-    details.actions = result.actions;
-    details.logins = result.logins;
+    await adminTeamService.transferOwnership({
+      newOwnerId: transfer.targetId,
+      currentPassword: transfer.password,
+      confirmation: transfer.confirmation,
+    });
+    transfer.password = "";
+    // The server ended this session; sign out locally and sign in again.
+    authService.logout("admin");
+    await router.replace({ name: "Login", query: { transferred: "1" } });
   } catch (err) {
-    details.error = messageOf(err, "Could not load activity.");
+    transfer.password = "";
+    transfer.error = messageOf(err, "Ownership could not be transferred. Nothing was changed.");
   } finally {
-    details.loading = false;
+    transfer.busy = false;
   }
 }
 
-/* Confirmed actions */
+/* Confirmed member and invitation actions */
 const confirm = reactive({ action: null, member: null, busy: false, error: "" });
 function ask(action, member) {
   Object.assign(confirm, { action, member, busy: false, error: "" });
 }
 const confirmCopy = computed(() => {
   const name = confirm.member?.name ?? "";
+  const email = confirm.member?.email ?? "";
   switch (confirm.action) {
     case "suspend":
-      return { title: "Suspend account?", message: `${name} will be signed out and cannot sign in until reactivated.`, button: "Suspend" };
+      return { title: "Suspend administrator?", message: `${name} is signed out everywhere and cannot sign in until reactivated.`, button: "Suspend" };
     case "reactivate":
-      return { title: "Reactivate account?", message: `${name} will be able to sign in again with their existing access.`, button: "Reactivate" };
+      return { title: "Reactivate administrator?", message: `${name} can sign in again with full admin access.`, button: "Reactivate" };
     case "remove":
-      return { title: "Revoke admin access?", message: `${name} loses all admin access and becomes a customer account. Their history stays in the audit log.`, button: "Revoke access" };
+      return { title: "Remove administrator?", message: `${name} loses admin access and is signed out. Their account stays as a customer account, with its orders and history.`, button: "Remove" };
     case "reinvite":
-      return { title: "Send a new setup link?", message: `A new one-time link is created for ${name} and e-mailed to ${confirm.member?.email} (shown here instead only on a local development server). Any earlier link stops working.`, button: "Send link" };
+      return { title: "Send a new setup link?", message: `A new one-time link is e-mailed to ${email}. Any earlier link stops working.`, button: "Send link" };
     case "resendInvitation":
-      return { title: "Resend invitation?", message: `A new link is sent to ${confirm.member?.email}. The previous link stops working and the 72-hour period starts again.`, button: "Resend" };
+      return { title: "Resend invitation?", message: `A new link is sent to ${email}. The previous link stops working and the 72 hours start again.`, button: "Resend" };
     case "revokeInvitation":
-      return { title: "Revoke invitation?", message: `The invitation for ${confirm.member?.email} stops working immediately. No account is changed.`, button: "Revoke" };
+      return { title: "Revoke invitation?", message: `The invitation for ${email} stops working immediately. No account is changed.`, button: "Revoke" };
     default:
       return { title: "", message: "", button: "" };
   }
@@ -570,11 +482,10 @@ async function runConfirmed() {
       notice.value = `${member.name} has been ${action === "suspend" ? "suspended" : "reactivated"}.`;
     } else if (action === "remove") {
       await adminTeamService.removeAccess(member.id);
-      notice.value = `Admin access removed for ${member.name}.`;
+      notice.value = `${member.name} is no longer an administrator.`;
     } else if (action === "reinvite") {
       const result = await adminTeamService.reinvite(member.id);
       if (result.emailSent) {
-        // Outside local development the link is only e-mailed, never shown.
         notice.value = `A new setup link was e-mailed to ${member.email}.`;
       } else {
         showLink({ url: result.setupUrl, email: member.email, expiresAt: result.expiresAt, kind: "setup" });
@@ -600,10 +511,19 @@ onMounted(load);
 
 <style scoped>
 @reference "../../index.css";
-.btn-ghost {
-  @apply rounded-full border border-[#ead9d8] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#65575a] transition hover:border-[#d7aeb9] hover:text-[#9b4056];
+.card {
+  @apply rounded-2xl border border-[#e3e8e2] bg-white p-3.5 shadow-sm;
+}
+.card-label {
+  @apply text-[10px] font-semibold uppercase tracking-wider text-[#7b877f];
+}
+.card-value {
+  @apply mt-1 text-2xl font-semibold text-[#1f3d2c];
+}
+.btn {
+  @apply rounded-full border border-[#d9e0d8] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#3d4a42] transition hover:border-[#1f3d2c] hover:text-[#1f3d2c];
 }
 .input {
-  @apply w-full rounded-lg border border-[#dfceca] px-3 py-2 text-sm outline-none focus:border-[#9b4056];
+  @apply w-full rounded-lg border border-[#d9e0d8] px-3 py-2 text-sm outline-none focus:border-[#1f3d2c];
 }
 </style>

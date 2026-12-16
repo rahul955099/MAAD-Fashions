@@ -24,145 +24,38 @@ export const PERMISSIONS = Object.freeze({
   AUDIT_VIEW: "audit.view",
 });
 
-/** Super Admin-only permissions: the backend never lets anyone grant these. */
-export const SUPER_ADMIN_ONLY_PERMISSIONS = Object.freeze([
+/** Owner-only permissions: no ADMIN ever holds these. */
+export const OWNER_ONLY_PERMISSIONS = Object.freeze([
   PERMISSIONS.ADMIN_MANAGE,
   PERMISSIONS.SYSTEM_SETTINGS_MANAGE,
   PERMISSIONS.SUPER_ADMIN_MANAGE,
   PERMISSIONS.AUDIT_VIEW,
 ]);
 
-export const PERMISSION_INFO = Object.freeze({
-  "dashboard.view": {
-    group: "Dashboard",
-    label: "View dashboard",
-    description: "Open the admin overview for the areas they can access.",
-  },
-  "finance.view": {
-    group: "Finance",
-    label: "View revenue",
-    description: "See revenue, order value and money columns in reports.",
-  },
-  "products.view": {
-    group: "Products",
-    label: "View products",
-    description: "Open the product list, including unpublished products.",
-  },
-  "products.create": {
-    group: "Products",
-    label: "Add products",
-    description: "Create products and upload their images and videos.",
-  },
-  "products.update": {
-    group: "Products",
-    label: "Edit products",
-    description: "Change details, prices, stock, images and publish or unpublish products.",
-  },
-  "products.delete": {
-    group: "Products",
-    label: "Delete products",
-    description: "Delete products that have never been ordered (ordered products can only be unpublished).",
-  },
-  "categories.manage": {
-    group: "Products",
-    label: "Manage categories",
-    description: "Rename, reorder, show or hide shop categories.",
-  },
-  "inventory.manage": {
-    group: "Products",
-    label: "Manage inventory",
-    description: "See stock levels, add or remove stock with a reason, and view stock history.",
-  },
-  "orders.view": {
-    group: "Orders",
-    label: "View orders",
-    description: "See orders and custom-order requests.",
-  },
-  "orders.update": {
-    group: "Orders",
-    label: "Update orders",
-    description: "Change order and custom-order status.",
-  },
-  "customers.view": {
-    group: "Customers",
-    label: "View customers",
-    description: "See customer accounts and their order history.",
-  },
-  "support.manage": {
-    group: "Support",
-    label: "Handle messages",
-    description: "Read and delete contact-form messages.",
-  },
-  "content.manage": {
-    group: "Content",
-    label: "Manage content",
-    description: "Carousel, collections, stalls and style-story moderation.",
-  },
-  "reports.view": {
-    group: "Reports",
-    label: "View reports",
-    description: "Open sales and order reports and export them as CSV.",
-  },
-  "admin.manage": {
-    group: "Super Admin",
-    label: "Manage admins",
-    description: "Invite, change, suspend and remove admin accounts.",
-  },
-  "system_settings.manage": {
-    group: "Super Admin",
-    label: "Manage store settings",
-    description: "Change store profile, contact details, hours and order acceptance.",
-  },
-  "super_admin.manage": {
-    group: "Super Admin",
-    label: "Super Admin controls",
-    description: "Owner-only controls. Never granted to anyone else.",
-  },
-  "audit.view": {
-    group: "Super Admin",
-    label: "View audit history",
-    description: "See the full activity log and login history.",
-  },
-});
+/** Every ADMIN holds exactly these: all store operations. */
+export const OPERATIONAL_PERMISSIONS = Object.freeze(
+  Object.values(PERMISSIONS).filter((p) => !OWNER_ONLY_PERMISSIONS.includes(p)),
+);
 
-export const STAFF_ROLES = Object.freeze([
-  "SUPER_ADMIN",
-  "ADMIN",
-  "PRODUCT_MANAGER",
-  "ORDER_MANAGER",
-  "CUSTOMER_SUPPORT",
-  "MARKETING_MANAGER",
-  "REPORTS_MANAGER",
-]);
+/**
+ * Two staff roles only. SUPER_ADMIN is the one store owner; every ADMIN has
+ * the same full operational access. There are no other roles and no
+ * per-person permissions.
+ */
+export const STAFF_ROLES = Object.freeze(["SUPER_ADMIN", "ADMIN"]);
 
 export const ROLE_INFO = Object.freeze({
   SUPER_ADMIN: {
-    label: "Super Admin",
-    description: "The store owner. Full control, including the team.",
+    label: "Owner",
+    badge: "OWNER",
+    description:
+      "The store owner. Everything an admin can do, plus the Admin Team, ownership transfer, store settings, activity logs and login history.",
   },
   ADMIN: {
-    label: "Limited Admin",
-    description: "Dashboard only, plus exactly the permissions you tick.",
-  },
-  PRODUCT_MANAGER: {
-    label: "Product Manager",
-    description: "Catalogue, product media and stock.",
-  },
-  ORDER_MANAGER: {
-    label: "Order Manager",
-    description: "Processes orders and custom orders.",
-  },
-  CUSTOMER_SUPPORT: {
-    label: "Customer Support",
-    description: "Helps customers and answers messages.",
-  },
-  MARKETING_MANAGER: {
-    label: "Marketing Manager",
-    description: "Homepage content and style stories.",
-  },
-  REPORTS_MANAGER: {
-    label: "Reports Manager",
-    description: "Sales figures and reports.",
+    label: "Admin",
+    badge: "ADMIN",
+    description:
+      "Full access to every store operation: dashboard and reports, products and media, categories, inventory, orders, custom orders, customers, messages and store content.",
   },
 });
 
@@ -172,10 +65,6 @@ export function isStaffRole(role) {
 
 export function roleLabel(role) {
   return ROLE_INFO[role]?.label ?? String(role || "Unknown");
-}
-
-export function permissionLabel(permission) {
-  return PERMISSION_INFO[permission]?.label ?? permission;
 }
 
 export function hasPermission(user, permission) {
@@ -236,12 +125,11 @@ export const ADMIN_NAVIGATION = Object.freeze([
     ],
   },
   {
-    // Every item here needs a Super Admin-only permission, which the server
-    // never grants to anyone else (and checks again on every request).
-    section: "Super Admin",
+    // Every item here needs an owner-only permission, which no ADMIN holds
+    // (the server checks again on every request).
+    section: "Owner",
     items: [
       { label: "Admin Team", to: "/admin/team", icon: "◎", permission: P.ADMIN_MANAGE },
-      { label: "Roles & Permissions", to: "/admin/roles", icon: "⚿", permission: P.ADMIN_MANAGE },
       { label: "Activity Logs", to: "/admin/activity-logs", icon: "≡", permission: P.AUDIT_VIEW },
       { label: "Login History", to: "/admin/login-history", icon: "⟲", permission: P.AUDIT_VIEW },
       { label: "Store Settings", to: "/admin/settings", icon: "⚙", permission: P.SYSTEM_SETTINGS_MANAGE },

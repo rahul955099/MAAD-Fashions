@@ -157,6 +157,15 @@
             </div>
 
             <div
+              v-if="route.query.transferred === '1'"
+              class="mt-4 rounded-xl border border-green-100 bg-green-50 px-4 py-3 text-xs leading-5 text-green-800 sm:text-sm"
+              role="status"
+            >
+              Ownership was transferred. You are now an administrator. Please
+              sign in again.
+            </div>
+
+            <div
               v-if="route.query.authUnavailable === '1'"
               class="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 sm:text-sm"
             >

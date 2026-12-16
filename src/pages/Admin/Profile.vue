@@ -26,19 +26,12 @@
             <div><dt class="text-[11px] text-[#9a8588]">Member since</dt><dd class="font-medium">{{ formatDate(user?.createdAt) }}</dd></div>
           </dl>
 
-          <h3 class="mt-5 text-xs font-semibold text-[#493838]">Your permissions</h3>
-          <ul class="mt-2 flex flex-wrap gap-1.5">
-            <li
-              v-for="permission in user?.permissions || []"
-              :key="permission"
-              class="rounded-full border border-[#ead9d8] bg-[#fffaf8] px-2.5 py-1 text-[11px] text-[#65575a]"
-              :title="PERMISSION_INFO[permission]?.description"
-            >
-              {{ permissionLabel(permission) }}
-            </li>
-          </ul>
+          <h3 class="mt-5 text-xs font-semibold text-[#493838]">Your access</h3>
+          <p class="mt-1.5 text-[12px] leading-5 text-[#65575a]">{{ ROLE_INFO[user?.role]?.description }}</p>
           <p class="mt-3 text-[11px] leading-5 text-[#9a8588]">
-            Your role and permissions can only be changed by the Super Admin.
+            {{ user?.role === "SUPER_ADMIN"
+              ? "You are the store owner. Ownership can only move to another admin through Admin Team → Transfer ownership."
+              : "Only the store owner can change your access." }}
           </p>
         </AdminState>
       </section>
@@ -104,7 +97,7 @@ import AdminState from "../../components/admin/AdminState.vue";
 import { authService } from "../../services/auth.js";
 import { ApiError } from "../../services/api.js";
 import { adminTeamService, validateNewPassword } from "../../services/adminTeam.js";
-import { PERMISSION_INFO, permissionLabel, roleLabel } from "../../admin/access.js";
+import { ROLE_INFO, roleLabel } from "../../admin/access.js";
 import { formatDate, formatDateTime } from "../../admin/format.js";
 
 const user = computed(() => authService.state.admin.user);

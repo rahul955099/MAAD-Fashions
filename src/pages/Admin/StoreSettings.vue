@@ -1,5 +1,5 @@
 <template>
-  <AdminLayout title="Store settings" :breadcrumbs="['Super Admin', 'Store settings']">
+  <AdminLayout title="Store settings" :breadcrumbs="['Owner', 'Store settings']">
     <AdminState :loading="loading" :error="loadError" :retry="load">
       <form v-if="original" class="grid gap-4 pb-24 lg:grid-cols-3" novalidate @submit.prevent="askSave">
         <div class="grid gap-4 lg:col-span-2">

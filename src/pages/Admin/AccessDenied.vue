@@ -6,7 +6,7 @@
       <p class="mt-2 text-sm leading-6 text-[#806d6d]">
         Your role ({{ roleName }}) does not include permission for
         <span v-if="from" class="font-semibold text-[#493838]">{{ from }}</span><span v-else>this area</span>.
-        If you need it, ask the Super Admin to update your access.
+        This area is reserved for the store owner.
       </p>
       <RouterLink
         :to="home"

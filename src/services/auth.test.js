@@ -796,7 +796,7 @@ describe("authentication service", () => {
   });
 
   it("lets every staff role sign in to the admin area but never a customer", async () => {
-    for (const role of ["SUPER_ADMIN", "PRODUCT_MANAGER", "REPORTS_MANAGER"]) {
+    for (const role of ["SUPER_ADMIN", "ADMIN"]) {
       const profile = { ...adminProfile, role, permissions: ["dashboard.view"] };
       const { auth } = createService([
         jsonResponse({ accessToken: `${role}-token`, user: profile }),
@@ -896,7 +896,7 @@ describe("authentication service", () => {
   it("sends staff without the route permission to the access-denied page", async () => {
     const productManager = {
       ...adminProfile,
-      role: "PRODUCT_MANAGER",
+      role: "ADMIN",
       permissions: ["dashboard.view", "products.view"],
     };
     const stored = {

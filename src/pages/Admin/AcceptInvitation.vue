@@ -45,9 +45,7 @@
             <div class="flex justify-between gap-3"><dt class="text-[#9a8588]">Link expires</dt><dd class="text-right">{{ formatDateTime(invitation.expiresAt) }}</dd></div>
           </dl>
           <p class="mb-1 text-[11px] font-semibold">You will be able to:</p>
-          <ul class="mb-4 flex flex-wrap gap-1.5">
-            <li v-for="permission in invitation.permissions" :key="permission" class="rounded-full border border-[#ead9d8] px-2 py-0.5 text-[10px]">{{ permissionLabel(permission) }}</li>
-          </ul>
+          <p class="mb-4 text-[11px] leading-5 text-[#65575a]">{{ ROLE_INFO.ADMIN.description }}</p>
           <p v-if="invitation.existingAccount" class="mb-4 rounded-xl bg-[#fff4f5] px-3 py-2 text-[11px] leading-5 text-[#65575a]">
             This email already has a MAAD Fashions customer account. Accepting turns it into
             an admin account: the password you choose here replaces the old one, and you will
@@ -120,7 +118,7 @@ import {
   readSetupToken,
   validateNewPassword,
 } from "../../services/adminTeam.js";
-import { permissionLabel, roleLabel } from "../../admin/access.js";
+import { ROLE_INFO, roleLabel } from "../../admin/access.js";
 import { formatDateTime } from "../../admin/format.js";
 
 // The token lives only in memory: it is removed from the address bar (and

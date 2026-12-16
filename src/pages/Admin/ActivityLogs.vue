@@ -1,5 +1,5 @@
 <template>
-  <AdminLayout title="Activity logs" :breadcrumbs="['Super Admin', 'Activity logs']">
+  <AdminLayout title="Activity logs" :breadcrumbs="['Owner', 'Activity logs']">
     <template #actions>
       <button
         type="button"
