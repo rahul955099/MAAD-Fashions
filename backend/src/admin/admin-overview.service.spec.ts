@@ -68,56 +68,42 @@ describe('AdminOverviewService', () => {
     );
   });
 
-  it('never queries data a Product Manager cannot see', async () => {
+  it('shows every operational section to an ADMIN, but not the team or audit activity', async () => {
     const prisma = prismaMock();
     const service = new AdminOverviewService(prisma as never);
-    const result = await service.getOverview(
-      ROLE_PERMISSIONS.PRODUCT_MANAGER,
-      30,
-    );
+    const result = await service.getOverview(ROLE_PERMISSIONS.ADMIN, 30);
 
-    expect(result.products).not.toBeNull();
-    expect(result.orders).toBeNull();
-    expect(result.finance).toBeNull();
-    expect(result.series).toBeNull();
-    expect(result.customers).toBeNull();
+    for (const section of [
+      'products',
+      'orders',
+      'finance',
+      'series',
+      'customers',
+    ] as const) {
+      expect(result[section]).not.toBeNull();
+    }
+    expect(result.series?.[0]).toHaveProperty('orders');
+    expect(result.series?.[0]).toHaveProperty('deliveredValue');
     expect(result.team).toBeNull();
     expect(result.activity).toBeNull();
-    expect(result.pendingActions).toEqual({
-      orders: null,
-      customOrders: null,
-      messages: null,
-      styleStories: null,
-    });
-    expect(prisma.order.aggregate).not.toHaveBeenCalled();
-    expect(prisma.$queryRaw).not.toHaveBeenCalled();
     expect(prisma.adminActivityLog.findMany).not.toHaveBeenCalled();
   });
 
-  it('shows order counts but no revenue to an Order Manager', async () => {
+  it('shows nothing to a caller without permissions', async () => {
     const prisma = prismaMock();
     const service = new AdminOverviewService(prisma as never);
-    const result = await service.getOverview(ROLE_PERMISSIONS.ORDER_MANAGER, 7);
-
-    expect(result.orders).not.toBeNull();
-    expect(result.finance).toBeNull();
-    expect(result.series?.[0]).not.toHaveProperty('deliveredValue');
-    expect(result.series?.[0]).toHaveProperty('orders');
+    const result = await service.getOverview([], 30);
+    for (const section of [
+      'products',
+      'orders',
+      'finance',
+      'series',
+      'customers',
+      'team',
+      'activity',
+    ] as const) {
+      expect(result[section]).toBeNull();
+    }
     expect(prisma.order.aggregate).not.toHaveBeenCalled();
-  });
-
-  it('shows revenue but not customer records to a Reports Manager', async () => {
-    const prisma = prismaMock();
-    const service = new AdminOverviewService(prisma as never);
-    const result = await service.getOverview(
-      ROLE_PERMISSIONS.REPORTS_MANAGER,
-      30,
-    );
-
-    expect(result.finance).not.toBeNull();
-    expect(result.customers).toBeNull();
-    expect(result.orders).toBeNull();
-    expect(result.series?.[0]).not.toHaveProperty('orders');
-    expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 });

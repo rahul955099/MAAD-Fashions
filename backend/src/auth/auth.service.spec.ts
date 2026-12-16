@@ -230,7 +230,6 @@ describe('AuthService', () => {
         email: true,
         phone: true,
         role: true,
-        permissions: true,
         isActive: true,
         lastLoginAt: true,
         createdAt: true,
@@ -244,7 +243,7 @@ describe('AuthService', () => {
       id: 9,
       email: 'staff@example.com',
       passwordHash,
-      role: 'ORDER_MANAGER',
+      role: 'ADMIN',
       isActive: false,
       tokenVersion: 0,
       permissions: [],
@@ -274,7 +273,7 @@ describe('AuthService', () => {
       email: 'orders@example.com',
       phone: null,
       passwordHash,
-      role: 'ORDER_MANAGER',
+      role: 'ADMIN',
       isActive: true,
       tokenVersion: 1,
       permissions: [],
@@ -284,7 +283,7 @@ describe('AuthService', () => {
       email: 'orders@example.com',
       password: 'StrongPass1',
     });
-    expect(result.user.role).toBe('ORDER_MANAGER');
+    expect(result.user.role).toBe('ADMIN');
     expect(result.user.permissions).toContain('orders.update');
     expect(result.user.permissions).not.toContain('admin.manage');
   });
@@ -446,7 +445,7 @@ describe('AuthService', () => {
     userModel.findFirst.mockResolvedValue({
       id: 9,
       email: 'pm@example.com',
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
       isActive: true,
     });
     userModel.update.mockResolvedValue({});
@@ -478,7 +477,7 @@ describe('AuthService', () => {
     userModel.findFirst.mockResolvedValue({
       id: 9,
       email: 'pm@example.com',
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
       isActive: true,
     });
     userModel.update.mockResolvedValue({});
@@ -535,7 +534,7 @@ describe('AuthService', () => {
     });
 
     it('a staff member signing in on the shop page also gets 12 hours', async () => {
-      await signInAs('ORDER_MANAGER');
+      await signInAs('ADMIN');
       await service.login({
         email: 'someone@example.com',
         password: 'StrongPass1',
@@ -550,7 +549,7 @@ describe('AuthService', () => {
     });
 
     it('staff logout ends the sign-in on every device', async () => {
-      userModel.findUnique.mockResolvedValue({ role: 'PRODUCT_MANAGER' });
+      userModel.findUnique.mockResolvedValue({ role: 'ADMIN' });
       userModel.update.mockResolvedValue({});
 
       await expect(service.logout(30)).resolves.toEqual({

@@ -10,7 +10,6 @@ const MEMBER = {
   email: 'asha@example.com',
   phone: null,
   role: 'ADMIN',
-  permissions: ['products.view'],
   isActive: true,
   lastLoginAt: null,
   createdAt: new Date('2026-12-01T00:00:00Z'),

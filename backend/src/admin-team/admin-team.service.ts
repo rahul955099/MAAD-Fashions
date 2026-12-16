@@ -1,21 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { AuditService } from '../audit/audit.service';
-import {
-  currentGrantedPermissions,
-  ASSIGNABLE_TEAM_ROLES,
-  GRANTABLE_PERMISSIONS,
-  ROLE_PERMISSIONS,
-  STAFF_ROLES,
-  effectivePermissions,
-  normalizeGrantedPermissions,
-  type StaffRole,
-} from '../auth/permissions';
+import { STAFF_ROLES } from '../auth/permissions';
 import { undeliveredLinksAllowed } from '../auth/link-delivery';
 import { generateSetupToken } from '../auth/setup-token';
 import { canonicalFrontendUrl } from '../config/frontend-origins';
@@ -32,7 +25,6 @@ const MEMBER_SELECT = {
   email: true,
   phone: true,
   role: true,
-  permissions: true,
   isActive: true,
   lastLoginAt: true,
   createdAt: true,
@@ -45,7 +37,6 @@ type MemberRow = {
   email: string;
   phone: string | null;
   role: string;
-  permissions: string[];
   isActive: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
@@ -56,8 +47,6 @@ function presentMember(member: MemberRow) {
   const { resetPasswordExpires, ...rest } = member;
   return {
     ...rest,
-    permissions: currentGrantedPermissions(member.permissions),
-    effectivePermissions: effectivePermissions(member.role, member.permissions),
     invitationPending: Boolean(
       resetPasswordExpires && resetPasswordExpires > new Date(),
     ),
@@ -72,9 +61,10 @@ export function setupUrl(token: string, env = process.env) {
 }
 
 /**
- * Super Admin-only management of the staff team. The controller restricts
- * access with admin.manage (held only by SUPER_ADMIN); this service adds
- * the business rules that prevent privilege escalation.
+ * Owner-only management of the staff team. The controller restricts access
+ * with admin.manage (held only by SUPER_ADMIN); this service adds the
+ * business rules: the owner account is never changed here, nobody changes
+ * their own access, and ownership moves only through transferOwnership.
  */
 @Injectable()
 export class AdminTeamService {
@@ -83,16 +73,6 @@ export class AdminTeamService {
     private readonly audit: AuditService,
     private readonly mail: MailService,
   ) {}
-
-  meta() {
-    return {
-      roles: ASSIGNABLE_TEAM_ROLES,
-      grantablePermissions: GRANTABLE_PERMISSIONS,
-      roleDefaults: Object.fromEntries(
-        ASSIGNABLE_TEAM_ROLES.map((role) => [role, ROLE_PERMISSIONS[role]]),
-      ),
-    };
-  }
 
   async list() {
     const members = await this.prisma.user.findMany({
@@ -179,45 +159,6 @@ export class AdminTeamService {
     };
   }
 
-  async update(
-    actorId: number,
-    id: number,
-    changes: { role?: string; permissions?: string[] },
-    ipAddress?: string,
-  ) {
-    const current = await this.findManageableMember(actorId, id);
-    if (changes.role === undefined && changes.permissions === undefined) {
-      throw new BadRequestException('Provide a role or permissions to change.');
-    }
-
-    const data: { role?: UserRole; permissions?: string[] } = {};
-    if (changes.role !== undefined) {
-      data.role = this.assertAssignableRole(changes.role);
-    }
-    if (changes.permissions !== undefined) {
-      data.permissions = this.normalizePermissions(changes.permissions);
-    }
-
-    const member = await this.prisma.user.update({
-      where: { id },
-      // Changing access ends the member's current sessions.
-      data: { ...data, tokenVersion: { increment: 1 } },
-      select: MEMBER_SELECT,
-    });
-
-    await this.audit.record(actorId, {
-      action: 'ADMIN_ROLE_CHANGED',
-      targetType: 'User',
-      targetId: id,
-      details: {
-        from: { role: current.role, permissions: current.permissions },
-        to: { role: member.role, permissions: member.permissions },
-      },
-      ipAddress,
-    });
-    return presentMember(member);
-  }
-
   async setActive(
     actorId: number,
     id: number,
@@ -246,7 +187,6 @@ export class AdminTeamService {
       where: { id },
       data: {
         role: 'CUSTOMER',
-        permissions: [],
         resetPasswordToken: null,
         resetPasswordExpires: null,
         tokenVersion: { increment: 1 },
@@ -262,36 +202,123 @@ export class AdminTeamService {
     return { success: true, message: 'Team access removed.' };
   }
 
-  async activity(id: number) {
-    const member = await this.prisma.user.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-    if (!member) {
-      throw new NotFoundException('Team member not found.');
+  /**
+   * Hands the owner (SUPER_ADMIN) role to an existing, active ADMIN.
+   *
+   * The current owner must re-enter their password. One transaction locks
+   * both accounts, demotes the current owner to ADMIN and promotes the new
+   * owner, so there is never a moment with two owners or none. The database
+   * enforces the same rule (single-owner index and a commit-time check).
+   * Both accounts keep their IDs, orders and history; both are signed out
+   * everywhere and must sign in again.
+   */
+  async transferOwnership(
+    actorId: number,
+    input: { newOwnerId: number; currentPassword: string },
+    ipAddress?: string,
+  ) {
+    const newOwnerId = input.newOwnerId;
+    if (newOwnerId === actorId) {
+      throw new BadRequestException(
+        'Choose another administrator to become the owner.',
+      );
     }
 
-    const [actions, logins] = await Promise.all([
-      this.prisma.adminActivityLog.findMany({
-        where: { actorId: id },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-      this.prisma.loginEvent.findMany({
-        where: { userId: id },
-        select: {
-          id: true,
-          success: true,
-          reason: true,
-          ipAddress: true,
-          userAgent: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-    ]);
-    return { actions, logins };
+    const owner = await this.prisma.user.findUnique({
+      where: { id: actorId },
+      select: { role: true, isActive: true, passwordHash: true },
+    });
+    if (!owner || owner.role !== 'SUPER_ADMIN' || !owner.isActive) {
+      throw new ForbiddenException(
+        'Only the store owner can transfer ownership.',
+      );
+    }
+    const passwordMatches = await bcrypt.compare(
+      input.currentPassword,
+      owner.passwordHash,
+    );
+    if (!passwordMatches) {
+      await this.audit.record(actorId, {
+        action: 'OWNERSHIP_TRANSFER_REAUTH_FAILED',
+        targetType: 'User',
+        targetId: newOwnerId,
+        ipAddress,
+      });
+      // 400, not 401: the owner's session itself is still valid.
+      throw new BadRequestException(
+        'Your password is incorrect. Ownership was not transferred.',
+      );
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<
+          { id: number; role: string; isActive: boolean }[]
+        >`
+          SELECT id, role::text AS role, "isActive" FROM "User"
+          WHERE id IN (${actorId}, ${newOwnerId})
+          ORDER BY id
+          FOR UPDATE`;
+        const current = locked.find((row) => row.id === actorId);
+        const target = locked.find((row) => row.id === newOwnerId);
+        if (!current || current.role !== 'SUPER_ADMIN' || !current.isActive) {
+          throw new ForbiddenException(
+            'Only the store owner can transfer ownership.',
+          );
+        }
+        if (!target || target.role !== 'ADMIN') {
+          throw new NotFoundException(
+            'Choose an existing administrator to become the owner.',
+          );
+        }
+        if (!target.isActive) {
+          throw new BadRequestException(
+            'This administrator is suspended. Reactivate them first.',
+          );
+        }
+
+        // Tells the database trigger this demotion is part of a transfer
+        // (transaction-local; it ends with this transaction).
+        await tx.$queryRaw`SELECT set_config('maad.ownership_transfer', 'on', true)`;
+        await tx.user.update({
+          where: { id: actorId },
+          data: { role: 'ADMIN', tokenVersion: { increment: 1 } },
+        });
+        await tx.user.update({
+          where: { id: newOwnerId },
+          data: {
+            role: 'SUPER_ADMIN',
+            tokenVersion: { increment: 1 },
+            // No pending setup link may survive on the owner account.
+            resetPasswordToken: null,
+            resetPasswordExpires: null,
+          },
+        });
+        await tx.adminActivityLog.create({
+          data: {
+            actorId,
+            action: 'OWNERSHIP_TRANSFERRED',
+            targetType: 'User',
+            targetId: String(newOwnerId),
+            details: { previousOwnerId: actorId, newOwnerId },
+            ipAddress: ipAddress?.slice(0, 64) ?? null,
+          },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && 'getStatus' in error) throw error;
+      throw new ConflictException(
+        'Ownership could not be transferred. Nothing was changed; please try again.',
+      );
+    }
+
+    return {
+      success: true,
+      previousOwnerId: actorId,
+      newOwnerId,
+      message:
+        'Ownership transferred. You are now an administrator. Both of you must sign in again.',
+    };
   }
 
   private async findManageableMember(actorId: number, id: number) {
@@ -307,24 +334,9 @@ export class AdminTeamService {
     }
     if (member.role === 'SUPER_ADMIN') {
       throw new ForbiddenException(
-        'The Super Admin account cannot be changed here.',
+        'The owner account cannot be changed here. Transfer ownership first.',
       );
     }
     return member;
-  }
-
-  private assertAssignableRole(role: string): StaffRole {
-    if (!(ASSIGNABLE_TEAM_ROLES as readonly string[]).includes(role)) {
-      throw new ForbiddenException('This role cannot be assigned.');
-    }
-    return role as StaffRole;
-  }
-
-  private normalizePermissions(values?: string[]) {
-    try {
-      return normalizeGrantedPermissions(values ?? []);
-    } catch (error) {
-      throw new ForbiddenException((error as Error).message);
-    }
   }
 }

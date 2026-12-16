@@ -105,13 +105,13 @@ describe('Part 3 functional verification (maad_local_test)', () => {
     paymentMethod: 'COD',
   });
 
-  async function staffToken(role: 'ORDER_MANAGER' | 'CUSTOMER_SUPPORT') {
+  async function staffToken(label: string) {
     const user = await prisma.user.create({
       data: {
-        name: `Verify ${role}`,
-        email: email(role.toLowerCase()),
+        name: `Verify ${label}`,
+        email: email(label),
         passwordHash: 'not-a-login-hash',
-        role,
+        role: 'ADMIN',
       },
     });
     return jwt.signAsync({
@@ -191,8 +191,8 @@ describe('Part 3 functional verification (maad_local_test)', () => {
       role: superAdmin.role,
       tv: superAdmin.tokenVersion,
     });
-    tokens.om = await staffToken('ORDER_MANAGER');
-    tokens.support = await staffToken('CUSTOMER_SUPPORT');
+    tokens.om = await staffToken('admin-orders');
+    tokens.support = await staffToken('admin-support');
 
     await registerAndLogin('a');
     await registerAndLogin('b');
@@ -267,7 +267,7 @@ describe('Part 3 functional verification (maad_local_test)', () => {
           name: 'Verify logout staff',
           email: email('logout-staff'),
           passwordHash: await bcrypt.hash(PASSWORD, 4),
-          role: 'PRODUCT_MANAGER',
+          role: 'ADMIN',
         },
       });
       const signIn = async () =>
@@ -862,7 +862,8 @@ describe('Part 3 functional verification (maad_local_test)', () => {
       }
       expect((await http('get', '/contact')).status).toBe(401);
       expect((await http('get', '/contact', 'a')).status).toBe(403);
-      expect((await http('get', '/contact', 'om')).status).toBe(403);
+      // Every administrator handles customer messages (no per-person scopes).
+      expect((await http('get', '/contact', 'om')).status).toBe(200);
 
       const list = await http('get', '/contact', 'support').expect(200);
       const items = Array.isArray(list.body) ? list.body : list.body.items;

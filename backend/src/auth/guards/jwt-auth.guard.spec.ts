@@ -90,7 +90,7 @@ describe('JwtAuthGuard', () => {
       tv: 2,
     });
     prisma.user.findUnique.mockResolvedValue(
-      dbUser({ id: 7, role: 'PRODUCT_MANAGER', tokenVersion: 2 }),
+      dbUser({ id: 7, role: 'ADMIN', tokenVersion: 2 }),
     );
     const request = bearer();
 

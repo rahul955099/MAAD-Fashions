@@ -157,7 +157,7 @@ describe('Customer features and security (maad_local_test)', () => {
         name: 'Parity OM',
         email: `parity-om-${run}@maad-test.invalid`,
         passwordHash: 'not-a-login-hash',
-        role: 'ORDER_MANAGER',
+        role: 'ADMIN',
       },
     });
     tokens.om = await jwt.signAsync({
@@ -884,7 +884,7 @@ describe('Customer features and security (maad_local_test)', () => {
       const invite = await http('post', '/admin/team/invite', 'super', {
         name: 'Parity Invitee',
         email,
-        role: 'PRODUCT_MANAGER',
+        role: 'ADMIN',
       }).expect(201);
       const invitationToken = /#token=([A-Za-z0-9_-]{43})$/.exec(
         invite.body.setupUrl as string,

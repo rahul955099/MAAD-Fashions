@@ -16,7 +16,6 @@ import type { App } from 'supertest/types';
 
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app-setup';
-import { GRANTABLE_PERMISSIONS } from '../../src/auth/permissions';
 import { Prisma } from '../../src/generated/prisma/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { setUpSuperAdmin } from './super-admin-setup.helper';
@@ -72,11 +71,7 @@ describe('Step C store operations (maad_local_test)', () => {
     ids[who] = user.id;
   }
 
-  async function staff(
-    who: string,
-    role: Prisma.UserCreateInput['role'],
-    permissions: string[] = [],
-  ) {
+  async function staff(who: string, role: Prisma.UserCreateInput['role']) {
     const user = await prisma.user.create({
       data: {
         name: `StepC ${who}`,
@@ -85,7 +80,6 @@ describe('Step C store operations (maad_local_test)', () => {
         // password; they only use the signed test token.
         passwordHash: 'not-a-login-hash',
         role,
-        permissions,
       },
     });
     await signFor(who, user.id);
@@ -122,20 +116,13 @@ describe('Step C store operations (maad_local_test)', () => {
     }
     await signFor('super', superAdmin.id);
 
-    // ADMIN has only dashboard.view by default; this one was granted every
-    // grantable module explicitly by the owner.
-    await staff('admin', 'ADMIN', [...GRANTABLE_PERMISSIONS]);
-    // An ADMIN with no extra grants: dashboard only.
-    await staff('plainAdmin', 'ADMIN');
-    await staff('pm', 'PRODUCT_MANAGER');
-    await staff('om', 'ORDER_MANAGER');
-    await staff('mm', 'MARKETING_MANAGER');
-    await staff('rm', 'REPORTS_MANAGER');
-    // Reports without finance: an order manager granted only reports.view.
-    await staff('reportsOnly', 'ORDER_MANAGER', ['reports.view']);
-    // A team member who tried to hold settings.manage: it is never effective.
-    await staff('sneaky', 'ADMIN', ['system_settings.manage']);
-    await staff('suspended', 'PRODUCT_MANAGER');
+    // Every ADMIN has the same full operational access; several separate
+    // administrator accounts are used so no test depends on one account.
+    await staff('admin', 'ADMIN');
+    await staff('pm', 'ADMIN');
+    await staff('om', 'ADMIN');
+    await staff('rm', 'ADMIN');
+    await staff('suspended', 'ADMIN');
     await prisma.user.update({
       where: { id: ids.suspended },
       data: { isActive: false },
@@ -331,42 +318,14 @@ describe('Step C store operations (maad_local_test)', () => {
       ).toBe(403);
     });
 
-    it('each module requires its own permission', async () => {
-      const matrix: Array<[string, keyof typeof routes, number]> = [
-        // inventory.manage
-        ['pm', 'inventory', 200],
-        ['pm', 'inventorySummary', 200],
-        ['pm', 'movements', 200],
-        ['admin', 'inventory', 200],
-        ['plainAdmin', 'inventory', 403],
-        ['plainAdmin', 'inventorySummary', 403],
-        ['om', 'inventory', 403],
-        ['mm', 'inventory', 403],
-        ['rm', 'inventorySummary', 403],
-        // products.manage
-        ['pm', 'categories', 200],
-        ['admin', 'categories', 200],
-        ['plainAdmin', 'categories', 403],
-        ['om', 'categories', 403],
-        ['rm', 'categories', 403],
-        // reports.view
-        ['rm', 'reports', 200],
-        ['rm', 'reportsCsv', 200],
-        ['reportsOnly', 'reports', 200],
-        ['admin', 'reports', 200],
-        ['plainAdmin', 'reports', 403],
-        ['plainAdmin', 'reportsCsv', 403],
-        ['pm', 'reports', 403],
-        ['om', 'reports', 403],
-        ['mm', 'reportsCsv', 403],
-        // settings.manage - Super Admin only
-        ['super', 'settings', 200],
-        ['admin', 'settings', 403],
-        ['plainAdmin', 'settings', 403],
-        ['sneaky', 'settings', 403],
-        ['pm', 'settings', 403],
-        ['rm', 'settings', 403],
-      ];
+    it('every administrator uses every module; store settings stay owner-only', async () => {
+      const matrix: Array<[string, keyof typeof routes, number]> = [];
+      for (const who of ['admin', 'pm', 'om', 'rm']) {
+        for (const route of Object.keys(routes) as (keyof typeof routes)[]) {
+          matrix.push([who, route, route === 'settings' ? 403 : 200]);
+        }
+      }
+      matrix.push(['super', 'settings', 200]);
       for (const [who, route, expected] of matrix) {
         expect([who, route, await status(route, who)]).toEqual([
           who,
@@ -387,7 +346,7 @@ describe('Step C store operations (maad_local_test)', () => {
           await send(
             'post',
             `/admin/inventory/${productId}/adjustments`,
-            'om',
+            'customer',
             {
               type: 'STOCK_IN',
               quantity: 1,
@@ -397,8 +356,11 @@ describe('Step C store operations (maad_local_test)', () => {
         ).status,
       ).toBe(403);
       expect(
-        (await send('patch', '/admin/categories/1', 'om', { description: 'x' }))
-          .status,
+        (
+          await send('patch', '/admin/categories/1', 'customer', {
+            description: 'x',
+          })
+        ).status,
       ).toBe(403);
       expect(await stockOf(productId)).toBe(10);
     });
@@ -765,12 +727,6 @@ describe('Step C store operations (maad_local_test)', () => {
           )
         ).status,
       ).toBe(403);
-      expect(
-        (await send('patch', `/products/${productId}`, 'om', edit())).status,
-      ).toBe(403);
-      expect(
-        (await send('patch', `/products/${productId}`, 'rm', edit())).status,
-      ).toBe(403);
     });
 
     it('accepts edits without stock and keeps the live stock', async () => {
@@ -1072,17 +1028,12 @@ describe('Step C store operations (maad_local_test)', () => {
           .units as number;
       expect(delta(dressUnits)).toBe(2);
 
-      // reports.view without finance.view: same counts, no money anywhere.
-      const limited = await get(RANGE, 'reportsOnly');
-      expect(limited.status).toBe(200);
-      expect(limited.body.finance).toBeNull();
-      expect(limited.body.orders.totalOrders).toBe(after.orders.totalOrders);
-      const text = JSON.stringify(limited.body);
-      expect(text).not.toMatch(
-        /orderValue|completedValue|salesValue|pendingCod|recordedPayments|averageOrderValue/,
-      );
-      // The admin role includes finance.view.
-      expect((await get(RANGE, 'admin')).body.finance).not.toBeNull();
+      // Every administrator sees revenue (finance.view is operational).
+      for (const who of ['admin', 'pm', 'om']) {
+        const view = (await get(RANGE, who)).body as Json;
+        expect([who, view.finance]).not.toEqual([who, null]);
+        expect(view.orders.totalOrders).toBe(after.orders.totalOrders);
+      }
     });
 
     it('validates ranges', async () => {
@@ -1129,12 +1080,6 @@ describe('Step C store operations (maad_local_test)', () => {
       }
       expect(products.text).toContain('Sales value (INR)');
 
-      const limited = await get(
-        `/admin/reports/export?dataset=summary&${q}`,
-        'reportsOnly',
-      );
-      expect(limited.status).toBe(200);
-      expect(limited.text).not.toMatch(/INR/);
       const full = await get(
         `/admin/reports/export?dataset=summary&${q}`,
         'rm',

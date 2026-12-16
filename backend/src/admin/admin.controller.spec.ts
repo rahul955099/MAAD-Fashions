@@ -60,7 +60,7 @@ describe('AdminController', () => {
       user: {
         sub: 9,
         email: 'pm@example.com',
-        role: 'PRODUCT_MANAGER',
+        role: 'ADMIN',
         permissions: ['dashboard.view', 'products.view'],
       },
     });
@@ -75,7 +75,7 @@ describe('AdminController', () => {
         user: {
           sub: 3,
           email: 'pm@example.com',
-          role: 'PRODUCT_MANAGER',
+          role: 'ADMIN',
           permissions: ['dashboard.view', 'products.view'],
         },
       },

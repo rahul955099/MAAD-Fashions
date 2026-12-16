@@ -31,17 +31,10 @@ export function invitationUrl(token: string, env = process.env) {
   return `${canonicalFrontendUrl(env)}/admin/accept-invitation#token=${token}`;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  ADMIN: 'Administrator',
-  PRODUCT_MANAGER: 'Product Manager',
-  ORDER_MANAGER: 'Order Manager',
-  CUSTOMER_SUPPORT: 'Customer Support',
-  MARKETING_MANAGER: 'Marketing Manager',
-  REPORTS_MANAGER: 'Reports Manager',
-};
-
 export function roleLabel(role: string) {
-  return ROLE_LABELS[role] ?? role;
+  if (role === 'SUPER_ADMIN') return 'Owner';
+  if (role === 'ADMIN') return 'Administrator';
+  return role;
 }
 
 /** Plain-text invitation e-mail. Contains the link, never a password. */

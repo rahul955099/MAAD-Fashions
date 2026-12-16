@@ -47,12 +47,12 @@ describe('invitation helpers', () => {
     const message = buildInvitationEmail({
       to: 'a@example.com',
       name: 'Ravi\r\nBcc: evil@example.com',
-      role: 'ORDER_MANAGER',
+      role: 'ADMIN',
       link: 'https://maadfashions.com/admin/accept-invitation#token=abc',
     });
     expect(message.to).toBe('a@example.com');
     expect(message.subject).not.toMatch(/[\r\n]/);
-    expect(message.text).toContain('Order Manager');
+    expect(message.text).toContain('Administrator');
     expect(message.text).toContain('72 hours');
     expect(message.text).toContain('#token=abc');
     expect(message.text).toContain('Hello Ravi Bcc: evil@example.com,');

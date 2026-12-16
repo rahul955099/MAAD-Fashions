@@ -28,8 +28,7 @@ function invitationRow(overrides: Row = {}): Row {
     id: 10,
     email: 'invitee@example.com',
     name: 'Invitee',
-    role: 'PRODUCT_MANAGER',
-    permissions: [],
+    role: 'ADMIN',
     status: 'PENDING',
     expiresAt: new Date(Date.now() + 72 * HOUR),
     deliveredByEmail: false,
@@ -117,30 +116,15 @@ describe('AdminInvitationService.invite', () => {
   const input = {
     name: 'Invitee',
     email: 'Invitee@Example.com ',
-    role: 'PRODUCT_MANAGER',
   };
 
-  it.each(['SUPER_ADMIN', 'CUSTOMER', 'OWNER'])(
-    'refuses to invite role %s',
-    async (role) => {
-      const { service, prisma } = setup();
-      await expect(
-        service.invite(OWNER_ID, { ...input, role }),
-      ).rejects.toThrow(ForbiddenException);
-      expect(prisma.adminInvitation.create).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(['admin.manage', 'system_settings.manage', 'audit.view', 'made.up'])(
-    'refuses to grant restricted permission %s',
-    async (permission) => {
-      const { service, prisma } = setup();
-      await expect(
-        service.invite(OWNER_ID, { ...input, permissions: [permission] }),
-      ).rejects.toThrow(ForbiddenException);
-      expect(prisma.adminInvitation.create).not.toHaveBeenCalled();
-    },
-  );
+  it('always invites an ADMIN with no per-person permissions', async () => {
+    const { service, prisma } = setup();
+    await service.invite(OWNER_ID, input);
+    const data = argOf(prisma.adminInvitation.create).data as Row;
+    expect(data.role).toBe('ADMIN');
+    expect(data).not.toHaveProperty('permissions');
+  });
 
   it.each([
     ['an ADMIN', { role: 'ADMIN', isActive: true }],
@@ -165,14 +149,14 @@ describe('AdminInvitationService.invite', () => {
     expect(data).toMatchObject({
       email: 'invitee@example.com',
       activeEmail: 'invitee@example.com',
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
       invitedById: OWNER_ID,
     });
   });
 
   it('refuses an email that already belongs to staff', async () => {
     const { service } = setup({
-      users: { 'invitee@example.com': { id: 3, role: 'ORDER_MANAGER' } },
+      users: { 'invitee@example.com': { id: 3, role: 'ADMIN' } },
     });
     await expect(service.invite(OWNER_ID, input)).rejects.toThrow(
       ConflictException,
@@ -516,7 +500,7 @@ describe('AdminInvitationService.preview / accept', () => {
     });
     expect(preview).toMatchObject({
       email: 'invitee@example.com',
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
       existingAccount: false,
     });
     expect(JSON.stringify(preview)).not.toMatch(/tokenHash|passwordHash/);
@@ -579,7 +563,7 @@ describe('AdminInvitationService.preview / accept', () => {
       .mockResolvedValueOnce([{ id: 10 }])
       .mockResolvedValueOnce([{ id: 3 }]);
     prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
-      invitationRow({ permissions: ['reports.view'], deliveredByEmail: true }),
+      invitationRow({ deliveredByEmail: true }),
     );
 
     const result = await service.accept(TOKEN, 'Password123');
@@ -588,8 +572,7 @@ describe('AdminInvitationService.preview / accept', () => {
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 3 },
       data: expect.objectContaining({
-        role: 'PRODUCT_MANAGER',
-        permissions: ['reports.view'],
+        role: 'ADMIN',
         passwordHash: '$2b$12$hashed-password',
         tokenVersion: { increment: 1 },
         resetPasswordToken: null,
@@ -612,7 +595,7 @@ describe('AdminInvitationService.preview / accept', () => {
     });
     expect(result).toMatchObject({
       email: 'invitee@example.com',
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
     });
     expect(JSON.stringify(result)).not.toMatch(/password/i);
   });
@@ -629,8 +612,7 @@ describe('AdminInvitationService.preview / accept', () => {
         name: 'Invitee',
         email: 'invitee@example.com',
         passwordHash: '$2b$12$hashed-password',
-        role: 'PRODUCT_MANAGER',
-        permissions: [],
+        role: 'ADMIN',
         isActive: true,
       },
       select: { id: true },
@@ -640,7 +622,7 @@ describe('AdminInvitationService.preview / accept', () => {
   it.each([
     [
       'already staff',
-      { id: 3, role: 'ORDER_MANAGER', isActive: true },
+      { id: 3, role: 'ADMIN', isActive: true },
       ConflictException,
     ],
     [
@@ -661,25 +643,22 @@ describe('AdminInvitationService.preview / accept', () => {
     expect(prisma.adminInvitation.update).not.toHaveBeenCalled();
   });
 
-  it('re-checks the stored grant (a tampered row cannot create a Super Admin)', async () => {
-    const { service, prisma } = setup();
-    // The grant is checked before the user row is even looked up.
-    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10 }]);
-    prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
-      invitationRow({ role: 'SUPER_ADMIN' }),
-    );
-    await expect(service.accept(TOKEN, 'Password123')).rejects.toThrow(
-      ForbiddenException,
-    );
-    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10 }]);
-    prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
-      invitationRow({ permissions: ['admin.manage'] }),
-    );
-    await expect(service.accept(TOKEN, 'Password123')).rejects.toThrow(
-      ForbiddenException,
-    );
-    expect(prisma.user.create).not.toHaveBeenCalled();
-  });
+  it.each(['SUPER_ADMIN', 'CUSTOMER', 'PRODUCT_MANAGER'])(
+    'refuses a tampered invitation row with role %s (only ADMIN is ever granted)',
+    async (role) => {
+      const { service, prisma } = setup();
+      // The role is checked before the user row is even looked up.
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 10 }]);
+      prisma.adminInvitation.findUniqueOrThrow.mockResolvedValue(
+        invitationRow({ role }),
+      );
+      await expect(service.accept(TOKEN, 'Password123')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('maps a concurrent unique conflict to a safe error', async () => {
     const { service, prisma } = setup();

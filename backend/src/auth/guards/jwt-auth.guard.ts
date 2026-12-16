@@ -88,7 +88,6 @@ export class JwtAuthGuard implements CanActivate {
         role: true,
         isActive: true,
         tokenVersion: true,
-        permissions: true,
       },
     });
 
@@ -105,7 +104,7 @@ export class JwtAuthGuard implements CanActivate {
       sub: user.id,
       email: user.email,
       role: user.role,
-      permissions: effectivePermissions(user.role, user.permissions ?? []),
+      permissions: effectivePermissions(user.role),
     };
     return true;
   }

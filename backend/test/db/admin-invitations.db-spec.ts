@@ -17,6 +17,7 @@ import {
   type MailMessage,
   type MailProviderName,
 } from '../../src/mail/mail.service';
+import { OPERATIONAL_PERMISSIONS } from '../../src/auth/permissions';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { setUpSuperAdmin } from './super-admin-setup.helper';
 
@@ -186,7 +187,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const response = await invite({
       name: 'Cust Manager',
       email: mail('cust').toUpperCase(),
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
     });
     expect(response.status).toBe(201);
     const body = response.body as InviteResponse;
@@ -217,7 +218,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const duplicate = await invite({
       name: 'Again',
       email: mail('cust'),
-      role: 'ORDER_MANAGER',
+      role: 'ADMIN',
     });
     expect(duplicate.status).toBe(409);
   });
@@ -298,7 +299,7 @@ describe('Admin invitations (maad_local_test)', () => {
     expect(preview.status).toBe(200);
     expect(preview.body).toMatchObject({
       email: mail('cust'),
-      role: 'PRODUCT_MANAGER',
+      role: 'ADMIN',
       existingAccount: true,
     });
     expect(JSON.stringify(preview.body)).not.toMatch(/tokenHash|passwordHash/);
@@ -331,7 +332,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const user = await prisma.user.findUniqueOrThrow({
       where: { email: mail('cust') },
     });
-    expect(user.role).toBe('PRODUCT_MANAGER');
+    expect(user.role).toBe('ADMIN');
     const invitation = await prisma.adminInvitation.findUniqueOrThrow({
       where: { id: customerInviteId },
     });
@@ -364,7 +365,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const response = await invite({
       name: 'Later Customer',
       email: mail('later'),
-      role: 'ORDER_MANAGER',
+      role: 'ADMIN',
     });
     expect(response.status).toBe(201);
     const body = response.body as InviteResponse;
@@ -415,12 +416,10 @@ describe('Admin invitations (maad_local_test)', () => {
     expect(invitation.acceptedUserId).toBeNull();
   });
 
-  it('6. a new person gets an account only on acceptance, with the invited permissions', async () => {
+  it('6. a new person gets an account only on acceptance, as a full ADMIN', async () => {
     const response = await invite({
       name: 'New Marketer',
       email: mail('mkt'),
-      role: 'MARKETING_MANAGER',
-      permissions: ['reports.view'],
     });
     expect(response.status).toBe(201);
     expect(await prisma.user.count({ where: { email: mail('mkt') } })).toBe(0);
@@ -438,23 +437,24 @@ describe('Admin invitations (maad_local_test)', () => {
     const login = await adminLogin(mail('mkt'), passwords.mkt);
     tokens.mkt = (login.body as { accessToken: string }).accessToken;
     const me = await request(server).get('/auth/me').set(auth('mkt'));
-    expect((me.body as { role: string }).role).toBe('MARKETING_MANAGER');
-    expect((me.body as { permissions: string[] }).permissions).toEqual(
-      expect.arrayContaining(['content.manage', 'reports.view']),
-    );
+    expect((me.body as { role: string }).role).toBe('ADMIN');
     expect(
-      (await request(server).get('/carousel/admin').set(auth('mkt'))).status,
-    ).toBe(200);
-    expect((await request(server).get('/orders').set(auth('mkt'))).status).toBe(
-      403,
-    );
+      [...(me.body as { permissions: string[] }).permissions].sort(),
+    ).toEqual([...OPERATIONAL_PERMISSIONS].sort());
+    for (const url of ['/carousel/admin', '/orders', '/customers']) {
+      const status = (await request(server).get(url).set(auth('mkt'))).status;
+      expect([url, status]).toEqual([url, 200]);
+    }
+    expect(
+      (await request(server).get('/admin/team').set(auth('mkt'))).status,
+    ).toBe(403);
   });
 
   it('7. revoked invitations cannot be accepted', async () => {
     const response = await invite({
       name: 'Revoked',
       email: mail('rev'),
-      role: 'ORDER_MANAGER',
+      role: 'ADMIN',
     });
     const body = response.body as InviteResponse;
     const token = tokenFrom(body.setupUrl!);
@@ -485,7 +485,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const response = await invite({
       name: 'Late',
       email: mail('late'),
-      role: 'CUSTOMER_SUPPORT',
+      role: 'ADMIN',
     });
     const body = response.body as InviteResponse;
     const token = tokenFrom(body.setupUrl!);
@@ -511,7 +511,7 @@ describe('Admin invitations (maad_local_test)', () => {
     const fresh = await invite({
       name: 'Late',
       email: mail('late'),
-      role: 'CUSTOMER_SUPPORT',
+      role: 'ADMIN',
     });
     expect(fresh.status).toBe(201);
     const old = await prisma.adminInvitation.findUniqueOrThrow({
@@ -520,16 +520,12 @@ describe('Admin invitations (maad_local_test)', () => {
     expect(old.status).toBe('EXPIRED');
   });
 
-  it('9. SUPER_ADMIN and restricted permissions can never be invited', async () => {
-    expect(
-      (await invite({ name: 'x', email: mail('sa'), role: 'SUPER_ADMIN' }))
-        .status,
-    ).toBe(400);
-    for (const permission of [
-      'admin.manage',
-      'system_settings.manage',
-      'audit.view',
-    ]) {
+  it('9. only ADMIN can be invited: no owner, retired role or permissions', async () => {
+    for (const role of ['SUPER_ADMIN', 'CUSTOMER', 'MARKETING_MANAGER']) {
+      const result = await invite({ name: 'x', email: mail('sa'), role });
+      expect([role, result.status]).toEqual([role, 400]);
+    }
+    for (const permission of ['admin.manage', 'reports.view']) {
       const result = await invite({
         name: 'x',
         email: mail(`perm-${permission.split('.')[0]}`),
@@ -552,6 +548,20 @@ describe('Admin invitations (maad_local_test)', () => {
           name: 'x',
           role: 'SUPER_ADMIN',
           tokenHash: 'a'.repeat(64),
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      }),
+    ).rejects.toThrow();
+    // ... and stores no per-person permissions.
+    await expect(
+      prisma.adminInvitation.create({
+        data: {
+          email: mail('perm-db'),
+          activeEmail: mail('perm-db'),
+          name: 'x',
+          role: 'ADMIN',
+          permissions: ['reports.view'],
+          tokenHash: 'b'.repeat(64),
           expiresAt: new Date(Date.now() + 60_000),
         },
       }),
@@ -594,14 +604,15 @@ describe('Admin invitations (maad_local_test)', () => {
           .set(auth(who)),
         request(server).post(`/admin/team/${superId}/suspend`).set(auth(who)),
         request(server).delete(`/admin/team/${superId}`).set(auth(who)),
+        request(server).delete(`/admin/team/${pmId}`).set(auth(who)),
         request(server)
-          .patch(`/admin/team/${superId}`)
+          .post('/admin/team/transfer-ownership')
           .set(auth(who))
-          .send({ role: 'ADMIN' }),
-        request(server)
-          .patch(`/admin/team/${pmId}`)
-          .set(auth(who))
-          .send({ permissions: ['admin.manage'] }),
+          .send({
+            newOwnerId: pmId,
+            currentPassword: 'Anything-1',
+            confirmation: 'TRANSFER OWNERSHIP',
+          }),
       ];
       for (const response of await Promise.all(calls)) {
         expect([who, response.status]).toEqual([who, 403]);
@@ -662,7 +673,7 @@ describe('Admin invitations (maad_local_test)', () => {
     expect(reactivate.status).toBe(201);
   });
 
-  it('12b. an invited ADMIN gets only the dashboard until the owner grants more', async () => {
+  it('12b. an e-mailed invitation creates a full ADMIN without owner powers', async () => {
     // Full owner flow with mocked e-mail delivery (nothing leaves the process).
     fakeMail.use('resend', true);
     const response = await invite({
@@ -693,13 +704,13 @@ describe('Admin invitations (maad_local_test)', () => {
 
     const me = await request(server).get('/auth/me').set(auth('admin'));
     expect((me.body as { role: string }).role).toBe('ADMIN');
-    expect((me.body as { permissions: string[] }).permissions).toEqual([
-      'dashboard.view',
-    ]);
+    expect(
+      [...(me.body as { permissions: string[] }).permissions].sort(),
+    ).toEqual([...OPERATIONAL_PERMISSIONS].sort());
 
     const get = (url: string) => request(server).get(url).set(auth('admin'));
-    expect((await get('/admin/dashboard')).status).toBe(200);
-    const unassigned = [
+    for (const url of [
+      '/admin/dashboard',
       '/orders',
       '/custom-orders',
       '/customers',
@@ -709,54 +720,17 @@ describe('Admin invitations (maad_local_test)', () => {
       '/admin/reports/overview',
       '/carousel/admin',
       '/contact',
-      // Owner-only, never grantable.
+    ]) {
+      expect([url, (await get(url)).status]).toEqual([url, 200]);
+    }
+    for (const url of [
       '/admin/team',
       '/admin/team/invitations',
       '/admin/settings',
       '/admin/audit-logs',
       '/admin/login-history',
-    ];
-    for (const url of unassigned) {
-      expect([url, (await get(url)).status]).toEqual([url, 403]);
-    }
-
-    // The owner grants one module explicitly: only that one opens.
-    const adminId = (
-      await prisma.user.findUniqueOrThrow({ where: { email: mail('admin') } })
-    ).id;
-    const grant = await request(server)
-      .patch(`/admin/team/${adminId}`)
-      .set(auth('super'))
-      .send({ permissions: ['orders.view'] });
-    expect(grant.status).toBe(200);
-    // A permission change ends existing sessions; sign in again.
-    expect((await get('/orders')).status).toBe(401);
-    tokens.admin = (
-      (await adminLogin(mail('admin'), passwords.admin)).body as {
-        accessToken: string;
-      }
-    ).accessToken;
-    expect((await get('/orders')).status).toBe(200);
-    for (const url of ['/customers', '/products/admin', '/admin/settings']) {
-      expect([url, (await get(url)).status]).toEqual([url, 403]);
-    }
-    // Owner-only permissions cannot be granted to an ADMIN.
-    const restricted = await request(server)
-      .patch(`/admin/team/${adminId}`)
-      .set(auth('super'))
-      .send({ permissions: ['orders.view', 'admin.manage'] });
-    expect(restricted.status).toBe(400);
-    expect((await get('/admin/team')).status).toBe(403);
-
-    // The Super Admin keeps full access.
-    for (const url of [
-      '/orders',
-      '/customers',
-      '/admin/settings',
-      '/admin/team',
     ]) {
-      const status = (await request(server).get(url).set(auth('super'))).status;
-      expect([url, status]).toEqual([url, 200]);
+      expect([url, (await get(url)).status]).toEqual([url, 403]);
     }
   });
 

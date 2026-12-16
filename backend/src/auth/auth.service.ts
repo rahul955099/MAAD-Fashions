@@ -162,7 +162,7 @@ export class AuthService {
         email: user.email,
         phone: user.phone,
         role: user.role,
-        permissions: effectivePermissions(user.role, user.permissions ?? []),
+        permissions: effectivePermissions(user.role),
       },
     };
   }
@@ -199,7 +199,6 @@ export class AuthService {
         email: true,
         phone: true,
         role: true,
-        permissions: true,
         isActive: true,
         lastLoginAt: true,
         createdAt: true,
@@ -212,7 +211,7 @@ export class AuthService {
 
     return {
       ...user,
-      permissions: effectivePermissions(user.role, user.permissions ?? []),
+      permissions: effectivePermissions(user.role),
     };
   }
 

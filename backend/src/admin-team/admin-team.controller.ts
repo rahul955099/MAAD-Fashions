@@ -6,7 +6,6 @@ import {
   HttpCode,
   Param,
   ParseIntPipe,
-  Patch,
   Post,
   Query,
   Req,
@@ -28,7 +27,7 @@ import {
   AcceptInvitationDto,
   InvitationTokenDto,
   InviteTeamMemberDto,
-  UpdateTeamMemberDto,
+  TransferOwnershipDto,
 } from './admin-team.dto';
 import { AdminInvitationService } from './admin-invitation.service';
 import { AdminTeamService } from './admin-team.service';
@@ -61,7 +60,7 @@ export class InvitationAcceptanceController {
   }
 }
 
-// admin.manage is held only by SUPER_ADMIN and can never be granted.
+// Owner only: admin.manage is held by SUPER_ADMIN and by no ADMIN.
 @Controller('admin/team')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
@@ -71,11 +70,6 @@ export class AdminTeamController {
     private readonly team: AdminTeamService,
     private readonly invitations: AdminInvitationService,
   ) {}
-
-  @Get('meta')
-  meta() {
-    return this.team.meta();
-  }
 
   @Get()
   list() {
@@ -119,13 +113,15 @@ export class AdminTeamController {
     return this.team.reissueInvite(req.user.sub, id, req.ip);
   }
 
-  @Patch(':id')
-  update(
+  // Re-authenticated with the owner's password; rate limited.
+  @Post('transfer-ownership')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  transferOwnership(
     @Req() req: StaffRequest,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateTeamMemberDto,
+    @Body() dto: TransferOwnershipDto,
   ) {
-    return this.team.update(req.user.sub, id, dto, req.ip);
+    return this.team.transferOwnership(req.user.sub, dto, req.ip);
   }
 
   @Post(':id/suspend')
@@ -142,14 +138,9 @@ export class AdminTeamController {
   remove(@Req() req: StaffRequest, @Param('id', ParseIntPipe) id: number) {
     return this.team.removeAccess(req.user.sub, id, req.ip);
   }
-
-  @Get(':id/activity')
-  activity(@Param('id', ParseIntPipe) id: number) {
-    return this.team.activity(id);
-  }
 }
 
-// Full audit log: Super Admin only (AUDIT_VIEW cannot be granted).
+// Full audit log: owner only.
 @Controller('admin/audit-logs')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
@@ -187,7 +178,7 @@ export class AuditLogController {
   }
 }
 
-// Login history (staff and customers): Super Admin only, read-only.
+// Login history (staff and customers): owner only, read-only.
 @Controller('admin/login-history')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')

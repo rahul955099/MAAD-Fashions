@@ -9,14 +9,7 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { AuditService } from '../audit/audit.service';
-import {
-  currentGrantedPermissions,
-  ASSIGNABLE_TEAM_ROLES,
-  effectivePermissions,
-  isStaffRole,
-  normalizeGrantedPermissions,
-  type StaffRole,
-} from '../auth/permissions';
+import { effectivePermissions, isStaffRole } from '../auth/permissions';
 import { generateSetupToken, hashSetupToken } from '../auth/setup-token';
 import { undeliveredLinksAllowed } from '../auth/link-delivery';
 import { MailService } from '../mail/mail.service';
@@ -35,7 +28,6 @@ const INVITATION_SELECT = {
   email: true,
   name: true,
   role: true,
-  permissions: true,
   status: true,
   expiresAt: true,
   deliveredByEmail: true,
@@ -54,7 +46,6 @@ type InvitationRow = {
   email: string;
   name: string;
   role: string;
-  permissions: string[];
   status: string;
   expiresAt: Date;
   deliveredByEmail: boolean;
@@ -78,7 +69,6 @@ function presentInvitation(row: InvitationRow, now = new Date()) {
     email: row.email,
     name: row.name,
     role: row.role,
-    permissions: currentGrantedPermissions(row.permissions),
     expiresAt: row.expiresAt,
     deliveredByEmail: row.deliveredByEmail,
     sendCount: row.sendCount,
@@ -90,7 +80,7 @@ function presentInvitation(row: InvitationRow, now = new Date()) {
     invitedBy: row.invitedBy ?? null,
     acceptedUser: row.acceptedUser ?? null,
     status: effectiveInvitationStatus(row, now),
-    effectivePermissions: effectivePermissions(row.role, row.permissions),
+    effectivePermissions: effectivePermissions(row.role),
     resendsLeft: Math.max(0, MAX_INVITATION_SENDS - row.sendCount),
   };
 }
@@ -176,14 +166,13 @@ export class AdminInvitationService {
     input: {
       name: string;
       email: string;
-      role: string;
-      permissions?: string[];
     },
     ipAddress?: string,
   ) {
     await this.assertOwner(actorId);
-    const role = this.assertAssignableRole(input.role);
-    const permissions = this.normalizePermissions(input.permissions);
+    // Every invited team member becomes an ADMIN; the owner role can never
+    // be invited (ownership changes only through a transfer).
+    const role = 'ADMIN' as const;
     const email = input.email.trim().toLowerCase();
     const name = input.name.trim();
 
@@ -213,8 +202,7 @@ export class AdminInvitationService {
             email,
             activeEmail: email,
             name,
-            role: role,
-            permissions,
+            role,
             tokenHash: setup.tokenHash,
             expiresAt: setup.expiresAt,
             invitedById: actorId,
@@ -235,7 +223,7 @@ export class AdminInvitationService {
       action: 'INVITATION_CREATED',
       targetType: 'AdminInvitation',
       targetId: invitation.id,
-      details: { email, role, permissions },
+      details: { email, role },
       ipAddress,
     });
 
@@ -442,10 +430,7 @@ export class AdminInvitationService {
       email: invitation.email,
       name: invitation.name,
       role: invitation.role,
-      permissions: effectivePermissions(
-        invitation.role,
-        invitation.permissions,
-      ),
+      permissions: effectivePermissions(invitation.role),
       expiresAt: invitation.expiresAt,
       existingAccount: Boolean(account),
     };
@@ -480,9 +465,11 @@ export class AdminInvitationService {
         });
         this.assertUsable(invitation);
 
-        // Re-check the stored grant at acceptance time (defence in depth).
-        const role = this.assertAssignableRole(invitation.role);
-        const permissions = this.normalizePermissions(invitation.permissions);
+        // Defence in depth: an invitation only ever grants ADMIN.
+        if (invitation.role !== 'ADMIN') {
+          throw new ForbiddenException('This invitation is no longer valid.');
+        }
+        const role = 'ADMIN' as const;
 
         const lockedUser = await tx.$queryRaw<{ id: number }[]>`
           SELECT id FROM "User" WHERE email = ${invitation.email} FOR UPDATE`;
@@ -511,8 +498,7 @@ export class AdminInvitationService {
           await tx.user.update({
             where: { id: user.id },
             data: {
-              role: role,
-              permissions,
+              role,
               passwordHash,
               // Ends every existing session of the customer account.
               tokenVersion: { increment: 1 },
@@ -533,8 +519,7 @@ export class AdminInvitationService {
               name: invitation.name,
               email: invitation.email,
               passwordHash,
-              role: role,
-              permissions,
+              role,
               isActive: true,
             },
             select: { id: true },
@@ -709,21 +694,6 @@ export class AdminInvitationService {
       throw new ForbiddenException(
         'Only the store owner can manage invitations.',
       );
-    }
-  }
-
-  private assertAssignableRole(role: string): StaffRole {
-    if (!(ASSIGNABLE_TEAM_ROLES as readonly string[]).includes(role)) {
-      throw new ForbiddenException('This role cannot be assigned.');
-    }
-    return role as StaffRole;
-  }
-
-  private normalizePermissions(values?: string[]) {
-    try {
-      return normalizeGrantedPermissions(values ?? []);
-    } catch (error) {
-      throw new ForbiddenException((error as Error).message);
     }
   }
 }

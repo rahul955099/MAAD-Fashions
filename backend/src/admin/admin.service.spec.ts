@@ -38,11 +38,21 @@ describe('AdminService', () => {
     });
   });
 
-  it.each(['SUPER_ADMIN', 'PRODUCT_MANAGER', 'CUSTOMER_SUPPORT'])(
+  it.each(['SUPER_ADMIN', 'ADMIN'])(
     'accepts the %s team role',
     async (role) => {
       prisma.user.findUnique.mockResolvedValue({ name: 'Team', role });
       await expect(service.getAdminName(8)).resolves.toBe('Team');
+    },
+  );
+
+  it.each(['PRODUCT_MANAGER', 'CUSTOMER_SUPPORT', 'CUSTOMER'])(
+    'rejects the retired or non-staff role %s',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({ name: 'Old', role });
+      await expect(service.getAdminName(8)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
     },
   );
 

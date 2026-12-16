@@ -13,17 +13,16 @@ import {
 import { isStaffRole } from '../permissions';
 
 // A staff route that declares no specific permission is open only to the
-// Super Admin (safe by default: ADMIN holds only explicitly granted
-// permissions, like every other team role).
+// owner (safe by default: a new route is never silently opened to ADMIN).
 const FULL_ADMIN_ROLES = new Set(['SUPER_ADMIN']);
 
 /**
  * @Roles('ADMIN')         -> any active staff member, subject to permissions
- * @Roles('SUPER_ADMIN')   -> the Super Admin only
+ * @Roles('SUPER_ADMIN')   -> the owner only
  * @RequirePermissions(..) -> the staff member must hold every permission
  *
- * A staff route without @RequirePermissions is limited to SUPER_ADMIN,
- * so newly added endpoints are never silently opened to narrower roles.
+ * Every ADMIN holds all operational permissions; the owner-only ones
+ * (team, ownership, store settings, audit history) belong to SUPER_ADMIN.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {

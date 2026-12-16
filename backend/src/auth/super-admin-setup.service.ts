@@ -158,7 +158,6 @@ export class SuperAdminSetupService {
             name: 'MAAD Super Admin',
             email: setup.email,
             role: 'SUPER_ADMIN',
-            permissions: [],
             isActive: true,
             passwordHash,
           },
@@ -191,7 +190,6 @@ export class SuperAdminSetupService {
           data: {
             ...credentials,
             role: 'SUPER_ADMIN',
-            permissions: [],
           },
         });
         userId = existing.id;
@@ -360,7 +358,6 @@ export class SuperAdminSetupService {
         where: { id: user.id },
         data: {
           role: 'SUPER_ADMIN',
-          permissions: [],
           passwordHash,
           // Every earlier session (including this one) ends.
           tokenVersion: { increment: 1 },

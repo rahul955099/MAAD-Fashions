@@ -140,7 +140,6 @@ describe('SuperAdminSetupService', () => {
       where: { id: 3 },
       data: expect.objectContaining({
         role: 'SUPER_ADMIN',
-        permissions: [],
         passwordHash: '$2b$12$hashed-password',
         tokenVersion: { increment: 1 },
       }) as unknown,

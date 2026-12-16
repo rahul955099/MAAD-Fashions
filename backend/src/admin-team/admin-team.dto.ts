@@ -1,20 +1,17 @@
 import { Transform } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  IsArray,
+  Equals,
   IsEmail,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
-import {
-  ASSIGNABLE_TEAM_ROLES,
-  GRANTABLE_PERMISSIONS,
-} from '../auth/permissions';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -33,15 +30,11 @@ export class InviteTeamMemberDto {
   @MaxLength(254)
   email: string;
 
-  // SUPER_ADMIN is deliberately not assignable.
-  @IsIn(ASSIGNABLE_TEAM_ROLES)
-  role: string;
-
+  // Optional: every invited member becomes ADMIN. The owner role can never
+  // be invited; it only changes hands through an ownership transfer.
   @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @IsIn(GRANTABLE_PERMISSIONS, { each: true })
-  permissions?: string[];
+  @IsIn(['ADMIN'])
+  role?: string;
 }
 
 /** One-time invitation token (32 random bytes, base64url). */
@@ -64,14 +57,22 @@ export class AcceptInvitationDto extends InvitationTokenDto {
   password: string;
 }
 
-export class UpdateTeamMemberDto {
-  @IsOptional()
-  @IsIn(ASSIGNABLE_TEAM_ROLES)
-  role?: string;
+/** Phrase the owner must type to confirm an ownership transfer. */
+export const TRANSFER_CONFIRMATION = 'TRANSFER OWNERSHIP';
 
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @IsIn(GRANTABLE_PERMISSIONS, { each: true })
-  permissions?: string[];
+export class TransferOwnershipDto {
+  @IsInt()
+  @Min(1)
+  newOwnerId: number;
+
+  // Re-authentication: the current owner's password, checked on the server.
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(72)
+  currentPassword: string;
+
+  @Equals(TRANSFER_CONFIRMATION, {
+    message: `Type ${TRANSFER_CONFIRMATION} to confirm the transfer.`,
+  })
+  confirmation: string;
 }

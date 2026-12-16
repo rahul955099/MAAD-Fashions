@@ -128,7 +128,6 @@ describe('SuperAdminSetupService: existing-account claim', () => {
     expect(update.where).toEqual({ id: USER_ID });
     expect(update.data).toMatchObject({
       role: 'SUPER_ADMIN',
-      permissions: [],
       passwordHash: '$2b$12$new-password-hash',
       tokenVersion: { increment: 1 },
       passwordResetTokenHash: null,

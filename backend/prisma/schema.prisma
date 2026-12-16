@@ -9,16 +9,13 @@ datasource db {
 
 enum UserRole {
   CUSTOMER
-  // Full store administrator (existing accounts). Cannot manage the team,
-  // global settings or the full audit log.
+  // Administrator: every store operation. Any number of accounts. Cannot
+  // manage the team, transfer ownership, change store settings or read the
+  // audit history.
   ADMIN
-  // Exactly one account (enforced by a database trigger). Full control.
+  // The store owner: exactly one account (unique index + triggers). Full
+  // control. Changes hands only through an ownership transfer.
   SUPER_ADMIN
-  PRODUCT_MANAGER
-  ORDER_MANAGER
-  CUSTOMER_SUPPORT
-  MARKETING_MANAGER
-  REPORTS_MANAGER
 }
 
 enum OrderStatus {
@@ -85,7 +82,9 @@ model User {
 
   // Suspended accounts cannot log in and their existing tokens stop working.
   isActive     Boolean   @default(true)
-  // Extra permissions granted to a team member on top of their role.
+  // Retired: per-person permission grants no longer exist (every ADMIN has
+  // the same access). Kept so old values stay in backups; a database check
+  // keeps it empty. Not read by the application.
   permissions  String[]  @default([])
   // Incremented to invalidate every token issued before the change.
   tokenVersion Int       @default(0)
@@ -403,11 +402,11 @@ enum AdminInvitationStatus {
   EXPIRED
 }
 
-// Staff invitations sent by the Super Admin. No account and no staff access
-// exist until the invitee accepts with the one-time link (only the SHA-256
-// hash of the token is stored). Database checks: SUPER_ADMIN and CUSTOMER can
-// never be invited, and at most one PENDING invitation exists per email
-// ("activeEmail" is unique, set only while PENDING).
+// Staff invitations sent by the owner. No account and no staff access exist
+// until the invitee accepts with the one-time link (only the SHA-256 hash of
+// the token is stored). Database checks: only ADMIN can be invited, and at
+// most one PENDING invitation exists per email ("activeEmail" is unique, set
+// only while PENDING).
 model AdminInvitation {
   id Int @id @default(autoincrement())
 
@@ -417,7 +416,7 @@ model AdminInvitation {
   activeEmail String?  @unique
   name        String
   role        UserRole
-  // Extra permissions on top of the role (grantable ones only).
+  // Retired (see User.permissions); always empty.
   permissions String[] @default([])
 
   tokenHash String                @unique
