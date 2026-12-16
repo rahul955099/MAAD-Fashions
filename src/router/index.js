@@ -31,7 +31,6 @@ import ProductDetails from "../components/ProductDetails.vue";
 
 /* ADMIN (loaded on demand so customers never download admin code) */
 
-import Admin from "../pages/Admin.vue";
 const SetupAccount = () => import("../pages/Admin/SetupAccount.vue");
 const AcceptInvitation = () => import("../pages/Admin/AcceptInvitation.vue");
 const SuperAdminSetup = () => import("../pages/Admin/SuperAdminSetup.vue");
@@ -53,7 +52,7 @@ const Inventory = () => import("../pages/Admin/Inventory.vue");
 const Categories = () => import("../pages/Admin/Categories.vue");
 const Reports = () => import("../pages/Admin/Reports.vue");
 const StoreSettings = () => import("../pages/Admin/StoreSettings.vue");
-import { authorizeRoute } from "../services/auth.js";
+import { adminEntry, authorizeRoute } from "../services/auth.js";
 import { createCustomerOrdersRoute } from "./customerOrdersRoute.js";
 import { PERMISSIONS as P } from "../admin/access.js";
 
@@ -202,12 +201,16 @@ const router = createRouter({
 
     ...createPolicyRoutes(PolicyPage),
 
-    /* ADMIN LOGIN & ACCOUNT SETUP (public) */
+    /* ADMIN ENTRY & ACCOUNT SETUP (public) */
 
     {
+      // Front door of the admin area. There is no separate admin login:
+      // signed-in staff go to their first allowed page, everyone else to the
+      // shared sign-in page (/login), which routes by the server's role.
       path: "/admin",
       name: "AdminLogin",
-      component: Admin,
+      component: Login,
+      beforeEnter: (to) => adminEntry(to),
     },
     {
       path: "/admin/setup-account",

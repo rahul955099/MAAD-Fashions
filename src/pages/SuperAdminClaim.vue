@@ -9,15 +9,20 @@
       <!-- DONE -->
       <div v-if="done" class="mt-5" role="status">
         <p class="rounded-xl bg-[#eef8f0] px-4 py-3 text-sm text-[#256b3a]">{{ done }}</p>
-        <p class="mt-3 text-xs text-[#806d6d]" aria-live="polite">
-          Taking you to admin sign in in {{ redirectIn }} second{{ redirectIn === 1 ? "" : "s" }}…
+        <p v-if="signingIn" class="mt-3 text-xs text-[#806d6d]" aria-live="polite">
+          Signing you in to the admin panel…
         </p>
-        <RouterLink
-          to="/admin"
-          class="mt-5 block rounded-full bg-[#9b4056] py-3 text-center text-sm font-semibold text-white hover:bg-[#84354a]"
-        >
-          Go to admin sign in
-        </RouterLink>
+        <template v-else>
+          <p class="mt-3 text-xs text-[#806d6d]" aria-live="polite">
+            Taking you to the admin panel in {{ redirectIn }} second{{ redirectIn === 1 ? "" : "s" }}…
+          </p>
+          <RouterLink
+            to="/admin"
+            class="mt-5 block rounded-full bg-[#9b4056] py-3 text-center text-sm font-semibold text-white hover:bg-[#84354a]"
+          >
+            Go to the admin panel
+          </RouterLink>
+        </template>
       </div>
 
       <!-- CHECKING -->
@@ -120,6 +125,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ApiError } from "../services/api.js";
 import { accountService } from "../services/account.js";
+import { authService, postLoginPath } from "../services/auth.js";
 import { formatDateTime } from "../admin/format.js";
 
 const claim = ref(null);
@@ -133,6 +139,7 @@ const show = ref(false);
 const busy = ref(false);
 const error = ref("");
 const done = ref("");
+const signingIn = ref(false);
 
 const REDIRECT_SECONDS = 4;
 const router = useRouter();
@@ -175,6 +182,9 @@ onMounted(async () => {
 async function submit() {
   error.value = "";
   busy.value = true;
+  // Kept only for the automatic sign-in right after a successful claim.
+  const claimEmail = claim.value?.email ?? "";
+  const chosenPassword = newPassword.value;
   try {
     const result = await accountService.claimSuperAdmin({
       currentPassword: currentPassword.value,
@@ -186,7 +196,21 @@ async function submit() {
       result?.message ||
       "Your account is now the Super Admin account. Sign in to the admin panel with your new password.";
     claim.value = null;
-    startRedirect();
+    // The server ended every old session (including the customer one). Sign
+    // in again with the new password through the normal login, so the new
+    // session and its role come from the server; then open the admin panel.
+    signingIn.value = true;
+    try {
+      const { user } = await authService.signIn(
+        { email: result?.email || claimEmail, password: chosenPassword },
+        true,
+      );
+      await router.replace(postLoginPath(user));
+    } catch {
+      // Not fatal: the claim is complete. /admin leads to the sign-in page.
+      signingIn.value = false;
+      startRedirect();
+    }
   } catch (err) {
     error.value = messageOf(err, "Could not complete the claim.");
     // A wrong current password cancels the claim on the server.

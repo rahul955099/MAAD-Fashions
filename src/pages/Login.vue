@@ -148,6 +148,15 @@
             </div>
 
             <div
+              v-if="route.query.expired === '1'"
+              class="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 sm:text-sm"
+              role="status"
+            >
+              Your session ended (it expired or your access changed). Please
+              sign in again.
+            </div>
+
+            <div
               v-if="route.query.authUnavailable === '1'"
               class="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 sm:text-sm"
             >
@@ -533,7 +542,7 @@
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, ApiNetworkError } from "../services/api.js";
-import { authService } from "../services/auth.js";
+import { authService, postLoginPath } from "../services/auth.js";
 
 const router = useRouter();
 const route = useRoute();
@@ -576,7 +585,7 @@ const getErrorMessage = (error, fallback) => {
   return error?.message || fallback;
 };
 
-/* CUSTOMER LOGIN */
+/* SIGN IN (every role: the server decides where the account belongs) */
 
 const login = async () => {
   errorMessage.value = "";
@@ -590,7 +599,7 @@ const login = async () => {
   loading.value = true;
 
   try {
-    await authService.loginCustomer(
+    const { context, user } = await authService.signIn(
       {
         email: loginForm.value.email,
         password: loginForm.value.password,
@@ -598,7 +607,8 @@ const login = async () => {
       rememberMe.value,
     );
 
-    successMessage.value = "Login successful!";
+    successMessage.value =
+      context === "admin" ? "Login successful! Opening your dashboard..." : "Login successful!";
 
     loginForm.value = {
       email: "",
@@ -610,10 +620,7 @@ const login = async () => {
       typeof route.query.redirect === "string"
         ? route.query.redirect
         : storedRedirect;
-    const redirectPath =
-      requestedRedirect?.startsWith("/") && !requestedRedirect.startsWith("//")
-        ? requestedRedirect
-        : "/";
+    const redirectPath = postLoginPath(user, requestedRedirect);
 
     localStorage.removeItem("redirectAfterLogin");
 

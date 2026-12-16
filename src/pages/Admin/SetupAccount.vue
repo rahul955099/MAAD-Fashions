@@ -14,7 +14,7 @@
             to="/admin"
             class="mt-5 inline-block rounded-full bg-[#9b4056] px-6 py-3 text-sm font-semibold text-white hover:bg-[#84354a]"
           >
-            Go to admin sign in
+            Go to sign in
           </RouterLink>
         </div>
 

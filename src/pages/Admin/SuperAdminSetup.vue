@@ -12,13 +12,13 @@
         <div v-if="done" class="text-center">
           <p class="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700" role="status">{{ done }}</p>
           <p class="mt-3 text-xs text-[#806d6d]" aria-live="polite">
-            Taking you to admin sign in in {{ redirectIn }} second{{ redirectIn === 1 ? "" : "s" }}…
+            Taking you to sign in in {{ redirectIn }} second{{ redirectIn === 1 ? "" : "s" }}…
           </p>
           <RouterLink
             to="/admin"
             class="mt-5 inline-block rounded-full bg-[#9b4056] px-6 py-3 text-sm font-semibold text-white hover:bg-[#84354a]"
           >
-            Go to admin sign in
+            Go to sign in
           </RouterLink>
         </div>
 
