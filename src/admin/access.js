@@ -206,11 +206,16 @@ export const ADMIN_NAVIGATION = Object.freeze([
     ],
   },
   {
-    section: "Store",
+    section: "Catalogue",
     items: [
       { label: "Products", to: "/admin/products", icon: "◇", permission: P.PRODUCTS_VIEW },
-      { label: "Inventory", to: "/admin/inventory", icon: "▥", permission: P.INVENTORY_MANAGE },
       { label: "Categories", to: "/admin/categories", icon: "▦", permission: P.CATEGORIES_MANAGE },
+      { label: "Inventory", to: "/admin/inventory", icon: "▥", permission: P.INVENTORY_MANAGE },
+    ],
+  },
+  {
+    section: "Sales",
+    items: [
       { label: "Orders", to: "/admin/orders", icon: "▣", permission: P.ORDERS_VIEW },
       { label: "Custom Orders", to: "/admin/custom-orders", icon: "✎", permission: P.ORDERS_VIEW },
       { label: "Customers", to: "/admin/customers", icon: "♙", permission: P.CUSTOMERS_VIEW },
@@ -220,7 +225,7 @@ export const ADMIN_NAVIGATION = Object.freeze([
   {
     section: "Content",
     items: [
-      { label: "Storefront", to: "/admin/storefront", icon: "▤", permission: P.CONTENT_MANAGE },
+      { label: "Storefront Content", to: "/admin/storefront", icon: "▤", permission: P.CONTENT_MANAGE },
       { label: "Style Stories", to: "/admin/style-stories", icon: "✦", permission: P.CONTENT_MANAGE },
     ],
   },
@@ -231,13 +236,15 @@ export const ADMIN_NAVIGATION = Object.freeze([
     ],
   },
   {
+    // Every item here needs a Super Admin-only permission, which the server
+    // never grants to anyone else (and checks again on every request).
     section: "Super Admin",
     items: [
-      { label: "Store Settings", to: "/admin/settings", icon: "⚙", permission: P.SYSTEM_SETTINGS_MANAGE },
-      { label: "Admin Management", to: "/admin/team", icon: "◎", permission: P.ADMIN_MANAGE },
+      { label: "Admin Team", to: "/admin/team", icon: "◎", permission: P.ADMIN_MANAGE },
       { label: "Roles & Permissions", to: "/admin/roles", icon: "⚿", permission: P.ADMIN_MANAGE },
       { label: "Activity Logs", to: "/admin/activity-logs", icon: "≡", permission: P.AUDIT_VIEW },
       { label: "Login History", to: "/admin/login-history", icon: "⟲", permission: P.AUDIT_VIEW },
+      { label: "Store Settings", to: "/admin/settings", icon: "⚙", permission: P.SYSTEM_SETTINGS_MANAGE },
     ],
   },
   {

@@ -1,12 +1,12 @@
 <template>
-  <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
+  <div class="min-h-screen bg-[#f5f6f3] text-[#26302a]">
     <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <!-- MAIN -->
     <div class="lg:pl-64">
       <!-- Header -->
       <header
-        class="sticky top-0 z-30 flex h-[92px] items-center justify-between border-b border-[#ead9d8] bg-[#fffaf8]/95 px-4 backdrop-blur sm:px-6 lg:px-8"
+        class="sticky top-0 z-30 flex h-[92px] items-center justify-between border-b border-[#e3e8e2] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8"
       >
         <div class="flex items-center gap-3">
           <button

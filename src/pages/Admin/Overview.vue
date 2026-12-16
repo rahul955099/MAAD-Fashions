@@ -211,6 +211,24 @@
             </ul>
           </section>
 
+          <!-- Pending invitations (Super Admin only; the API refuses anyone else) -->
+          <section v-if="canManageTeam" class="rounded-2xl border border-[#ead9d8] bg-white p-4 shadow-sm sm:p-5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold">Pending invitations</h3>
+              <RouterLink to="/admin/team" class="text-[11px] font-semibold text-[#9b4056] hover:underline">Admin team</RouterLink>
+            </div>
+            <p v-if="invitationsError" class="mt-3 text-xs text-[#b42318]">{{ invitationsError }}</p>
+            <p v-else-if="!pendingInvitations.length" class="mt-3 text-xs text-[#806d6d]">No invitations are waiting to be accepted.</p>
+            <ul v-else class="mt-2 divide-y divide-[#f5ecee]">
+              <li v-for="invite in pendingInvitations.slice(0, 5)" :key="invite.id" class="py-2 text-xs">
+                <span class="font-medium">{{ invite.name || invite.email }}</span>
+                <span class="block text-[10px] text-[#9a8588]">
+                  {{ roleLabel(invite.role) }} · {{ invite.email }} · expires {{ formatDateTime(invite.expiresAt) }}
+                </span>
+              </li>
+            </ul>
+          </section>
+
           <!-- Recent admin activity -->
           <section v-if="data.activity" class="rounded-2xl border border-[#ead9d8] bg-white p-4 shadow-sm sm:p-5">
             <div class="flex items-center justify-between">
@@ -268,9 +286,27 @@ const loading = ref(false);
 const error = ref("");
 const showTable = ref(false);
 
+const canManageTeam = computed(() => canAccess(user.value, PERMISSIONS.ADMIN_MANAGE));
+const invitations = ref([]);
+const invitationsError = ref("");
+const pendingInvitations = computed(() =>
+  invitations.value.filter((invite) => invite.status === "PENDING"),
+);
+
+async function loadInvitations() {
+  if (!canManageTeam.value) return;
+  invitationsError.value = "";
+  try {
+    invitations.value = await adminTeamService.listInvitations();
+  } catch (err) {
+    invitationsError.value = err?.message || "Could not load invitations.";
+  }
+}
+
 async function load() {
   loading.value = true;
   error.value = "";
+  void loadInvitations();
   try {
     data.value = await adminTeamService.getOverview(days.value);
   } catch (err) {

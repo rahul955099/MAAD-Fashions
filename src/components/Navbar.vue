@@ -53,9 +53,19 @@
            RIGHT SIDE
       ====================================================== -->
       <div class="flex items-center gap-3.5 sm:gap-4 lg:gap-5">
+        <!-- ADMIN PANEL (a staff member is signed in) -->
+        <button
+          v-if="isStaffSignedIn"
+          type="button"
+          @click="goToAdmin"
+          class="hidden items-center gap-1.5 rounded-full bg-[#1f3d2c] px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.08em] text-white shadow-sm transition hover:bg-[#2a5139] lg:flex"
+        >
+          <span aria-hidden="true">◎</span> ADMIN PANEL
+        </button>
+
         <!-- LOGIN -->
         <button
-          v-if="!isLoggedIn"
+          v-else-if="!isLoggedIn"
           type="button"
           @click="goToLogin"
           class="hidden text-xs font-semibold tracking-[0.08em] text-[#302525] transition hover:text-[#9b4056] lg:block"
@@ -641,7 +651,7 @@
                     @click="handleMenuAccount"
                     class="block text-left text-[17px] font-medium text-[#302525] transition hover:translate-x-1 hover:text-[#9b4056]"
                   >
-                    {{ isLoggedIn ? "My Account" : "Sign In" }}
+                    {{ isStaffSignedIn ? "Admin Panel" : isLoggedIn ? "My Account" : "Sign In" }}
                   </button>
 
                   <RouterLink
@@ -717,6 +727,7 @@ import maadLogo from "../assets/maad-logo.jpeg";
 import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
 import { authService } from "../services/auth.js";
+import { lastAdminPath, rememberStorefrontPath } from "../admin/workspaceSwitch.js";
 import { slugForPath, storefront } from "../services/storefrontState.js";
 import { catalogService } from "../services/catalog.js";
 import { isFeatureEnabled } from "../services/features.js";
@@ -748,8 +759,13 @@ const mobileMenu = ref(false);
 ============================================================ */
 
 const isLoggedIn = computed(() => authService.isAuthenticated("customer"));
+// Staff sign in on the same page; their session belongs to the admin area.
+const isStaffSignedIn = computed(() => authService.isAuthenticated("admin"));
 
-const checkLogin = () => authService.refreshFromStorage("customer");
+const checkLogin = () => {
+  authService.refreshFromStorage("customer");
+  authService.refreshFromStorage("admin");
+};
 
 /* ============================================================
    LIFECYCLE
@@ -758,6 +774,7 @@ const checkLogin = () => authService.refreshFromStorage("customer");
 onMounted(() => {
   checkLogin();
   void authService.restoreSession("customer");
+  void authService.restoreSession("admin");
 
   window.addEventListener("storage", checkLogin);
   window.addEventListener("auth-changed", checkLogin);
@@ -843,7 +860,9 @@ const updateBodyScroll = () => {
 const handleMenuAccount = () => {
   checkLogin();
 
-  if (isLoggedIn.value) {
+  if (isStaffSignedIn.value) {
+    goToAdmin();
+  } else if (isLoggedIn.value) {
     goToAccount();
   } else {
     goToLogin();
@@ -860,6 +879,18 @@ const goToLogin = () => {
   localStorage.setItem("redirectAfterLogin", route.fullPath);
 
   router.push("/login");
+};
+
+/* ============================================================
+   ADMIN PANEL
+============================================================ */
+
+// Same sign-in, same tab: remember this shop page for "View storefront"
+// and reopen the last admin page (or the staff member's first allowed page).
+const goToAdmin = () => {
+  closeAll();
+  rememberStorefrontPath(route.fullPath);
+  router.push(lastAdminPath());
 };
 
 /* ============================================================

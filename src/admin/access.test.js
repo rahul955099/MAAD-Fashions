@@ -31,7 +31,7 @@ describe("admin access rules", () => {
         user("PRODUCT_MANAGER", ["dashboard.view", "products.view", "products.create", "products.update", "products.delete", "categories.manage", "inventory.manage"]),
       ),
     );
-    assert.deepEqual(nav, ["Dashboard", "Products", "Inventory", "Categories", "My Profile"]);
+    assert.deepEqual(nav, ["Dashboard", "Products", "Categories", "Inventory", "My Profile"]);
   });
 
   it("shows Store Settings only to the Super Admin and Reports only with reports.view", () => {
@@ -65,7 +65,7 @@ describe("admin access rules", () => {
       "reports.view",
     ]);
     const nav = labels(visibleNavigation(admin));
-    for (const hidden of ["Admin Management", "Roles & Permissions", "Activity Logs", "Login History", "Store Settings"]) {
+    for (const hidden of ["Admin Team", "Roles & Permissions", "Activity Logs", "Login History", "Store Settings"]) {
       assert.equal(nav.includes(hidden), false, hidden);
     }
   });

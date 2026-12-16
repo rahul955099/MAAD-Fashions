@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen overflow-x-hidden bg-[#fffaf8] text-[#302525]">
+  <div class="min-h-screen overflow-x-hidden bg-[#f5f6f3] text-[#26302a]">
     <AdminSidebar self-managed />
 
     <!-- =========================================================
@@ -8,7 +8,7 @@
     <main class="min-h-screen lg:ml-64">
       <!-- HEADER -->
       <header
-        class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#eadedb] bg-[#fffaf8]/95 px-4 backdrop-blur-md sm:h-20 sm:px-8"
+        class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#e3e8e2] bg-white/95 px-4 backdrop-blur-md sm:h-20 sm:px-8"
       >
         <div>
           <p
