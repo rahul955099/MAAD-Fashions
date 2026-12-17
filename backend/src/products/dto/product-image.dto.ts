@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsMediaUrl } from '../../media/media-url';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -7,7 +8,7 @@ function trimString(value: unknown): unknown {
 
 export class ProductImageDto {
   @Transform(({ value }) => trimString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   url: string;
 

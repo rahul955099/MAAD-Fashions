@@ -222,6 +222,13 @@
 
               <p class="mt-2 text-[12px] font-medium text-[#302525] sm:text-sm">
                 ₹{{ formatPrice(saree.price) }}
+                <s
+                  v-if="saree.compareAtPrice"
+                  class="ml-1 font-normal text-[#8b777a]"
+                  aria-label="Regular price"
+                >
+                  ₹{{ formatPrice(saree.compareAtPrice) }}
+                </s>
               </p>
             </div>
           </article>
@@ -340,6 +347,7 @@ async function fetchSarees() {
         name: product.name || "Saree",
         description: product.description,
         price: product.price,
+        compareAtPrice: product.compareAtPrice,
         category: product.category || "Sarees",
         stock: product.stock,
 

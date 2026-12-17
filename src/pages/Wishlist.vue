@@ -119,12 +119,20 @@
 
             <button
               type="button"
-              @click="clearWishlist"
+              @click="confirmClear"
               class="self-start rounded-full border border-[#e3c8cd] px-3.5 py-1.5 text-[10px] font-semibold text-[#9b4056] transition hover:bg-[#fff0f3] sm:self-auto sm:px-4 sm:py-2 sm:text-xs"
             >
               Clear Wishlist
             </button>
           </div>
+
+          <p
+            v-if="wishlistError"
+            role="alert"
+            class="mb-4 rounded-xl border border-[#f0c8cf] bg-[#fff5f6] px-4 py-2.5 text-xs text-[#9b2c46] sm:text-sm"
+          >
+            {{ wishlistError }}
+          </p>
 
           <!-- GRID -->
 
@@ -222,6 +230,14 @@
                 </h2>
 
                 <p
+                  v-if="item.teluguName"
+                  lang="te"
+                  class="mt-0.5 line-clamp-1 text-[10px] text-[#6f5357] sm:text-sm"
+                >
+                  {{ item.teluguName }}
+                </p>
+
+                <p
                   class="mt-0.5 line-clamp-1 text-[8px] leading-3.5 text-[#8b777a] sm:text-xs sm:leading-4"
                 >
                   {{ item.category || "MAAD Collection" }}
@@ -250,10 +266,11 @@
 
                   <button
                     type="button"
+                    :disabled="!canBuy(item)"
                     @click="handleAddToCart(item)"
-                    class="shrink-0 rounded-full bg-[#9b4056] px-2 py-1.5 text-[8px] font-semibold text-white shadow-sm transition hover:bg-[#7f3046] hover:shadow-md active:scale-95 sm:px-4 sm:py-2 sm:text-sm"
+                    class="shrink-0 rounded-full bg-[#9b4056] px-2 py-1.5 text-[8px] font-semibold text-white shadow-sm transition hover:bg-[#7f3046] hover:shadow-md active:scale-95 disabled:cursor-not-allowed disabled:bg-[#c9a9b0] sm:px-4 sm:py-2 sm:text-sm"
                   >
-                    Add to Cart
+                    {{ buyLabel(item) }}
                   </button>
                 </div>
               </div>
@@ -282,7 +299,24 @@ import { RouterLink } from "vue-router";
 import { useCart } from "../context/CartContext.js";
 import { useWishlist } from "../context/WishlistContext.js";
 
-const { wishlistItems, removeFromWishlist, clearWishlist } = useWishlist();
+const { wishlistItems, wishlistError, removeFromWishlist, clearWishlist } =
+  useWishlist();
+
+/* AVAILABILITY (hidden products stay listed but cannot be bought) */
+
+function canBuy(item) {
+  return item.available !== false && !(Number.isFinite(item.stock) && item.stock <= 0);
+}
+
+function buyLabel(item) {
+  if (item.available === false) return "Unavailable";
+  if (Number.isFinite(item.stock) && item.stock <= 0) return "Out of stock";
+  return "Add to Cart";
+}
+
+function confirmClear() {
+  if (window.confirm("Remove every item from your wishlist?")) clearWishlist();
+}
 
 const { addToCart } = useCart();
 
@@ -315,6 +349,7 @@ function handleImageError(event) {
 /* CART */
 
 function handleAddToCart(item) {
+  if (!canBuy(item)) return;
   addToCart(item);
 
   alert(`${item.name} added to cart`);

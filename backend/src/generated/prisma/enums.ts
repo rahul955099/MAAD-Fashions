@@ -11,7 +11,8 @@
 
 export const UserRole = {
   CUSTOMER: 'CUSTOMER',
-  ADMIN: 'ADMIN'
+  ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN'
 } as const
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]
@@ -86,3 +87,42 @@ export const ContactMessageStatus = {
 } as const
 
 export type ContactMessageStatus = (typeof ContactMessageStatus)[keyof typeof ContactMessageStatus]
+
+
+export const AdminInvitationStatus = {
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  REVOKED: 'REVOKED',
+  DECLINED: 'DECLINED',
+  EXPIRED: 'EXPIRED'
+} as const
+
+export type AdminInvitationStatus = (typeof AdminInvitationStatus)[keyof typeof AdminInvitationStatus]
+
+
+export const StockMovementType = {
+  STOCK_IN: 'STOCK_IN',
+  STOCK_OUT: 'STOCK_OUT',
+  ADJUSTMENT: 'ADJUSTMENT',
+  ORDER_PLACED: 'ORDER_PLACED',
+  ORDER_CANCELLED: 'ORDER_CANCELLED'
+} as const
+
+export type StockMovementType = (typeof StockMovementType)[keyof typeof StockMovementType]
+
+
+export const SuperAdminSetupMethod = {
+  EMAIL_LINK: 'EMAIL_LINK',
+  ACCOUNT_CLAIM: 'ACCOUNT_CLAIM'
+} as const
+
+export type SuperAdminSetupMethod = (typeof SuperAdminSetupMethod)[keyof typeof SuperAdminSetupMethod]
+
+
+export const SuperAdminSetupStatus = {
+  PENDING: 'PENDING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+} as const
+
+export type SuperAdminSetupStatus = (typeof SuperAdminSetupStatus)[keyof typeof SuperAdminSetupStatus]

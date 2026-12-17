@@ -1,4 +1,6 @@
 import { api } from "./api.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { offeredSizes } from "./productSizes.js";
 
 function normalizeProduct(product) {
   if (!product || typeof product !== "object") {
@@ -10,7 +12,20 @@ function normalizeProduct(product) {
     throw new TypeError("Product response must include a numeric id.");
   }
 
-  const price = Number(product.price ?? 0);
+  // price is what the customer pays (the discount price when there is one),
+  // matching what the server charges. compareAtPrice is the regular price,
+  // shown struck through, and is set only for a real discount.
+  const regularPrice = Number(product.price ?? 0);
+  const salePrice =
+    product.salePrice === null || product.salePrice === undefined
+      ? NaN
+      : Number(product.salePrice);
+  const discounted =
+    Number.isFinite(salePrice) &&
+    Number.isFinite(regularPrice) &&
+    salePrice >= 0 &&
+    salePrice < regularPrice;
+  const price = discounted ? salePrice : regularPrice;
   const stock = Number(product.stock ?? 0);
 
   return {
@@ -20,12 +35,18 @@ function normalizeProduct(product) {
     description:
       typeof product.description === "string" ? product.description : "",
     price: Number.isFinite(price) ? price : 0,
+    compareAtPrice: discounted ? regularPrice : null,
     category: typeof product.category === "string" ? product.category : "",
     subCategory:
       typeof product.subCategory === "string" ? product.subCategory : "",
+    teluguName:
+      typeof product.teluguName === "string" && product.teluguName
+        ? product.teluguName
+        : null,
     stock: Number.isFinite(stock) ? stock : 0,
     images: Array.isArray(product.images) ? product.images : [],
     videos: Array.isArray(product.videos) ? product.videos : [],
+    sizes: offeredSizes(product),
   };
 }
 
@@ -96,6 +117,10 @@ export function filterCatalogItems(
   });
 }
 
+// Public catalogue reads are safe to repeat, so they ride out a backend that
+// is waking up or briefly unavailable (network error, timeout, 502/503/504).
+export const CATALOG_REQUEST_OPTIONS = Object.freeze({ retries: 2 });
+
 export function createCatalogService(apiClient = api) {
   const pendingRequests = new Map();
 
@@ -118,7 +143,18 @@ export function createCatalogService(apiClient = api) {
 
   function getProducts() {
     return requestOnce("products", async () =>
-      normalizeProducts(await apiClient.get("/products")),
+      normalizeProducts(await apiClient.get("/products", CATALOG_REQUEST_OPTIONS)),
+    );
+  }
+
+  function getProductsPage({ page, limit, search, category, sort } = {}) {
+    const query = buildPageQuery({ page, limit, search, category, sort });
+    return requestOnce(`products-page:${query}`, async () =>
+      parsePageResponse(
+        await apiClient.get(`/products${query}`, CATALOG_REQUEST_OPTIONS),
+        "Products",
+        normalizeProducts,
+      ),
     );
   }
 
@@ -129,17 +165,17 @@ export function createCatalogService(apiClient = api) {
     }
 
     return requestOnce(`product:${productId}`, async () =>
-      normalizeProduct(await apiClient.get(`/products/${productId}`)),
+      normalizeProduct(await apiClient.get(`/products/${productId}`, CATALOG_REQUEST_OPTIONS)),
     );
   }
 
   function getStandaloneVideos() {
     return requestOnce("standalone-videos", async () =>
-      normalizeVideos(await apiClient.get("/products/standalone-videos")),
+      normalizeVideos(await apiClient.get("/products/standalone-videos", CATALOG_REQUEST_OPTIONS)),
     );
   }
 
-  return { getProducts, getProductById, getStandaloneVideos };
+  return { getProducts, getProductsPage, getProductById, getStandaloneVideos };
 }
 
 export const catalogService = createCatalogService();

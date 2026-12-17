@@ -196,6 +196,21 @@ describe("admin products service", () => {
     assert.equal(calls.length, 1);
   });
 
+  it("sends the opening stock when a product is created", async () => {
+    const { apiClient, calls } = createApiMock({ POST: { id: 7, name: "Evening Dress" } });
+    const service = createAdminProductsService({
+      apiClient,
+      authentication: adminAuthentication,
+    });
+
+    await service.createProduct(createValidForm({ stock: "4" }));
+    assert.equal(calls[0].body.stock, 4);
+    await assert.rejects(
+      service.createProduct(createValidForm({ stock: "-1" })),
+      /valid stock/,
+    );
+  });
+
   it("coalesces duplicate product submissions while the write is in flight", async () => {
     const responsePending = deferred();
     let markSubmitted;
@@ -222,6 +237,24 @@ describe("admin products service", () => {
     await Promise.all([first, duplicate]);
   });
 
+  it("publishes or hides a product by sending only the flag", async () => {
+    const response = { id: 42, name: "Dress", images: [], videos: [] };
+    const { apiClient, calls } = createApiMock({ PATCH: response });
+    const service = createAdminProductsService({
+      apiClient,
+      authentication: adminAuthentication,
+    });
+
+    await service.setProductPublished(42, false);
+    assert.equal(calls[0].path, "/products/42/published");
+    assert.deepEqual(calls[0].body, { published: false });
+    assert.equal(calls[0].options.auth.context, "admin");
+
+    await assert.rejects(service.setProductPublished(42, "yes"), /true or false/);
+    await assert.rejects(service.setProductPublished("x", true), /Product/);
+    assert.equal(calls.length, 1);
+  });
+
   it("updates products by numeric ID and preserves an unchanged attached video", async () => {
     const response = { id: 42, name: "Updated Dress", images: [], videos: [] };
     const { apiClient, calls } = createApiMock({ PATCH: response });
@@ -238,6 +271,11 @@ describe("admin products service", () => {
     assert.equal(calls[0].options.auth.context, "admin");
     assert.equal("video" in calls[0].body, false);
     assert.equal("videoTitle" in calls[0].body, false);
+    // Stock is changed only through Inventory (with history), never on edit,
+    // so a stale form value can no longer overwrite the live stock.
+    assert.equal("stock" in calls[0].body, false);
+    await service.updateProduct(43, createValidForm({ stock: "not a number" }));
+    assert.equal("stock" in calls[1].body, false);
     await assert.rejects(
       service.updateProduct("42x", createValidForm()),
       TypeError,
@@ -451,5 +489,27 @@ describe("admin products service", () => {
     const forbiddenState = await runWithStatus(403);
     assert.equal(forbiddenState.admin.status, "authenticated");
     assert.equal(forbiddenState.customer.status, "authenticated");
+  });
+});
+
+describe("product payload: discount price and SKU", () => {
+  it("sends an upper-case SKU and the discount price, or null to clear them", async () => {
+    const { buildProductPayload } = await import("./adminProducts.js");
+    const withBoth = buildProductPayload(
+      createValidForm({ salePrice: "999", sku: " sar-001 " }),
+    );
+    assert.equal(withBoth.salePrice, 999);
+    assert.equal(withBoth.sku, "SAR-001");
+
+    const cleared = buildProductPayload(createValidForm({ salePrice: "", sku: "" }));
+    assert.equal(cleared.salePrice, null);
+    assert.equal(cleared.sku, null);
+  });
+
+  it("refuses a discount that is not below the price and an invalid SKU", async () => {
+    const { buildProductPayload } = await import("./adminProducts.js");
+    assert.throws(() => buildProductPayload(createValidForm({ salePrice: "1299.50" })), /lower/);
+    assert.throws(() => buildProductPayload(createValidForm({ salePrice: "-1" })), /discount/);
+    assert.throws(() => buildProductPayload(createValidForm({ sku: "A B<" })), /SKU/);
   });
 });

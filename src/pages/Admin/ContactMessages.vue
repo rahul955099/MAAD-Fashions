@@ -1,10 +1,9 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-6">
+  <AdminLayout title="Contact messages" :breadcrumbs="['Store', 'Messages']">
     <!-- HEADER -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-semibold text-gray-900">Contact Messages</h1>
-        <p class="mt-1 text-sm text-gray-500">
+        <p class="text-sm text-gray-500">
           Messages received from customers through the Contact Us page.
         </p>
       </div>
@@ -139,11 +138,12 @@
         </table>
       </div>
     </div>
-  </div>
+  </AdminLayout>
 </template>
 
 <script setup>
 import { onMounted, ref } from "vue";
+import AdminLayout from "../../components/admin/AdminLayout.vue";
 import { adminPortalService } from "../../services/adminPortal.js";
 
 const messages = ref([]);

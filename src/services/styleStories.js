@@ -1,3 +1,4 @@
+import { isAllowedMediaUrl } from "./mediaUrl.js";
 import { api } from "./api.js";
 import { authService } from "./auth.js";
 import { getVerifiedAuthOptions } from "./authRequestOptions.js";
@@ -15,17 +16,6 @@ const VIDEO_TYPES = new Set([
   "video/x-msvideo",
 ]);
 
-function isHttpsUrl(value) {
-  if (typeof value !== "string") {
-    return false;
-  }
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && Boolean(url.hostname);
-  } catch {
-    return false;
-  }
-}
 
 function validateStory(story) {
   if (
@@ -89,7 +79,7 @@ export function createStyleStoriesService({
       typeof result !== "object" ||
       result.success !== true ||
       result.mediaType !== mediaType ||
-      !isHttpsUrl(result.url)
+      !isAllowedMediaUrl(result.url)
     ) {
       throw new TypeError("The Style Story upload was not confirmed.");
     }
@@ -118,7 +108,7 @@ export function createStyleStoriesService({
     if (occasion.length > 100) {
       throw new Error("Occasion must be 100 characters or fewer.");
     }
-    if (mediaUrl && (!isHttpsUrl(mediaUrl) || !["IMAGE", "VIDEO"].includes(mediaType))) {
+    if (mediaUrl && (!isAllowedMediaUrl(mediaUrl) || !["IMAGE", "VIDEO"].includes(mediaType))) {
       throw new Error("Choose a valid uploaded image or video.");
     }
 

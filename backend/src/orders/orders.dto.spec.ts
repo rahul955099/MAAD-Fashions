@@ -10,11 +10,11 @@ describe('CreateOrderDto', () => {
     customer: {
       name: 'Customer',
       email: ' customer@example.com ',
-      phone: '1234567890',
+      phone: '9876543210',
       address: '1 Main Street',
       city: 'City',
       state: 'State',
-      pincode: '12345',
+      pincode: '500001',
     },
     items: [{ id: '8', quantity: '2' }],
     paymentMethod: 'cod',
@@ -44,4 +44,41 @@ describe('CreateOrderDto', () => {
       expect.arrayContaining(['items', 'paymentMethod']),
     );
   });
+
+  it.each([
+    ['phone', 'abc'],
+    ['phone', '1234567890'],
+    ['phone', '98765'],
+    ['pincode', '12'],
+    ['pincode', '012345'],
+    ['pincode', '50000A'],
+  ])(
+    'rejects an undeliverable %s (%s), like saved addresses do',
+    async (field, value) => {
+      const dto = plainToInstance(CreateOrderDto, {
+        ...validOrder,
+        customer: { ...validOrder.customer, [field]: value },
+      });
+
+      const errors = await validate(dto);
+      const customerErrors = errors.find(
+        (error) => error.property === 'customer',
+      );
+
+      expect(customerErrors?.children?.map((child) => child.property)).toEqual([
+        field,
+      ]);
+    },
+  );
+
+  it.each(['+91 9876543210', '09876543210', '6000000000'])(
+    'accepts Indian mobile format %s',
+    async (phone) => {
+      const dto = plainToInstance(CreateOrderDto, {
+        ...validOrder,
+        customer: { ...validOrder.customer, phone },
+      });
+      expect(await validate(dto)).toHaveLength(0);
+    },
+  );
 });

@@ -1,101 +1,12 @@
 <template>
-  <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
-    <!-- SIDEBAR -->
-    <aside
-      class="fixed inset-y-0 left-0 z-50 w-64 border-r border-[#ead9d8] bg-white transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-    >
-      <div class="flex h-full flex-col">
-        <!-- Logo -->
-        <div class="flex h-[92px] items-center border-b border-[#ead9d8] px-6">
-          <div
-            class="flex h-12 w-12 items-center justify-center rounded-full bg-[#9b4056] text-lg font-bold text-white"
-          >
-            M
-          </div>
-          <div class="ml-3">
-            <h1 class="text-lg font-semibold tracking-[0.18em]">MAAD</h1>
-            <p class="text-[9px] tracking-[0.35em] text-[#9b4056]">FASHIONS</p>
-          </div>
-        </div>
-
-        <!-- Navigation -->
-        <nav class="flex-1 space-y-1 px-4 py-6">
-          <RouterLink
-            to="/admin/dashboard"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>⌂</span>
-            Dashboard
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/products"
-            class="flex items-center gap-3 rounded-xl bg-[#fff1f3] px-4 py-3 text-sm font-medium text-[#9b4056]"
-          >
-            <span>◈</span>
-            Products
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/orders"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>▣</span>
-            Orders
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/customers"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>♙</span>
-            Customers
-          </RouterLink>
-
-          <RouterLink
-            to="/admin/custom-orders"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>✦</span>
-            Custom Orders
-          </RouterLink>
-
-          <RouterLink
-            to="/"
-            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>↗</span>
-            View Store
-          </RouterLink>
-        </nav>
-
-        <!-- Logout -->
-        <div class="border-t border-[#ead9d8] p-4">
-          <button
-            type="button"
-            @click="logout"
-            class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-600 transition hover:bg-[#fff1f3] hover:text-[#9b4056]"
-          >
-            <span>⇥</span>
-            Logout
-          </button>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Mobile overlay -->
-    <div
-      v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-black/30 lg:hidden"
-      @click="sidebarOpen = false"
-    ></div>
+  <div class="min-h-screen bg-[#f5f6f3] text-[#26302a]">
+    <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <!-- MAIN -->
     <div class="lg:pl-64">
       <!-- Header -->
       <header
-        class="sticky top-0 z-30 flex h-[92px] items-center justify-between border-b border-[#ead9d8] bg-[#fffaf8]/95 px-4 backdrop-blur sm:px-6 lg:px-8"
+        class="sticky top-0 z-30 flex h-[92px] items-center justify-between border-b border-[#e3e8e2] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8"
       >
         <div class="flex items-center gap-3">
           <button
@@ -140,6 +51,7 @@
           </div>
 
           <button
+            v-if="canCreate"
             type="button"
             @click="openAddProduct"
             class="rounded-xl bg-[#9b4056] px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-[#85364a]"
@@ -489,7 +401,38 @@
 
                   <!-- Status -->
                   <td class="px-5 py-4">
+                    <button
+                      v-if="canUpdate"
+                      type="button"
+                      :disabled="togglingId !== null"
+                      :aria-label="
+                        product.status === 'Active'
+                          ? `Unpublish ${product.name}`
+                          : `Publish ${product.name}`
+                      "
+                      :title="
+                        product.status === 'Active'
+                          ? 'Published. Click to hide from the shop.'
+                          : 'Draft. Click to publish in the shop.'
+                      "
+                      :class="
+                        product.status === 'Active'
+                          ? 'bg-green-50 text-green-600 hover:bg-green-100'
+                          : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                      "
+                      class="rounded-full px-3 py-1 text-xs font-medium transition disabled:opacity-50"
+                      @click="togglePublished(product)"
+                    >
+                      {{
+                        togglingId === product.id
+                          ? "Saving..."
+                          : product.status === "Active"
+                            ? "Published"
+                            : "Draft"
+                      }}
+                    </button>
                     <span
+                      v-else
                       :class="
                         product.status === 'Active'
                           ? 'bg-green-50 text-green-600'
@@ -497,7 +440,7 @@
                       "
                       class="rounded-full px-3 py-1 text-xs font-medium"
                     >
-                      {{ product.status }}
+                      {{ product.status === "Active" ? "Published" : "Draft" }}
                     </span>
                   </td>
 
@@ -505,6 +448,7 @@
                   <td class="px-5 py-4">
                     <div class="flex justify-end gap-2">
                       <button
+                        v-if="canUpdate"
                         type="button"
                         @click="editProduct(product)"
                         class="rounded-lg border border-[#ead9d8] px-3 py-2 text-xs font-medium transition hover:border-[#9b4056] hover:text-[#9b4056]"
@@ -513,6 +457,7 @@
                       </button>
 
                       <button
+                        v-if="canDelete"
                         type="button"
                         :disabled="deletingId !== null"
                         @click="deleteProduct(product.id)"
@@ -612,6 +557,7 @@
 
                   <div class="mt-3 flex gap-2">
                     <button
+                      v-if="canUpdate"
                       type="button"
                       @click="editProduct(product)"
                       class="rounded-lg border border-[#ead9d8] px-3 py-2 text-xs"
@@ -620,6 +566,7 @@
                     </button>
 
                     <button
+                      v-if="canDelete"
                       type="button"
                       :disabled="deletingId !== null"
                       @click="deleteProduct(product.id)"
@@ -660,6 +607,7 @@
             </div>
 
             <button
+              v-if="canCreate"
               type="button"
               @click="openStandaloneVideoModal"
               class="rounded-xl bg-[#9b4056] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#85364a]"
@@ -748,6 +696,7 @@
                   </div>
 
                   <button
+                    v-if="canDelete"
                     type="button"
                     :disabled="deletingVideoId !== null"
                     @click="deleteStandaloneVideo(video.id)"
@@ -830,6 +779,29 @@
               />
             </div>
 
+            <!-- Telugu name (optional) -->
+            <div>
+              <label
+                for="product-telugu-name"
+                class="mb-1.5 block text-xs font-medium text-gray-600"
+              >
+                Telugu Name (తెలుగు పేరు)
+              </label>
+
+              <input
+                id="product-telugu-name"
+                v-model="form.teluguName"
+                type="text"
+                lang="te"
+                maxlength="120"
+                placeholder="ఉదా: పట్టు చీర"
+                class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm outline-none focus:border-[#9b4056]"
+              />
+              <p class="mt-1 text-[11px] text-gray-500">
+                Optional. Shown below the product name and found by search.
+              </p>
+            </div>
+
             <!-- Description -->
             <div>
               <label class="mb-1.5 block text-xs font-medium text-gray-600">
@@ -899,6 +871,57 @@
               </div>
             </div>
 
+            <!-- Sizes offered -->
+            <fieldset>
+              <legend class="mb-1.5 block text-xs font-medium text-gray-600">
+                Sizes offered
+              </legend>
+              <p class="mb-2 text-[11px] text-gray-500">
+                Customers can only choose these sizes. Leave all unselected for
+                products without sizes (for example sarees or fabric).
+              </p>
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="size in sizeOptions"
+                  :key="size"
+                  type="button"
+                  :aria-pressed="hasFormSize(size)"
+                  class="rounded-full border px-3 py-1.5 text-xs font-medium transition"
+                  :class="
+                    hasFormSize(size)
+                      ? 'border-[#9b4056] bg-[#9b4056] text-white'
+                      : 'border-[#ead9d8] bg-[#fffaf8] text-[#302525] hover:border-[#9b4056]'
+                  "
+                  @click="toggleFormSize(size)"
+                >
+                  {{ size }}
+                </button>
+              </div>
+
+              <div class="mt-2 flex gap-2">
+                <input
+                  v-model="customSize"
+                  type="text"
+                  maxlength="20"
+                  placeholder="Other size, e.g. 32 or 2-3 Y"
+                  aria-label="Add another size"
+                  class="min-w-0 flex-1 rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-2 text-sm outline-none focus:border-[#9b4056]"
+                  @keydown.enter.prevent="addCustomSize"
+                />
+                <button
+                  type="button"
+                  class="rounded-xl border border-[#9b4056] px-4 py-2 text-xs font-semibold text-[#9b4056] transition hover:bg-[#9b4056] hover:text-white"
+                  @click="addCustomSize"
+                >
+                  Add
+                </button>
+              </div>
+              <p v-if="sizeFormError" class="mt-1.5 text-xs text-red-500">
+                {{ sizeFormError }}
+              </p>
+            </fieldset>
+
             <!-- Price / Stock -->
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
@@ -926,10 +949,25 @@
 
               <div>
                 <label class="mb-1.5 block text-xs font-medium text-gray-600">
-                  Stock *
+                  {{ editingProduct ? "Stock" : "Opening stock *" }}
                 </label>
 
+                <template v-if="editingProduct">
+                  <p
+                    class="w-full rounded-xl border border-[#ead9d8] bg-[#f7efef] px-4 py-3 text-sm text-gray-700"
+                    aria-live="polite"
+                  >
+                    {{ form.stock }} in stock
+                  </p>
+                  <RouterLink
+                    :to="{ path: '/admin/inventory', query: { product: editingProduct.id } }"
+                    class="mt-1 inline-block text-[11px] font-semibold text-[#9b4056] hover:underline"
+                  >
+                    Change stock in Inventory →
+                  </RouterLink>
+                </template>
                 <input
+                  v-else
                   v-model="form.stock"
                   type="number"
                   min="0"
@@ -937,6 +975,57 @@
                   placeholder="0"
                   class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm outline-none focus:border-[#9b4056]"
                 />
+              </div>
+            </div>
+
+            <!-- Discount / SKU -->
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  for="product-sale-price"
+                  class="mb-1.5 block text-xs font-medium text-gray-600"
+                >
+                  Discount price
+                </label>
+                <div class="relative">
+                  <span
+                    class="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-gray-500"
+                  >
+                    ₹
+                  </span>
+                  <input
+                    id="product-sale-price"
+                    v-model="form.salePrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Optional"
+                    class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] py-3 pl-8 pr-4 text-sm outline-none focus:border-[#9b4056]"
+                  />
+                </div>
+                <p class="mt-1 text-[11px] text-gray-500">
+                  Optional. Charged instead of the price; must be lower.
+                </p>
+              </div>
+              <div>
+                <label
+                  for="product-sku"
+                  class="mb-1.5 block text-xs font-medium text-gray-600"
+                >
+                  SKU
+                </label>
+                <input
+                  id="product-sku"
+                  v-model="form.sku"
+                  type="text"
+                  maxlength="64"
+                  autocomplete="off"
+                  placeholder="Optional, e.g. SAR-SILK-001"
+                  class="w-full rounded-xl border border-[#ead9d8] bg-[#fffaf8] px-4 py-3 text-sm uppercase outline-none focus:border-[#9b4056]"
+                />
+                <p class="mt-1 text-[11px] text-gray-500">
+                  Letters, numbers and . _ - only. Must be unique.
+                </p>
               </div>
             </div>
 
@@ -1276,16 +1365,25 @@
 </template>
 
 <script setup>
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
+import { RouterLink } from "vue-router";
 import { adminProductsService } from "../../services/adminProducts.js";
+import { authService } from "../../services/auth.js";
+import { PERMISSIONS, hasPermission } from "../../admin/access.js";
+import { SIZE_PRESETS, normalizeSizeList } from "../../services/productSizes.js";
 
-const router = useRouter();
 
 /* UI */
 const sidebarOpen = ref(false);
 const search = ref("");
+
+// Buttons follow the signed-in admin's permissions. The server enforces the
+// same rules on every request; hiding a button is only for clarity.
+const adminUser = computed(() => authService.state.admin.user);
+const canCreate = computed(() => hasPermission(adminUser.value, PERMISSIONS.PRODUCTS_CREATE));
+const canUpdate = computed(() => hasPermission(adminUser.value, PERMISSIONS.PRODUCTS_UPDATE));
+const canDelete = computed(() => hasPermission(adminUser.value, PERMISSIONS.PRODUCTS_DELETE));
 const selectedCategory = ref("All");
 const selectedStatus = ref("All");
 const showModal = ref(false);
@@ -1325,10 +1423,14 @@ let standaloneVideosRequest = null;
 /* FORM */
 const createEmptyForm = () => ({
   name: "",
+  teluguName: "",
   description: "",
   category: "Dresses",
   subCategory: "",
+  sizes: [],
   price: "",
+  salePrice: "",
+  sku: "",
   stock: "",
   image: "",
   publicId: "",
@@ -1339,6 +1441,55 @@ const createEmptyForm = () => ({
 });
 
 const form = ref(createEmptyForm());
+
+/* SIZES OFFERED */
+const customSize = ref("");
+const sizeFormError = ref("");
+// Presets first, then any other sizes this product already offers.
+const sizeOptions = computed(() => {
+  const options = [...SIZE_PRESETS];
+  for (const size of form.value.sizes || []) {
+    if (!options.some((option) => option.toLowerCase() === size.toLowerCase())) {
+      options.push(size);
+    }
+  }
+  return options;
+});
+
+function hasFormSize(size) {
+  return (form.value.sizes || []).some(
+    (entry) => entry.toLowerCase() === size.toLowerCase(),
+  );
+}
+
+function toggleFormSize(size) {
+  sizeFormError.value = "";
+  const current = form.value.sizes || [];
+  const next = hasFormSize(size)
+    ? current.filter((entry) => entry.toLowerCase() !== size.toLowerCase())
+    : [...current, size];
+  try {
+    form.value.sizes = normalizeSizeList(next);
+  } catch (error) {
+    sizeFormError.value = error.message;
+  }
+}
+
+function addCustomSize() {
+  const size = customSize.value.trim();
+  if (!size) return;
+  if (hasFormSize(size)) {
+    customSize.value = "";
+    return;
+  }
+  sizeFormError.value = "";
+  try {
+    form.value.sizes = normalizeSizeList([...(form.value.sizes || []), size]);
+    customSize.value = "";
+  } catch (error) {
+    sizeFormError.value = error.message;
+  }
+}
 
 /* HELPERS */
 function formatPrice(value) {
@@ -1484,6 +1635,8 @@ function handleCategoryChange() {
 function openAddProduct() {
   editingProduct.value = null;
   form.value = createEmptyForm();
+  customSize.value = "";
+  sizeFormError.value = "";
   imagePreview.value = "";
   videoPreview.value = "";
   productVideoChanged.value = false;
@@ -1493,9 +1646,8 @@ function openAddProduct() {
 }
 
 /* EDIT PRODUCT */
-function editProduct(product) {
-  editingProduct.value = product;
-
+/** The edit form for a product, also used by the publish toggle. */
+function formFromProduct(product) {
   const existingImages = Array.isArray(product.images)
     ? product.images.map((image) => ({ ...image }))
     : product.image
@@ -1507,12 +1659,16 @@ function editProduct(product) {
         ]
       : [];
 
-  form.value = {
+  return {
     name: product.name || "",
+    teluguName: product.teluguName || "",
     description: product.description || "",
     category: product.category || "Dresses",
     subCategory: product.subCategory || "",
+    sizes: Array.isArray(product.sizes) ? [...product.sizes] : [],
     price: product.price ?? "",
+    salePrice: product.salePrice ?? "",
+    sku: product.sku || "",
     stock: product.stock ?? "",
     image: product.image || existingImages[0]?.url || "",
     publicId: product.publicId || existingImages[0]?.publicId || "",
@@ -1521,10 +1677,18 @@ function editProduct(product) {
     videoTitle: product.videoTitle || "",
     status: product.status || "Active",
   };
+}
+
+function editProduct(product) {
+  editingProduct.value = product;
+  form.value = formFromProduct(product);
+  const existingImages = form.value.images;
 
   imagePreview.value = product.image || existingImages[0]?.url || "";
 
   videoPreview.value = product.video || "";
+  customSize.value = "";
+  sizeFormError.value = "";
   productVideoChanged.value = false;
   errorMessage.value = "";
   successMessage.value = "";
@@ -1717,6 +1881,28 @@ async function saveProduct() {
   }
 }
 
+/* PUBLISH / UNPUBLISH */
+const togglingId = ref(null);
+async function togglePublished(product) {
+  if (togglingId.value !== null || !canUpdate.value) return;
+  const publish = product.status !== "Active";
+  togglingId.value = product.id;
+  errorMessage.value = "";
+  successMessage.value = "";
+  try {
+    // Only the visibility flag changes: images, prices and stock stay as they are.
+    await adminProductsService.setProductPublished(product.id, publish);
+    successMessage.value = publish
+      ? `"${product.name}" is now visible in the shop.`
+      : `"${product.name}" is hidden from the shop.`;
+    await fetchProducts({ force: true });
+  } catch (error) {
+    errorMessage.value = error?.message || "Could not change the product status.";
+  } finally {
+    togglingId.value = null;
+  }
+}
+
 /* DELETE PRODUCT */
 async function deleteProduct(id) {
   if (deletingId.value !== null) return;
@@ -1724,7 +1910,7 @@ async function deleteProduct(id) {
   const product = products.value.find((item) => item.id === id);
 
   const confirmed = window.confirm(
-    `Delete "${product?.name || "this product"}"?`,
+    `Permanently delete "${product?.name || "this product"}"? This cannot be undone.\n\nTo hide it from the shop instead, cancel and set it to Draft. Products that have been ordered can only be set to Draft.`,
   );
 
   if (!confirmed) return;
@@ -1751,6 +1937,8 @@ function closeModal() {
   showModal.value = false;
   editingProduct.value = null;
   form.value = createEmptyForm();
+  customSize.value = "";
+  sizeFormError.value = "";
   imagePreview.value = "";
   videoPreview.value = "";
   productVideoChanged.value = false;
@@ -1892,11 +2080,6 @@ async function deleteStandaloneVideo(id) {
   }
 }
 
-/* LOGOUT */
-function logout() {
-  authService.logout("admin");
-  router.push("/admin");
-}
 
 /* INITIAL LOAD */
 onMounted(async () => {

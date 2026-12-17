@@ -4,11 +4,11 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUrl,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsMediaUrl } from '../../media/media-url';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -46,7 +46,7 @@ export class CarouselImageFieldsDto {
 
 export class CreateCarouselImageDto extends CarouselImageFieldsDto {
   @Transform(({ value }) => trimString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   url: string;
 }
@@ -54,7 +54,7 @@ export class CreateCarouselImageDto extends CarouselImageFieldsDto {
 export class UpdateCarouselImageDto extends CarouselImageFieldsDto {
   @IsOptional()
   @Transform(({ value }) => trimString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   url?: string;
 }

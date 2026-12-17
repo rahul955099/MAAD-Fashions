@@ -1916,18 +1916,6 @@ const getToken = () => {
   return authService.getToken("admin");
 };
 
-/* HEADERS */
-const getHeaders = (token = getToken()) => {
-  return {
-    "Content-Type": "application/json",
-    ...(token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {}),
-  };
-};
-
 /* ADMIN NAME */
 const adminName = computed(() => {
   return admin.value.name || "Admin";

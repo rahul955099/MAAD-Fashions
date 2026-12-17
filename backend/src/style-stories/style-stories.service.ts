@@ -12,9 +12,11 @@ import {
   StyleStoryMediaType,
   StyleStoryStatus,
 } from '../generated/prisma/enums';
-import { isHttpsUrl, isValidContentImage } from '../content-validation';
+import { isValidContentImage } from '../content-validation';
 import { CreateStyleStoryDto } from './dto/create-style-story.dto';
 import { UpdateStyleStoryStatusDto } from './dto/update-style-story-status.dto';
+import { isAllowedMediaUrl } from '../media/media-url';
+import { hasExpectedVideoSignature } from '../media/video-signature';
 
 const MAX_STYLE_STORY_VIDEO_SIZE = 50 * 1024 * 1024;
 const STYLE_STORY_VIDEO_MIME_TYPES = new Set([
@@ -249,7 +251,7 @@ export class StyleStoriesService {
       (dto.occasion !== undefined &&
         (typeof dto.occasion !== 'string' ||
           dto.occasion.trim().length > 100)) ||
-      (dto.mediaUrl !== undefined && !isHttpsUrl(dto.mediaUrl)) ||
+      (dto.mediaUrl !== undefined && !isAllowedMediaUrl(dto.mediaUrl)) ||
       (dto.mediaType !== undefined &&
         !Object.values(StyleStoryMediaType).includes(dto.mediaType))
     ) {
@@ -343,7 +345,7 @@ export class StyleStoriesService {
 
     const result = await this.cloudinaryService.uploadImage(data);
 
-    if (!isHttpsUrl(result.secure_url)) {
+    if (!isAllowedMediaUrl(result.secure_url)) {
       throw new BadRequestException('Cloudinary did not return a media URL.');
     }
 
@@ -364,7 +366,8 @@ export class StyleStoriesService {
       !Buffer.isBuffer(data?.buffer) ||
       data.buffer.length === 0 ||
       data.buffer.length > MAX_STYLE_STORY_VIDEO_SIZE ||
-      !STYLE_STORY_VIDEO_MIME_TYPES.has(data.mimetype)
+      !STYLE_STORY_VIDEO_MIME_TYPES.has(data.mimetype) ||
+      !hasExpectedVideoSignature(data.buffer, data.mimetype)
     ) {
       throw new BadRequestException(
         'Upload a valid MP4, WEBM, MOV or AVI video no larger than 50 MB.',
@@ -373,7 +376,7 @@ export class StyleStoriesService {
 
     const result = await this.cloudinaryService.uploadVideo(data);
 
-    if (!isHttpsUrl(result.secure_url)) {
+    if (!isAllowedMediaUrl(result.secure_url)) {
       throw new BadRequestException('Cloudinary did not return a media URL.');
     }
 

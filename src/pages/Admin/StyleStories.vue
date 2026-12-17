@@ -1,176 +1,12 @@
 <template>
-  <div class="min-h-screen bg-[#fffaf8] text-[#302525]">
-    <!-- MOBILE OVERLAY -->
-    <div
-      v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-[#302525]/30 lg:hidden"
-      @click="sidebarOpen = false"
-    ></div>
-
-    <!-- SIDEBAR -->
-    <aside
-      class="fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#ead9d8] bg-white transition-transform duration-300 lg:translate-x-0"
-      :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-    >
-      <!-- LOGO -->
-      <div class="flex h-20 items-center border-b border-[#ead9d8] px-5">
-        <div>
-          <h1 class="text-xl font-bold tracking-[0.18em] text-[#9b4056]">
-            MAAD
-          </h1>
-          <p class="text-[9px] tracking-[0.35em] text-[#806d6d]">FASHIONS</p>
-        </div>
-
-        <button
-          class="ml-auto text-xl text-[#806d6d] lg:hidden"
-          @click="sidebarOpen = false"
-        >
-          ✕
-        </button>
-      </div>
-
-      <!-- NAVIGATION -->
-      <nav class="flex-1 overflow-y-auto p-4">
-        <RouterLink
-          to="/admin"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            📊
-          </span>
-          Dashboard
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/products"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            👗
-          </span>
-          Products
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/orders"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            🛍️
-          </span>
-          Orders
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/customers"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            👥
-          </span>
-          Customers
-        </RouterLink>
-
-        <!-- STYLE STORIES -->
-        <RouterLink
-          to="/admin/style-stories"
-          class="mb-2 flex items-center gap-3 rounded-xl bg-[#fff0f2] px-4 py-3 text-sm font-semibold text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea] text-[#9b4056]"
-          >
-            📸
-          </span>
-          Style Stories
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/custom-orders"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            ✨
-          </span>
-          Custom Orders
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/stall"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            🏪
-          </span>
-          Stall
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/carousel"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            🖼️
-          </span>
-          Carousel
-        </RouterLink>
-
-        <RouterLink
-          to="/"
-          class="mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#65575a] transition hover:bg-[#fff4f5] hover:text-[#9b4056]"
-          @click="sidebarOpen = false"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            🛒
-          </span>
-          View Store
-        </RouterLink>
-      </nav>
-
-      <!-- LOGOUT -->
-      <div class="border-t border-[#ead9d8] p-4">
-        <button
-          class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#9b4056] transition hover:bg-[#fff4f5]"
-          @click="logout"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f8e6ea]"
-          >
-            🚪
-          </span>
-          Logout
-        </button>
-      </div>
-    </aside>
+  <div class="min-h-screen bg-[#f5f6f3] text-[#26302a]">
+    <AdminSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
 
     <!-- MAIN -->
     <main class="min-h-screen lg:ml-64">
       <!-- HEADER -->
       <header
-        class="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-[#ead9d8] bg-[#fffaf8]/95 px-5 shadow-sm backdrop-blur-md sm:px-8"
+        class="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-[#e3e8e2] bg-white/95 px-5 shadow-sm backdrop-blur-md sm:px-8"
       >
         <div class="flex items-center gap-4">
           <button
@@ -516,12 +352,10 @@
 </template>
 
 <script setup>
+import AdminSidebar from "../../components/admin/AdminSidebar.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
-import { authService } from "../../services/auth.js";
 import { adminPortalService } from "../../services/adminPortal.js";
 
-const router = useRouter();
 const sidebarOpen = ref(false);
 const loading = ref(false);
 const stories = ref([]);
@@ -538,17 +372,6 @@ const filters = [
   { label: "Rejected", value: "REJECTED" },
   { label: "Featured", value: "FEATURED" },
 ];
-
-const getAdminToken = () => {
-  return authService.getToken("admin");
-};
-
-const authHeaders = (token = getAdminToken()) => {
-  return {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-};
 
 const fetchStories = async () => {
   loading.value = true;
@@ -733,10 +556,6 @@ const filteredStories = computed(() => {
   });
 });
 
-const logout = () => {
-  authService.logout("admin");
-  router.push("/admin");
-};
 
 onMounted(() => {
   fetchStories();

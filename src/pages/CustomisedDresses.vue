@@ -651,8 +651,12 @@
               </p>
 
               <!-- ACTIONS -->
-              <div class="mt-4 grid grid-cols-2 gap-2">
+              <div
+                class="mt-4 grid gap-2"
+                :class="tryOnEnabled ? 'grid-cols-2' : 'grid-cols-1'"
+              >
                 <button
+                  v-if="tryOnEnabled"
                   type="button"
                   class="h-10 border border-[#d7ccc8] bg-white text-[8px] font-semibold uppercase tracking-[0.12em] transition hover:border-[#9b4056] hover:text-[#9b4056] sm:text-[9px]"
                   @click="selectProduct(item)"
@@ -967,7 +971,6 @@
 
             <p class="text-[11px] leading-5 text-[#806d6d]">
               Reference-image attachments are not supported for custom orders yet.
-              The separate virtual try-on photo is not attached to this request.
             </p>
 
             <!-- SUBMIT -->
@@ -1003,7 +1006,7 @@
 
     <!-- TRY ON MODAL -->
     <div
-      v-if="showTryOn"
+      v-if="tryOnEnabled && showTryOn"
       class="fixed inset-0 z-[200] flex items-center justify-center bg-[#302525]/80 p-3 backdrop-blur-sm sm:p-6"
       @click.self="closeTryOn"
     >
@@ -1164,6 +1167,11 @@ import {
 } from "../services/catalog.js";
 import { customOrdersService } from "../services/customOrders.js";
 import { API_BASE_URL } from "../services/api.js";
+import { isFeatureEnabled } from "../services/features.js";
+
+// Virtual try-on is switched off until a provider is configured; the backend
+// /tryon endpoint answers 503 meanwhile (see services/features.js).
+const tryOnEnabled = isFeatureEnabled("virtualTryOn");
 
 /* API */
 const API_URL = API_BASE_URL;
@@ -1540,6 +1548,7 @@ function clearSelectedDesign() {
 
 /* TRY ON */
 function selectProduct(item) {
+  if (!tryOnEnabled) return;
   selectedProduct.value = item;
 
   showTryOn.value = true;
@@ -1596,7 +1605,7 @@ async function toggleCamera() {
     if (videoElement.value) {
       videoElement.value.srcObject = cameraStream.value;
     }
-  } catch (error) {
+  } catch {
     console.error("Camera error");
 
     tryOnError.value =
@@ -1616,6 +1625,8 @@ function stopCamera() {
 
 /* TRY ON */
 async function generateTryOn() {
+  // The try-on service is switched off (backend answers 503): never call it.
+  if (!tryOnEnabled) return;
   if (!photoPreview.value || !selectedProduct.value) {
     tryOnError.value = "Please upload a photo first.";
 
