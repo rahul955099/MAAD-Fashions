@@ -91,7 +91,7 @@
           <div class="space-y-3 sm:space-y-4 lg:col-span-2">
             <div
               v-for="item in cartItems"
-              :key="item.id"
+              :key="lineKey(item)"
               class="overflow-hidden rounded-[18px] border border-[#eadedb] bg-white shadow-sm transition hover:shadow-md sm:rounded-[22px]"
             >
               <div class="p-3.5 sm:p-4">
@@ -171,7 +171,7 @@
                         <button
                           type="button"
                           class="flex h-7 w-7 items-center justify-center text-base text-[#493838] transition hover:bg-[#fff0f3] sm:h-8 sm:w-8 sm:text-lg"
-                          @click="decreaseQuantity(item.id)"
+                          @click="decreaseQuantity(item.id, item.size)"
                           aria-label="Decrease quantity"
                         >
                           −
@@ -186,7 +186,7 @@
                         <button
                           type="button"
                           class="flex h-7 w-7 items-center justify-center text-base text-[#493838] transition hover:bg-[#fff0f3] sm:h-8 sm:w-8 sm:text-lg"
-                          @click="increaseQuantity(item.id)"
+                          @click="increaseQuantity(item.id, item.size)"
                           aria-label="Increase quantity"
                         >
                           +
@@ -209,16 +209,17 @@
                     <button
                       type="button"
                       class="mt-2 block ml-auto text-xs font-medium text-red-500 transition hover:text-red-700"
-                      @click="removeFromCart(item.id)"
+                      @click="removeFromCart(item.id, item.size)"
                     >
                       Remove
                     </button>
                   </div>
                 </div>
 
-                <!-- SIZE -->
+                <!-- SIZE (only for products offered in sizes) -->
 
                 <div
+                  v-if="offeredSizes(item).length"
                   class="mt-3 border-t border-[#f0e3df] pt-3 sm:mt-4 sm:pt-4"
                 >
                   <div class="flex items-center justify-between">
@@ -238,9 +239,10 @@
 
                   <div class="mt-2 flex flex-wrap gap-1.5 sm:gap-2">
                     <button
-                      v-for="size in sizes"
+                      v-for="size in offeredSizes(item)"
                       :key="size"
                       type="button"
+                      :aria-pressed="item.size === size"
                       @click="selectSize(item, size)"
                       class="flex h-8 min-w-8 items-center justify-center rounded-full border px-2.5 text-[10px] font-semibold transition-all duration-200 sm:h-9 sm:min-w-9 sm:px-3 sm:text-xs"
                       :class="
@@ -254,10 +256,10 @@
                   </div>
 
                   <p
-                    v-if="sizeError[item.id]"
+                    v-if="sizeError[lineKey(item)]"
                     class="mt-1.5 text-[10px] font-medium text-red-500 sm:text-[11px]"
                   >
-                    Please select a size.
+                    Please select one of the available sizes.
                   </p>
                 </div>
 
@@ -277,7 +279,7 @@
                   <button
                     type="button"
                     class="text-[11px] font-medium text-red-500 transition hover:text-red-700"
-                    @click="removeFromCart(item.id)"
+                    @click="removeFromCart(item.id, item.size)"
                   >
                     Remove
                   </button>
@@ -378,7 +380,7 @@
             <p
               class="mt-2.5 text-center text-[10px] leading-4 text-[#9b8888] sm:mt-3 sm:text-[11px] sm:leading-5"
             >
-              Select a size for every product before continuing.
+              Products offered in sizes need a size before checkout.
             </p>
           </div>
         </div>
@@ -388,9 +390,11 @@
 </template>
 
 <script setup>
-import { reactive, ref } from "vue";
+import { onMounted, reactive, ref } from "vue";
 import { useRouter, RouterLink } from "vue-router";
 import { useCart } from "../context/CartContext.js";
+import { ordersService } from "../services/orders.js";
+import { hasValidSize, offeredSizes } from "../services/productSizes.js";
 
 const router = useRouter();
 
@@ -402,24 +406,41 @@ const {
   decreaseQuantity,
   removeFromCart,
   setItemSize,
+  updateOfferedSizes,
   cartError,
   cartRecoveryRequired,
   clearCart,
 } = useCart();
 
-/* SIZES */
+/* SIZES: each product offers its own sizes (none for some products). */
 
-const sizes = ["XS", "S", "M", "L", "XL", "XXL"];
+const lineKey = (item) => `${item.id}|${item.size || ""}`;
 
 const sizeError = reactive({});
 const checkoutError = ref("");
+
+// Refresh the offered sizes from the server, e.g. for items added before
+// sizes were per product. Best effort: checkout checks everything again.
+onMounted(async () => {
+  if (!cartItems.value.length || cartRecoveryRequired.value) return;
+  try {
+    const quote = await ordersService.quoteCart(cartItems.value);
+    for (const line of quote.items) {
+      if (Array.isArray(line.sizes) && (line.sizes.length || line.available)) {
+        updateOfferedSizes(line.productId, line.sizes);
+      }
+    }
+  } catch {
+    // Offline or invalid cart: the checkout page reports problems.
+  }
+});
 
 /* SELECT SIZE */
 
 function selectSize(item, size) {
   checkoutError.value = "";
-  setItemSize(item.id, size);
-  sizeError[item.id] = false;
+  for (const key of Object.keys(sizeError)) delete sizeError[key];
+  setItemSize(item.id, item.size, size);
 }
 
 /* VALIDATE SIZES */
@@ -428,8 +449,8 @@ function validateSizes() {
   let valid = true;
 
   cartItems.value.forEach((item) => {
-    if (!item.size) {
-      sizeError[item.id] = true;
+    if (!hasValidSize(item)) {
+      sizeError[lineKey(item)] = true;
       valid = false;
     }
   });
@@ -539,7 +560,7 @@ function goToCheckout() {
   }
 
   if (!validateSizes()) {
-    checkoutError.value = "Please select a size for every product before checkout.";
+    checkoutError.value = "Please select an available size for every product that has sizes.";
     return;
   }
 

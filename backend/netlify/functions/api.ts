@@ -5,10 +5,10 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import serverless from 'serverless-http';
 import express from 'express';
 import { AppModule } from '../../src/app.module';
-import { getAllowedOrigins } from '../../src/security/cors-origins';
+import { configureApp } from '../../src/app-setup';
 import { createSecurityHeadersMiddleware } from '../../src/security/security-headers';
 
-let cachedHandler: any;
+let cachedHandler: serverless.Handler | undefined;
 
 async function createHandler() {
   const expressApp = express();
@@ -19,10 +19,7 @@ async function createHandler() {
     new ExpressAdapter(expressApp),
   );
 
-  nestApp.enableCors({
-    origin: getAllowedOrigins(),
-    credentials: true,
-  });
+  configureApp(nestApp);
 
   await nestApp.init();
 
@@ -31,7 +28,7 @@ async function createHandler() {
   });
 }
 
-export const handler = async (event: any, context: any) => {
+export const handler = async (event: object, context: object) => {
   if (!cachedHandler) {
     cachedHandler = await createHandler();
   }

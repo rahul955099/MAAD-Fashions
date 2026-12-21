@@ -1,5 +1,6 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { isStaffRole } from '../auth/permissions';
 
 @Injectable()
 export class AdminService {
@@ -14,7 +15,9 @@ export class AdminService {
       },
     });
 
-    if (!admin || admin.role !== 'ADMIN') {
+    // Any active team role (not only the legacy ADMIN) may open the dashboard;
+    // which figures they see is decided by their permissions.
+    if (!admin || !isStaffRole(admin.role)) {
       throw new UnauthorizedException('Admin account is no longer available.');
     }
 

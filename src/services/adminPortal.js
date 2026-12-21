@@ -1,5 +1,7 @@
-import { api, ApiError, ApiNetworkError } from "./api.js";
+import { api } from "./api.js";
 import { authService } from "./auth.js";
+import { buildPageQuery, parsePageResponse } from "./pagination.js";
+import { isAllowedMediaUrl } from "./mediaUrl.js";
 
 export const ORDER_STATUSES = [
   "PENDING",
@@ -10,6 +12,9 @@ export const ORDER_STATUSES = [
   "CANCELLED",
 ];
 
+// Payment labels the admin order list can filter by ("pending" = not paid or failed).
+export const ORDER_PAYMENT_FILTERS = ["paid", "pending", "failed"];
+
 export const CUSTOM_ORDER_STATUSES = [
   "PENDING",
   "REVIEWING",
@@ -18,6 +23,25 @@ export const CUSTOM_ORDER_STATUSES = [
   "COMPLETED",
   "CANCELLED",
 ];
+
+// Allowed staff moves for custom orders. Must match the server table
+// (backend/src/custom-orders/custom-orders.service.ts). Completed and
+// Cancelled are final.
+export const CUSTOM_ORDER_NEXT_STATUSES = Object.freeze({
+  PENDING: ["REVIEWING", "CANCELLED"],
+  REVIEWING: ["ACCEPTED", "CANCELLED"],
+  ACCEPTED: ["IN_PROGRESS", "CANCELLED"],
+  IN_PROGRESS: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+});
+
+/** The current status followed by the statuses staff may move it to. */
+export function customOrderStatusChoices(current) {
+  const status = String(current || "").toUpperCase();
+  if (!CUSTOM_ORDER_STATUSES.includes(status)) return [];
+  return [status, ...CUSTOM_ORDER_NEXT_STATUSES[status]];
+}
 
 export const STYLE_STORY_STATUSES = ["PENDING", "APPROVED", "REJECTED"];
 
@@ -79,6 +103,15 @@ function normalizeHttpsUrl(value, name) {
   return normalized;
 }
 
+function normalizeMediaUrl(value, name) {
+  const normalized = normalizeOptionalString(value, name, 2048);
+  if (!normalized) return "";
+  if (!isAllowedMediaUrl(normalized)) {
+    throw new Error(`${name} must be a valid HTTPS URL.`);
+  }
+  return normalized;
+}
+
 export function createAdminPortalService({
   apiClient = api,
   authentication = authService,
@@ -104,12 +137,18 @@ export function createAdminPortalService({
     return { auth: { context: "admin", token } };
   }
 
-  async function request(method, path, body) {
-    const options = await getOptions();
-    if (body === undefined) {
-      return apiClient[method.toLowerCase()](path, options);
+  // requestOptions carries API client options such as timeoutMs. The admin
+  // auth is applied last, so a caller can never replace or drop the token.
+  async function request(method, path, body, requestOptions = {}) {
+    const options = { ...requestOptions, ...(await getOptions()) };
+    const verb = method.toLowerCase();
+    // get/delete take (path, options); post/patch take (path, body, options)
+    // even when there is no body, or the auth options would be sent as the
+    // body and the request would go out without a token.
+    if (verb === "get" || verb === "delete") {
+      return apiClient[verb](path, options);
     }
-    return apiClient[method.toLowerCase()](path, body, options);
+    return apiClient[verb](path, body, options);
   }
 
   function mutationOnce(key, operation) {
@@ -139,6 +178,28 @@ export function createAdminPortalService({
     return assertArray(await request("GET", "/orders"), "Admin orders");
   }
 
+  async function listOrdersPage({ page, limit, status, search, payment } = {}) {
+    if (status && !ORDER_STATUSES.includes(status)) {
+      throw new Error("Please select a valid order status.");
+    }
+    if (payment && !ORDER_PAYMENT_FILTERS.includes(payment)) {
+      throw new Error("Please select a valid payment status.");
+    }
+    const query = buildPageQuery({ page, limit, status, payment, search });
+    const response = await request("GET", `/orders${query}`);
+    const result = parsePageResponse(response, "Admin orders");
+    // Store-wide totals per status (summary cards). Missing or malformed
+    // values count as 0 rather than breaking the page.
+    const counts = response?.statusCounts;
+    result.statusCounts = Object.fromEntries(
+      ORDER_STATUSES.map((name) => {
+        const value = counts && typeof counts === "object" ? counts[name] : 0;
+        return [name, Number.isSafeInteger(value) && value >= 0 ? value : 0];
+      }),
+    );
+    return result;
+  }
+
   async function updateOrderStatus(id, status) {
     const orderId = positiveId(id, "Order");
     if (!ORDER_STATUSES.includes(status)) {
@@ -151,6 +212,14 @@ export function createAdminPortalService({
 
   async function listCustomers() {
     return assertArray(await request("GET", "/customers"), "Customers");
+  }
+
+  async function listCustomersPage({ page, limit, search } = {}) {
+    const query = buildPageQuery({ page, limit, search });
+    return parsePageResponse(
+      await request("GET", `/customers${query}`),
+      "Customers",
+    );
   }
 
   async function getCustomer(id) {
@@ -285,7 +354,7 @@ export function createAdminPortalService({
       throw new Error("Sort order must be a valid non-negative integer.");
     }
     if (id) {
-      const url = normalizeHttpsUrl(form?.url, "Image URL");
+      const url = normalizeMediaUrl(form?.url, "Image URL");
       if (!url) throw new Error("Image URL is required.");
       payload.url = url;
       return mutationOnce(
@@ -343,7 +412,7 @@ export function createAdminPortalService({
     }
     if (payload.link) payload.link = normalizeHttpsUrl(payload.link, "Link");
     if (id) {
-      const url = normalizeHttpsUrl(form?.url, "Image URL");
+      const url = normalizeMediaUrl(form?.url, "Image URL");
       if (url) payload.url = url;
       return mutationOnce(
         `large:${positiveId(id, "Large collection image")}:${JSON.stringify(payload)}`,
@@ -382,8 +451,10 @@ export function createAdminPortalService({
     request,
     getDashboard,
     listOrders,
+    listOrdersPage,
     updateOrderStatus,
     listCustomers,
+    listCustomersPage,
     getCustomer,
     listContacts,
     getContact,

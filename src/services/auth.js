@@ -1,19 +1,22 @@
 import { reactive } from "vue";
 import { api, ApiError, ApiNetworkError } from "./api.js";
+import { canAccess, homePathFor, isStaffRole } from "../admin/access.js";
 
 const SESSION_KEYS = {
   customer: {
     token: "accessToken",
     user: "user",
     extra: ["redirectAfterLogin"],
-    role: "CUSTOMER",
+    acceptsRole: (role) => role === "CUSTOMER",
     loginEndpoint: "/auth/login",
   },
   admin: {
     token: "adminAccessToken",
     user: "adminUser",
     extra: ["adminLoggedIn"],
-    role: "ADMIN",
+    // Every staff role may sign in to the admin area; what each one can open
+    // is decided by its server-issued permissions (and enforced by the API).
+    acceptsRole: isStaffRole,
     loginEndpoint: "/auth/admin-login",
   },
 };
@@ -209,7 +212,7 @@ export function createAuthService(options = {}) {
       typeof user === "object" &&
       Number.isSafeInteger(user.id) &&
       user.id > 0 &&
-      user.role === getConfig(context).role
+      getConfig(context).acceptsRole(user.role)
     );
   }
 
@@ -244,6 +247,57 @@ export function createAuthService(options = {}) {
 
     persistSession(context, result.accessToken, result.user, rememberMe);
     return result.user;
+  }
+
+  let signInRevision = 0;
+
+  /**
+   * One sign-in for every account type. The server checks the password and
+   * returns the account's real role; nothing on this page chooses a role.
+   * The session is stored for the area that role belongs to (customer or
+   * admin), confirmed once more with /auth/me, and any session of the other
+   * area in this browser is cleared so only one identity stays signed in.
+   */
+  async function signIn(credentials, rememberMe = true) {
+    const revision = ++signInRevision;
+    const result = await apiClient.post("/auth/login", {
+      email: credentials.email.trim().toLowerCase(),
+      password: credentials.password,
+    });
+
+    if (revision !== signInRevision) {
+      throw new Error("The login request was cancelled.");
+    }
+
+    const context =
+      result && typeof result.accessToken === "string" && result.accessToken
+        ? isProfileForContext(result.user, "customer")
+          ? "customer"
+          : isProfileForContext(result.user, "admin")
+            ? "admin"
+            : null
+        : null;
+    if (!context) {
+      throw new Error("The server did not return a valid session. Please try again.");
+    }
+
+    logout(context === "admin" ? "customer" : "admin");
+    persistSession(context, result.accessToken, result.user, rememberMe);
+
+    // The role used for redirects comes from the server's own profile.
+    const verified = await restoreSession(context, { force: true });
+    if (
+      verified.status !== "authenticated" ||
+      !isProfileForContext(verified.user, context) ||
+      verified.user.id !== result.user.id
+    ) {
+      logout(context);
+      throw new Error(
+        "We could not confirm your session with the server. Please sign in again.",
+      );
+    }
+
+    return { context, user: verified.user };
   }
 
   async function registerCustomer(details) {
@@ -444,6 +498,51 @@ export function createAuthService(options = {}) {
     notifyAuthChanged();
   }
 
+  /**
+   * Signs out and asks the server to end this account's other sign-ins.
+   * For staff the server revokes every device; for customers it changes
+   * nothing. The local sign-in is cleared first, so a network failure can
+   * never leave someone signed in on this device.
+   */
+  async function logoutEverywhere(context) {
+    const token = getToken(context);
+    logout(context);
+    if (!token) {
+      return false;
+    }
+    try {
+      await apiClient.post("/auth/logout", {}, { auth: { context, token } });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Swaps in a new token for the signed-in account (the API issues one after
+   * a password change, which ends every other session). Keeps the same
+   * storage and user profile.
+   */
+  function replaceToken(context, token) {
+    const config = getConfig(context);
+    if (typeof token !== "string" || !token) return false;
+    const storageName = sourceByContext[context] ?? findStoredSession(context)?.storageName;
+    const storage = storageName ? storageByName[storageName] : null;
+    if (!storage) return false;
+    storage.setItem(config.token, token);
+    revisionByContext[context] += 1;
+    pendingByContext[context] = null;
+    pendingTokenByContext[context] = null;
+    Object.assign(state[context], {
+      token,
+      status: "authenticated",
+      loading: false,
+      verifiedAt: now(),
+    });
+    notifyAuthChanged();
+    return true;
+  }
+
   function handleStorageChange(event) {
     for (const context of ["customer", "admin"]) {
       const config = getConfig(context);
@@ -483,10 +582,13 @@ export function createAuthService(options = {}) {
     loginCustomer: (credentials, rememberMe = true) =>
       login("customer", credentials, rememberMe),
     loginAdmin: (credentials) => login("admin", credentials, true),
+    signIn,
     registerCustomer,
     restoreSession,
+    replaceToken,
     invalidate,
     logout,
+    logoutEverywhere,
   };
 }
 
@@ -522,14 +624,22 @@ export async function authorizeRoute(to, service = authService) {
     return true;
   }
 
-  const expectedRole = SESSION_KEYS[context].role;
   const session = await service.restoreSession(context);
   const authorized =
     session.hasToken &&
     session.status === "authenticated" &&
-    session.user?.role === expectedRole;
+    SESSION_KEYS[context].acceptsRole(session.user?.role);
 
   if (authorized) {
+    // Staff routes may also require specific permissions. The user's
+    // permissions were just verified with the server (/auth/me).
+    if (
+      context === "admin" &&
+      to.meta?.permission &&
+      !canAccess(session.user, to.meta.permission)
+    ) {
+      return { name: "AdminForbidden", query: { from: to.fullPath } };
+    }
     return true;
   }
 
@@ -538,12 +648,61 @@ export async function authorizeRoute(to, service = authService) {
     query.authUnavailable = "1";
   }
 
-  if (context === "admin") {
-    return { name: "AdminLogin", query };
-  }
-
+  // One sign-in page for every role.
   return {
     name: "Login",
     query,
   };
+}
+
+function isSafeLocalPath(value) {
+  return (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.includes("\\")
+  );
+}
+
+function isAdminPath(path) {
+  return path === "/admin" || path.startsWith("/admin/") || path.startsWith("/admin?");
+}
+
+/**
+ * Where to go after signing in, from the server-confirmed role. Staff go to
+ * the admin area (a requested /admin/... page, otherwise their first allowed
+ * page); customers go back to the shop page they asked for, never to /admin.
+ */
+export function postLoginPath(user, requested) {
+  if (isStaffRole(user?.role)) {
+    return isSafeLocalPath(requested) && requested.startsWith("/admin/")
+      ? requested
+      : homePathFor(user);
+  }
+  return isSafeLocalPath(requested) &&
+    !isAdminPath(requested) &&
+    !requested.startsWith("/login")
+    ? requested
+    : "/";
+}
+
+/**
+ * /admin is the admin area's front door: signed-in staff go to their first
+ * allowed page; anyone else goes to the shared sign-in page (with the same
+ * notices, such as "session expired").
+ */
+export async function adminEntry(to, service = authService) {
+  const session = await service.restoreSession("admin");
+  if (
+    session.hasToken &&
+    session.status === "authenticated" &&
+    isStaffRole(session.user?.role)
+  ) {
+    return homePathFor(session.user);
+  }
+  const query = { ...to.query };
+  if (session.status === "unavailable") {
+    query.authUnavailable = "1";
+  }
+  return { name: "Login", query };
 }

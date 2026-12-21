@@ -6,12 +6,13 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../products/cloudinary.service';
-import { isHttpsUrl, isValidContentImage } from '../content-validation';
+import { isValidContentImage } from '../content-validation';
 import {
   CarouselImageFieldsDto,
   CreateCarouselImageDto,
   UpdateCarouselImageDto,
 } from './dto/carousel-image.dto';
+import { isAllowedMediaUrl } from '../media/media-url';
 
 @Injectable()
 export class CarouselService {
@@ -72,7 +73,7 @@ export class CarouselService {
 
     const uploaded = await this.cloudinaryService.uploadCarouselImage(file);
 
-    if (!isHttpsUrl(uploaded.secure_url)) {
+    if (!isAllowedMediaUrl(uploaded.secure_url)) {
       throw new BadRequestException('Cloudinary did not return an image URL.');
     }
 
@@ -95,7 +96,7 @@ export class CarouselService {
   // ==========================================
 
   async createImage(data: CreateCarouselImageDto) {
-    if (!isHttpsUrl(data.url)) {
+    if (!isAllowedMediaUrl(data.url)) {
       throw new BadRequestException('Image URL is required.');
     }
 
@@ -120,7 +121,7 @@ export class CarouselService {
       throw new BadRequestException('Invalid carousel image ID.');
     }
 
-    if (data.url !== undefined && !isHttpsUrl(data.url)) {
+    if (data.url !== undefined && !isAllowedMediaUrl(data.url)) {
       throw new BadRequestException('Image URL must use HTTPS.');
     }
 

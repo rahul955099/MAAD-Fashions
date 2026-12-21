@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 
+import { AuditService } from '../audit/audit.service';
 import { AuthController } from '../auth/auth.controller';
 import { AuthService } from '../auth/auth.service';
 import { ContactController } from '../contact/contact.controller';
@@ -33,6 +34,7 @@ import { createSecurityHeadersMiddleware } from './security-headers';
       provide: ProductsService,
       useValue: { findAll: jest.fn().mockResolvedValue([]) },
     },
+    { provide: AuditService, useValue: { record: jest.fn() } },
   ],
 })
 class SecurityHardeningTestModule {}

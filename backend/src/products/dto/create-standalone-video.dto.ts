@@ -1,10 +1,6 @@
 import { Transform } from 'class-transformer';
-import {
-  IsNotEmpty,
-  IsString,
-  IsUrl,
-  MaxLength,
-} from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsMediaUrl } from '../../media/media-url';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -18,7 +14,7 @@ export class CreateStandaloneVideoDto {
   title: string;
 
   @Transform(({ value }) => trimString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   url: string;
 }

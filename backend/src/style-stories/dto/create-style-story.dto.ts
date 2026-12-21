@@ -5,12 +5,12 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 import { StyleStoryMediaType } from '../../generated/prisma/enums';
+import { IsMediaUrl } from '../../media/media-url';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -49,7 +49,7 @@ export class CreateStyleStoryDto {
 
   @IsOptional()
   @Transform(({ value }) => trimOptionalString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   mediaUrl?: string;
 

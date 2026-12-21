@@ -8,12 +8,16 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { CarouselController } from './carousel.controller';
 import { CarouselService } from './carousel.service';
+import { AuditService } from '../audit/audit.service';
 
 describe('CarouselController authorization', () => {
   beforeEach(async () => {
     await Test.createTestingModule({
       controllers: [CarouselController],
-      providers: [{ provide: CarouselService, useValue: {} }],
+      providers: [
+        { provide: CarouselService, useValue: {} },
+        { provide: AuditService, useValue: { record: jest.fn() } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })

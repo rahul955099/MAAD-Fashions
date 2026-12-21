@@ -10,13 +10,13 @@ export function createCheckoutCoordinator({
 
   let pendingSubmission = null;
 
-  function placeOrder(customer, items) {
+  function placeOrder(customer, items, options = {}) {
     if (pendingSubmission) {
       return pendingSubmission;
     }
 
     const request = Promise.resolve()
-      .then(() => orderClient.createOrder(customer, items))
+      .then(() => orderClient.createOrder(customer, items, options))
       .then((order) => {
         clearCart();
         return order;

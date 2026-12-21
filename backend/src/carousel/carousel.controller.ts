@@ -31,6 +31,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { PERMISSIONS } from '../auth/permissions';
+import { Audited } from '../audit/audited.decorator';
 
 @Controller('carousel')
 export class CarouselController {
@@ -54,6 +57,7 @@ export class CarouselController {
   @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   async getAllImages() {
     return this.carouselService.getAllImages();
   }
@@ -67,6 +71,7 @@ export class CarouselController {
   @Post('upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_CONTENT_IMAGE_SIZE },
@@ -83,6 +88,7 @@ export class CarouselController {
       },
     }),
   )
+  @Audited('CAROUSEL_IMAGE_CREATED', 'CarouselImage')
   async uploadImage(
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body() body: CarouselImageFieldsDto,
@@ -104,6 +110,8 @@ export class CarouselController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('CAROUSEL_IMAGE_CREATED', 'CarouselImage')
   async createImage(@Body() body: CreateCarouselImageDto) {
     return this.carouselService.createImage(body);
   }
@@ -116,6 +124,8 @@ export class CarouselController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('CAROUSEL_IMAGE_UPDATED', 'CarouselImage')
   async updateImage(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateCarouselImageDto,
@@ -131,6 +141,8 @@ export class CarouselController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Audited('CAROUSEL_IMAGE_DELETED', 'CarouselImage')
   async deleteImage(@Param('id', ParseIntPipe) id: number) {
     return this.carouselService.deleteImage(id);
   }

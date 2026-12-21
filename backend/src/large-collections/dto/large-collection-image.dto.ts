@@ -5,13 +5,13 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 
 import { IsSafeCollectionLink } from './is-safe-collection-link.decorator';
+import { IsMediaUrl } from '../../media/media-url';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -89,7 +89,7 @@ export class CreateLargeCollectionImageDto extends LargeCollectionOptionalFields
   title: string;
 
   @Transform(({ value }) => trimString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   url: string;
 }
@@ -104,7 +104,7 @@ export class UpdateLargeCollectionImageDto extends LargeCollectionOptionalFields
 
   @IsOptional()
   @Transform(({ value }) => trimOptionalString(value))
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMediaUrl()
   @MaxLength(2048)
   url?: string;
 }

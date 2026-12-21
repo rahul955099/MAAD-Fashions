@@ -8,12 +8,16 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { StallsController } from './stalls.controller';
 import { StallsService } from './stalls.service';
+import { AuditService } from '../audit/audit.service';
 
 describe('StallsController authorization', () => {
   beforeEach(async () => {
     await Test.createTestingModule({
       controllers: [StallsController],
-      providers: [{ provide: StallsService, useValue: {} }],
+      providers: [
+        { provide: StallsService, useValue: {} },
+        { provide: AuditService, useValue: { record: jest.fn() } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })

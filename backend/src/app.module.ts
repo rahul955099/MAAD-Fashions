@@ -20,6 +20,16 @@ import { StyleStoriesModule } from './style-stories/style-stories.module';
 import { LargeCollectionModule } from './large-collections/large-collection.module';
 
 import { ContactModule } from './contact/contact.module';
+import { HealthModule } from './health/health.module';
+import { AuditModule } from './audit/audit.module';
+import { AdminTeamModule } from './admin-team/admin-team.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ReportsModule } from './reports/reports.module';
+import { SettingsModule } from './settings/settings.module';
+import { MailModule } from './mail/mail.module';
+import { WishlistModule } from './wishlist/wishlist.module';
+import { AddressesModule } from './addresses/addresses.module';
 
 @Module({
   imports: [
@@ -45,6 +55,16 @@ import { ContactModule } from './contact/contact.module';
     StyleStoriesModule,
     LargeCollectionModule,
     ContactModule,
+    HealthModule,
+    AuditModule,
+    AdminTeamModule,
+    InventoryModule,
+    CategoriesModule,
+    ReportsModule,
+    SettingsModule,
+    MailModule,
+    WishlistModule,
+    AddressesModule,
   ],
 
   controllers: [AppController, OrdersController],

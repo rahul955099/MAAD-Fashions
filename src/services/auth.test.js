@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { PERMISSIONS, homePathFor } from "../admin/access.js";
 import { ApiError, createApiClient } from "./api.js";
 import {
+  adminEntry,
   authorizeRoute,
   createAuthService,
   fetchWithAuthContext,
+  postLoginPath,
 } from "./auth.js";
 
 class MemoryStorage {
@@ -478,6 +481,54 @@ describe("authentication service", () => {
     assert.equal(sessionStorage.getItem("user"), null);
   });
 
+  it("admin logoutEverywhere clears this device first, then asks the server to end other sessions", async () => {
+    const { auth, calls, localStorage } = createService(
+      [jsonResponse({ message: "Signed out on all devices.", allDevices: true })],
+      {
+        local: {
+          accessToken: "customer-token",
+          adminAccessToken: "admin-token",
+          adminUser: JSON.stringify(adminProfile),
+          adminLoggedIn: "true",
+        },
+      },
+    );
+
+    const pending = auth.logoutEverywhere("admin");
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(await pending, true);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/logout");
+    assert.equal(calls[0].options.method, "POST");
+    assert.equal(
+      new Headers(calls[0].options.headers).get("Authorization"),
+      "Bearer admin-token",
+    );
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+  });
+
+  it("admin logoutEverywhere still signs out locally when the server is unreachable", async () => {
+    const { auth, localStorage } = createService([new TypeError("offline")], {
+      local: {
+        adminAccessToken: "admin-token",
+        adminUser: JSON.stringify(adminProfile),
+        adminLoggedIn: "true",
+      },
+    });
+
+    assert.equal(await auth.logoutEverywhere("admin"), false);
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(auth.isAuthenticated("admin"), false);
+  });
+
+  it("logoutEverywhere without a session makes no request", async () => {
+    const { auth, calls } = createService([]);
+
+    assert.equal(await auth.logoutEverywhere("admin"), false);
+    assert.equal(calls.length, 0);
+  });
+
   it("admin logout preserves the customer session", () => {
     const { auth, localStorage, sessionStorage } = createService([], {
       local: {
@@ -544,7 +595,7 @@ describe("authentication service", () => {
         auth,
       ),
       {
-        name: "AdminLogin",
+        name: "Login",
         query: { redirect: "/admin/dashboard" },
       },
     );
@@ -603,7 +654,7 @@ describe("authentication service", () => {
         auth,
       ),
       {
-        name: "AdminLogin",
+        name: "Login",
         query: {
           redirect: "/admin/dashboard",
           authUnavailable: "1",
@@ -734,7 +785,7 @@ describe("authentication service", () => {
         auth,
       ),
       {
-        name: "AdminLogin",
+        name: "Login",
         query: {
           redirect: "/admin/dashboard",
           authUnavailable: "1",
@@ -742,5 +793,318 @@ describe("authentication service", () => {
       },
     );
     assert.equal(auth.state.admin.user, null);
+  });
+
+  it("lets every staff role sign in to the admin area but never a customer", async () => {
+    for (const role of ["SUPER_ADMIN", "ADMIN"]) {
+      const profile = { ...adminProfile, role, permissions: ["dashboard.view"] };
+      const { auth } = createService([
+        jsonResponse({ accessToken: `${role}-token`, user: profile }),
+      ]);
+      const user = await auth.loginAdmin({
+        email: "team@example.test",
+        password: "Password123",
+      });
+      assert.equal(user.role, role);
+    }
+
+    const { auth } = createService([
+      jsonResponse({ accessToken: "customer-token", user: customerProfile }),
+    ]);
+    await assert.rejects(
+      auth.loginAdmin({ email: "c@example.test", password: "Password123" }),
+      /valid administrator session/,
+    );
+  });
+
+  it("stores a Super Admin session beside the customer session and opens the dashboard", async () => {
+    const superAdmin = {
+      ...adminProfile,
+      id: 1,
+      role: "SUPER_ADMIN",
+      permissions: Object.values(PERMISSIONS),
+    };
+    const { auth, calls, localStorage } = createService(
+      [jsonResponse({ accessToken: "super-token", user: superAdmin })],
+      {
+        local: {
+          accessToken: "customer-token",
+          user: JSON.stringify(customerProfile),
+        },
+      },
+    );
+
+    const user = await auth.loginAdmin({
+      email: "owner@example.test",
+      password: "OwnerPass123",
+    });
+
+    assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/admin-login");
+    assert.equal(user.role, "SUPER_ADMIN");
+    assert.equal(localStorage.getItem("adminAccessToken"), "super-token");
+    assert.equal(localStorage.getItem("adminLoggedIn"), "true");
+    const storedAdmin = JSON.parse(localStorage.getItem("adminUser"));
+    assert.equal(storedAdmin.role, "SUPER_ADMIN");
+    assert.deepEqual(storedAdmin.permissions, superAdmin.permissions);
+    assert.equal(auth.isAuthenticated("admin"), true);
+    assert.equal(homePathFor(user), "/admin/dashboard");
+
+    // The customer session is a separate session and stays untouched.
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+    assert.deepEqual(JSON.parse(localStorage.getItem("user")), customerProfile);
+    assert.equal(auth.getToken("customer"), "customer-token");
+    assert.equal(auth.getToken("admin"), "super-token");
+  });
+
+  it("creates no admin session when the server refuses a customer (not_staff)", async () => {
+    const { auth, localStorage } = createService(
+      [
+        jsonResponse(
+          {
+            statusCode: 401,
+            message: "You do not have permission to access the admin panel",
+          },
+          401,
+        ),
+      ],
+      {
+        local: {
+          accessToken: "customer-token",
+          user: JSON.stringify(customerProfile),
+        },
+      },
+    );
+
+    await assert.rejects(
+      auth.loginAdmin({ email: "customer@example.test", password: "Pass12345" }),
+      (error) =>
+        error instanceof ApiError &&
+        error.status === 401 &&
+        error.serverMessage ===
+          "You do not have permission to access the admin panel",
+    );
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(localStorage.getItem("adminUser"), null);
+    assert.equal(localStorage.getItem("adminLoggedIn"), null);
+    assert.equal(auth.isAuthenticated("admin"), false);
+    // The refusal does not sign the customer out either.
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+    assert.equal(auth.getToken("customer"), "customer-token");
+    assert.equal(auth.getToken("admin"), null);
+  });
+
+  it("sends staff without the route permission to the access-denied page", async () => {
+    const productManager = {
+      ...adminProfile,
+      role: "ADMIN",
+      permissions: ["dashboard.view", "products.view"],
+    };
+    const stored = {
+      local: {
+        adminAccessToken: "pm-token",
+        adminUser: JSON.stringify(productManager),
+      },
+    };
+
+    const allowed = createService([jsonResponse(productManager)], stored);
+    assert.equal(
+      await authorizeRoute(
+        {
+          meta: { requiresAdmin: true, permission: "products.view" },
+          fullPath: "/admin/products",
+        },
+        allowed.auth,
+      ),
+      true,
+    );
+
+    const denied = createService([jsonResponse(productManager)], stored);
+    assert.deepEqual(
+      await authorizeRoute(
+        {
+          meta: { requiresAdmin: true, permission: "admin.manage" },
+          fullPath: "/admin/team",
+        },
+        denied.auth,
+      ),
+      { name: "AdminForbidden", query: { from: "/admin/team" } },
+    );
+  });
+});
+
+describe("unified sign-in", () => {
+  const superAdmin = {
+    ...adminProfile,
+    id: 1,
+    role: "SUPER_ADMIN",
+    permissions: Object.values(PERMISSIONS),
+  };
+
+  it("signs a customer in through /auth/login and keeps the session in the customer area", async () => {
+    const { auth, calls, localStorage } = createService([
+      jsonResponse({ accessToken: "customer-token", user: customerProfile }),
+      jsonResponse(customerProfile),
+    ]);
+
+    const result = await auth.signIn(
+      { email: " Customer@Example.TEST ", password: "Password123" },
+      true,
+    );
+
+    assert.equal(result.context, "customer");
+    assert.equal(result.user.role, "CUSTOMER");
+    assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/login");
+    assert.equal(calls[1].url, "http://127.0.0.1:3000/auth/me");
+    assert.equal(calls[1].options.headers.get("Authorization"), "Bearer customer-token");
+    assert.equal(localStorage.getItem("accessToken"), "customer-token");
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(auth.isAuthenticated("customer"), true);
+  });
+
+  it("signs ADMIN and SUPER_ADMIN in on the same page and stores an admin session", async () => {
+    for (const profile of [adminProfile, superAdmin]) {
+      const { auth, calls, localStorage } = createService([
+        jsonResponse({ accessToken: `${profile.role}-token`, user: profile }),
+        jsonResponse(profile),
+      ]);
+
+      const result = await auth.signIn({ email: profile.email, password: "Password123" });
+
+      assert.equal(result.context, "admin");
+      assert.equal(result.user.role, profile.role);
+      // Same endpoint as customers: the page never picks a role.
+      assert.equal(calls[0].url, "http://127.0.0.1:3000/auth/login");
+      assert.equal(localStorage.getItem("adminAccessToken"), `${profile.role}-token`);
+      assert.equal(localStorage.getItem("accessToken"), null);
+      assert.equal(auth.isAuthenticated("admin"), true);
+      assert.equal(auth.isAuthenticated("customer"), false);
+    }
+  });
+
+  it("ends a customer session in this browser when a staff member signs in", async () => {
+    const { auth, localStorage } = createService(
+      [
+        jsonResponse({ accessToken: "super-token", user: superAdmin }),
+        jsonResponse(superAdmin),
+      ],
+      { local: { accessToken: "old-customer-token", user: JSON.stringify(customerProfile) } },
+    );
+
+    await auth.signIn({ email: superAdmin.email, password: "Password123" });
+
+    assert.equal(localStorage.getItem("accessToken"), null);
+    assert.equal(localStorage.getItem("user"), null);
+    assert.equal(localStorage.getItem("adminAccessToken"), "super-token");
+  });
+
+  it("uses the role the server confirms on /auth/me, not the login response", async () => {
+    const { auth, localStorage } = createService([
+      jsonResponse({ accessToken: "token", user: adminProfile }),
+      // The server now says this account is a customer: no admin session.
+      jsonResponse(customerProfile),
+    ]);
+
+    await assert.rejects(
+      auth.signIn({ email: adminProfile.email, password: "Password123" }),
+      /could not confirm your session/,
+    );
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+    assert.equal(auth.isAuthenticated("admin"), false);
+  });
+
+  it("stores nothing for an unknown role or a response without a token", async () => {
+    for (const body of [
+      { accessToken: "t", user: { ...customerProfile, role: "OWNER" } },
+      { user: customerProfile },
+      { accessToken: "t", user: { ...customerProfile, id: 0 } },
+    ]) {
+      const { auth, localStorage, calls } = createService([jsonResponse(body)]);
+      await assert.rejects(
+        auth.signIn({ email: "x@example.test", password: "Password123" }),
+        /did not return a valid session/,
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(localStorage.getItem("accessToken"), null);
+      assert.equal(localStorage.getItem("adminAccessToken"), null);
+    }
+  });
+
+  it("passes the server's message through for wrong credentials and stores nothing", async () => {
+    const { auth, localStorage } = createService([
+      jsonResponse({ message: "Invalid email or password" }, 401),
+    ]);
+    await assert.rejects(
+      auth.signIn({ email: "x@example.test", password: "wrong" }),
+      (error) => error instanceof ApiError && error.status === 401,
+    );
+    assert.equal(localStorage.getItem("accessToken"), null);
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+  });
+
+  it("honours Remember Me for staff too", async () => {
+    const { auth, localStorage, sessionStorage } = createService([
+      jsonResponse({ accessToken: "admin-token", user: adminProfile }),
+      jsonResponse(adminProfile),
+    ]);
+    await auth.signIn({ email: adminProfile.email, password: "Password123" }, false);
+    assert.equal(sessionStorage.getItem("adminAccessToken"), "admin-token");
+    assert.equal(localStorage.getItem("adminAccessToken"), null);
+  });
+});
+
+describe("post-login redirect", () => {
+  const superAdmin = { ...adminProfile, role: "SUPER_ADMIN", permissions: Object.values(PERMISSIONS) };
+
+  it("sends staff to the admin area", () => {
+    assert.equal(postLoginPath(superAdmin), homePathFor(superAdmin));
+    assert.equal(postLoginPath(adminProfile, "/"), homePathFor(adminProfile));
+    assert.equal(postLoginPath(superAdmin, "/admin/team"), "/admin/team");
+    assert.equal(postLoginPath(superAdmin, "/account"), homePathFor(superAdmin));
+    assert.equal(postLoginPath(superAdmin, "//evil.example/admin/x"), homePathFor(superAdmin));
+  });
+
+  it("sends customers back to the shop, never into the admin area", () => {
+    assert.equal(postLoginPath(customerProfile), "/");
+    assert.equal(postLoginPath(customerProfile, "/account"), "/account");
+    assert.equal(postLoginPath(customerProfile, "/cart?x=1"), "/cart?x=1");
+    assert.equal(postLoginPath(customerProfile, "/admin"), "/");
+    assert.equal(postLoginPath(customerProfile, "/admin/dashboard"), "/");
+    assert.equal(postLoginPath(customerProfile, "/login"), "/");
+    assert.equal(postLoginPath(customerProfile, "https://evil.example"), "/");
+    assert.equal(postLoginPath(customerProfile, "//evil.example"), "/");
+    assert.equal(postLoginPath(customerProfile, "/\\evil.example"), "/");
+  });
+});
+
+describe("/admin front door", () => {
+  it("opens the dashboard for signed-in staff", async () => {
+    const { auth } = createService([jsonResponse(adminProfile)], {
+      local: { adminAccessToken: "admin-token", adminUser: JSON.stringify(adminProfile) },
+    });
+    assert.equal(await adminEntry({ query: {} }, auth), homePathFor(adminProfile));
+  });
+
+  it("sends everyone else to the shared sign-in page, keeping notices", async () => {
+    const anonymous = createService([]);
+    assert.deepEqual(
+      await adminEntry({ query: { expired: "1", redirect: "/admin/team" } }, anonymous.auth),
+      { name: "Login", query: { expired: "1", redirect: "/admin/team" } },
+    );
+
+    const customer = createService([], {
+      local: { accessToken: "customer-token", user: JSON.stringify(customerProfile) },
+    });
+    assert.deepEqual(await adminEntry({ query: {} }, customer.auth), {
+      name: "Login",
+      query: {},
+    });
+
+    const expired = createService([jsonResponse({ message: "expired" }, 401)], {
+      local: { adminAccessToken: "old", adminUser: JSON.stringify(adminProfile) },
+    });
+    assert.deepEqual(await adminEntry({ query: {} }, expired.auth), {
+      name: "Login",
+      query: {},
+    });
   });
 });

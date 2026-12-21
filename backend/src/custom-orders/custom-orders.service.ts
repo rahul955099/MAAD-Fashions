@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,35 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CustomOrderStatus } from '../generated/prisma/enums';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
+
+/**
+ * Allowed staff status changes (approved by the owner on 2026-12-04).
+ * Completed and Cancelled are final: they can never be reopened.
+ * Setting the current status again is a harmless no-op.
+ */
+export const CUSTOM_ORDER_STATUS_TRANSITIONS: Record<
+  CustomOrderStatus,
+  readonly CustomOrderStatus[]
+> = {
+  [CustomOrderStatus.PENDING]: [
+    CustomOrderStatus.REVIEWING,
+    CustomOrderStatus.CANCELLED,
+  ],
+  [CustomOrderStatus.REVIEWING]: [
+    CustomOrderStatus.ACCEPTED,
+    CustomOrderStatus.CANCELLED,
+  ],
+  [CustomOrderStatus.ACCEPTED]: [
+    CustomOrderStatus.IN_PROGRESS,
+    CustomOrderStatus.CANCELLED,
+  ],
+  [CustomOrderStatus.IN_PROGRESS]: [
+    CustomOrderStatus.COMPLETED,
+    CustomOrderStatus.CANCELLED,
+  ],
+  [CustomOrderStatus.COMPLETED]: [],
+  [CustomOrderStatus.CANCELLED]: [],
+};
 
 @Injectable()
 export class CustomOrdersService {
@@ -145,7 +175,11 @@ export class CustomOrdersService {
   // =====================================================
   // ADMIN - UPDATE CUSTOM ORDER STATUS
   // =====================================================
-  async updateCustomOrderStatus(id: number, status: CustomOrderStatus) {
+  async updateCustomOrderStatus(
+    id: number,
+    status: CustomOrderStatus,
+    actor: { actorId?: number; ipAddress?: string } = {},
+  ) {
     if (
       !Number.isSafeInteger(id) ||
       id < 1 ||
@@ -154,37 +188,73 @@ export class CustomOrdersService {
       throw new BadRequestException('Invalid custom order status.');
     }
 
-    const existingOrder = await this.prisma.customOrder.findUnique({
-      where: {
-        id,
-      },
-    });
+    return this.prisma.$transaction(async (transaction) => {
+      const existingOrder = await transaction.customOrder.findUnique({
+        where: {
+          id,
+        },
+      });
 
-    if (!existingOrder) {
-      throw new NotFoundException('Custom order not found.');
-    }
+      if (!existingOrder) {
+        throw new NotFoundException('Custom order not found.');
+      }
 
-    return this.prisma.customOrder.update({
-      where: {
-        id,
-      },
+      if (
+        existingOrder.status !== status &&
+        !CUSTOM_ORDER_STATUS_TRANSITIONS[existingOrder.status].includes(status)
+      ) {
+        throw new BadRequestException(
+          `Custom order cannot move from ${existingOrder.status} to ${status}.`,
+        );
+      }
 
-      data: {
-        status,
-      },
+      // Only if nobody changed the status since it was read (two staff
+      // members acting at the same time).
+      const { count } = await transaction.customOrder.updateMany({
+        where: { id, status: existingOrder.status },
+        data: { status },
+      });
+      if (count !== 1) {
+        throw new ConflictException(
+          'This custom order was just changed by someone else. Reload and try again.',
+        );
+      }
 
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
+      const updated = await transaction.customOrder.findUniqueOrThrow({
+        where: {
+          id,
         },
 
-        images: true,
-      },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+
+          images: true,
+        },
+      });
+
+      // Staff status changes are audited like order status changes, in the
+      // same transaction so a change is never left unrecorded.
+      if (actor.actorId !== undefined && existingOrder.status !== status) {
+        await transaction.adminActivityLog.create({
+          data: {
+            actorId: actor.actorId,
+            action: 'CUSTOM_ORDER_STATUS_UPDATED',
+            targetType: 'CustomOrder',
+            targetId: String(existingOrder.id),
+            details: { from: existingOrder.status, to: status },
+            ipAddress: actor.ipAddress?.slice(0, 64) ?? null,
+          },
+        });
+      }
+
+      return updated;
     });
   }
 }

@@ -3,7 +3,7 @@
     class="min-h-screen overflow-x-hidden bg-[#fcf8f6] text-[#302525] pb-20 lg:pb-0"
   >
     <!-- HERO -->
-    <section class="relative overflow-hidden bg-[#fcf8f6] pt-24">
+    <section class="relative overflow-hidden bg-[#fcf8f6] pt-[var(--maad-header-h)]">
       <!-- BACKGROUND -->
       <div class="pointer-events-none absolute inset-0 overflow-hidden">
         <div
@@ -46,21 +46,21 @@
 
       <!-- HERO CONTENT -->
       <div
-        class="relative mx-auto flex w-full max-w-7xl items-center px-4 py-8 sm:px-8 sm:py-3 lg:h-[calc(100vh-96px)] lg:px-10"
+        class="relative mx-auto flex w-full max-w-7xl items-center px-4 py-10 sm:px-8 sm:py-12 lg:min-h-[calc(100svh-var(--maad-header-h))] lg:px-10 lg:py-10"
       >
         <div
-          class="grid w-full items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-8"
+          class="grid w-full items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12"
         >
           <!-- LEFT -->
           <div class="flex flex-col justify-center text-center lg:text-left">
             <p
-              class="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#ad3d5b] sm:text-sm sm:tracking-[0.35em]"
+              class="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#ad3d5b] sm:text-xs sm:tracking-[0.34em]"
             >
               THE MAAD EDIT
             </p>
 
             <h1
-              class="mt-3 font-serif text-[2.65rem] font-bold leading-[0.92] text-[#302525] sm:text-5xl lg:text-[4.5rem] xl:text-[5rem]"
+              class="hero-title mt-3 font-serif font-bold text-[#302525]"
             >
               Make Every
               <br />
@@ -70,7 +70,7 @@
             </h1>
 
             <p
-              class="mx-auto mt-4 max-w-[330px] text-[13px] leading-6 text-[#756967] sm:max-w-xl sm:text-base sm:leading-7 lg:mx-0"
+              class="hero-copy mx-auto mt-4 max-w-[330px] text-[#756967] sm:max-w-[30rem] lg:mx-0"
             >
               Discover thoughtfully selected styles designed for celebrations,
               everyday elegance and the moments you will remember.
@@ -80,8 +80,9 @@
               class="mt-5 flex flex-wrap justify-center gap-2.5 sm:gap-3 lg:justify-start"
             >
               <RouterLink
+                v-if="shown('dresses')"
                 to="/dresses"
-                class="group rounded-full bg-[#ad3d5b] px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-[#ad3d5b]/20 transition duration-300 hover:-translate-y-0.5 hover:bg-[#922f4a] hover:shadow-lg sm:px-7 sm:py-3.5 sm:text-sm"
+                class="group rounded-full bg-[#ad3d5b] px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-[#ad3d5b]/20 transition duration-300 hover:-translate-y-0.5 hover:bg-[#922f4a] hover:shadow-lg sm:px-6 sm:py-3 sm:text-[13px]"
               >
                 Explore Dresses
 
@@ -93,8 +94,9 @@
               </RouterLink>
 
               <RouterLink
+                v-if="shown('sarees')"
                 to="/sarees"
-                class="group rounded-full border border-[#ad3d5b]/50 bg-white/70 px-5 py-2.5 text-xs font-semibold text-[#ad3d5b] shadow-sm backdrop-blur-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#ad3d5b] hover:bg-white sm:px-7 sm:py-3.5 sm:text-sm"
+                class="group rounded-full border border-[#ad3d5b]/50 bg-white/70 px-5 py-2.5 text-xs font-semibold text-[#ad3d5b] shadow-sm backdrop-blur-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#ad3d5b] hover:bg-white sm:px-6 sm:py-3 sm:text-[13px]"
               >
                 Discover Sarees
 
@@ -114,7 +116,7 @@
               ></div>
 
               <p
-                class="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#9d6a76] sm:text-xs sm:tracking-[0.3em]"
+                class="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#9d6a76] sm:text-[11px] sm:tracking-[0.3em]"
               >
                 Made for your moments
               </p>
@@ -124,7 +126,7 @@
           <!-- CAROUSEL -->
           <div class="relative flex items-center justify-center lg:justify-end">
             <div
-              class="relative w-full max-w-[420px] sm:max-w-[590px]"
+              class="relative w-full max-w-[420px] sm:max-w-[560px]"
               @mouseenter="stopCarousel"
               @mouseleave="startCarousel"
             >
@@ -141,7 +143,7 @@
                     <img
                       :src="image"
                       alt="MAAD Fashions"
-                      class="block h-full w-full max-h-[360px] object-contain object-center sm:h-auto sm:max-h-[560px]"
+                      class="block h-full w-full max-h-[360px] object-contain object-center sm:h-auto sm:max-h-[540px] lg:max-h-[min(540px,calc(100svh-var(--maad-header-h)-5rem))]"
                     />
                   </div>
                 </div>
@@ -670,12 +672,13 @@
 
           <div class="my-5 h-px bg-[#eadedb]"></div>
 
-          <!-- SIZE -->
-          <div>
+          <!-- SIZE (only when this product is offered in sizes) -->
+          <div v-if="sizes.length">
             <div class="flex items-center justify-between gap-4">
               <h3 class="text-sm font-semibold text-[#352629]">Select Size</h3>
 
               <button
+                v-if="sizeChart.length"
                 type="button"
                 @click="showSizeChart = true"
                 class="shrink-0 text-xs font-semibold text-[#9b4056] underline underline-offset-4 transition hover:text-[#762d40]"
@@ -689,8 +692,9 @@
                 v-for="size in sizes"
                 :key="size"
                 type="button"
+                :aria-pressed="selectedSize === size"
                 @click="selectSize(size)"
-                class="rounded-xl border px-3 py-2.5 text-sm font-semibold transition sm:py-3"
+                class="rounded-xl border px-1 py-2.5 text-sm font-semibold transition sm:py-3"
                 :class="
                   selectedSize === size
                     ? 'border-[#9b4056] bg-[#9b4056] text-white'
@@ -793,7 +797,7 @@
 
     <!-- SIZE CHART -->
     <div
-      v-if="showSizeChart"
+      v-if="showSizeChart && sizeChart.length"
       class="fixed inset-0 z-[220] flex items-center justify-center bg-[#302525]/55 px-4 backdrop-blur-sm"
       @click.self="showSizeChart = false"
     >
@@ -911,7 +915,7 @@
             pieces made to become part of your story.
           </p>
           <RouterLink
-            to="/dresses"
+            :to="storefront.firstCategoryPath()"
             class="group mt-7 inline-flex items-center gap-4 text-[10px] font-semibold uppercase tracking-[0.25em] text-[#302525] sm:mt-9"
           >
             Discover MAAD
@@ -955,6 +959,7 @@
         >
           <!-- DRESSES -->
           <RouterLink
+            v-if="shown('dresses')"
             to="/dresses"
             class="group relative min-h-[430px] overflow-hidden bg-[#eee4e1] sm:min-h-[500px] lg:col-span-7 lg:row-span-2"
           >
@@ -997,6 +1002,7 @@
 
           <!-- SAREES -->
           <RouterLink
+            v-if="shown('sarees')"
             to="/sarees"
             class="group relative min-h-[280px] overflow-hidden bg-[#eadfda] sm:min-h-[320px] lg:col-span-5"
           >
@@ -1033,6 +1039,7 @@
 
           <!-- CUSTOM -->
           <RouterLink
+            v-if="shown('customised-dresses')"
             to="/customised-dresses"
             class="group relative min-h-[280px] overflow-hidden bg-[#e8ddd5] sm:min-h-[320px] lg:col-span-5"
           >
@@ -1070,9 +1077,10 @@
       </div>
     </section>
 
-    <!-- STYLE STORIES -->
+    <!-- STYLE STORIES (footer links here via /#style-stories) -->
     <section
-      class="relative overflow-hidden bg-[#f7f2ef] px-5 py-16 sm:px-8 sm:py-24 lg:px-10 lg:py-28"
+      id="style-stories"
+      class="relative scroll-mt-24 overflow-hidden bg-[#f7f2ef] px-5 py-16 sm:px-8 sm:py-24 lg:px-10 lg:py-28"
     >
       <div class="mx-auto max-w-[1500px]">
         <div class="mb-10 flex items-end justify-between gap-6 sm:mb-14">
@@ -1126,7 +1134,7 @@
           Discover pieces that feel personal, expressive and unmistakably yours.
         </p>
         <RouterLink
-          to="/dresses"
+          :to="storefront.firstCategoryPath()"
           class="group mt-8 inline-flex items-center gap-4 border border-white/30 px-7 py-4 text-[10px] font-semibold uppercase tracking-[0.25em] transition duration-300 hover:border-white hover:bg-white hover:text-[#302525] sm:mt-10 sm:px-9"
         >
           Start exploring
@@ -1138,191 +1146,11 @@
       </div>
     </section>
 
-    <!-- FOOTER -->
-    <footer class="border-t border-[#eadedb] bg-[#302525] text-white">
-      <div class="mx-auto max-w-7xl px-6 py-14 sm:px-8 lg:px-10 lg:py-16">
-        <!-- TOP FOOTER -->
-        <div
-          class="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]"
-        >
-          <!-- BRAND -->
-          <div>
-            <h2
-              class="font-serif text-3xl font-semibold tracking-wide text-white"
-            >
-              MAAD
-            </h2>
-
-            <p
-              class="mt-1 text-[10px] font-semibold tracking-[0.35em] text-[#e4aab5]"
-            >
-              FASHIONS
-            </p>
-
-            <p class="mt-5 max-w-sm text-sm leading-7 text-white/60">
-              Contemporary Indian fashion created for your celebrations,
-              everyday moments and everything in between.
-            </p>
-
-            <div class="mt-6 flex items-center gap-3">
-              <a
-                href="#"
-                class="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-sm transition hover:border-[#e4aab5] hover:bg-[#e4aab5]/10"
-                aria-label="Instagram"
-              >
-                ◎
-              </a>
-
-              <a
-                href="#"
-                class="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-sm transition hover:border-[#e4aab5] hover:bg-[#e4aab5]/10"
-                aria-label="Facebook"
-              >
-                f
-              </a>
-
-              <a
-                href="#"
-                class="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-sm transition hover:border-[#e4aab5] hover:bg-[#e4aab5]/10"
-                aria-label="Pinterest"
-              >
-                p
-              </a>
-            </div>
-          </div>
-
-          <!-- SHOP -->
-          <div>
-            <h3
-              class="text-xs font-semibold uppercase tracking-[0.25em] text-[#e4aab5]"
-            >
-              Shop
-            </h3>
-
-            <ul class="mt-5 space-y-3 text-sm text-white/60">
-              <li>
-                <RouterLink to="/dresses" class="transition hover:text-white">
-                  Dresses
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/sarees" class="transition hover:text-white">
-                  Sarees
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/kids-wear" class="transition hover:text-white">
-                  Kids Wear
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink
-                  to="/customised-dresses"
-                  class="transition hover:text-white"
-                >
-                  Customised Dresses
-                </RouterLink>
-              </li>
-            </ul>
-          </div>
-
-          <!-- MAAD -->
-          <div>
-            <h3
-              class="text-xs font-semibold uppercase tracking-[0.25em] text-[#e4aab5]"
-            >
-              MAAD
-            </h3>
-
-            <ul class="mt-5 space-y-3 text-sm text-white/60">
-              <li>
-                <RouterLink to="/about" class="transition hover:text-white">
-                  About Us
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/contact" class="transition hover:text-white">
-                  Contact Us
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/" class="transition hover:text-white">
-                  Style Stories
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/" class="transition hover:text-white">
-                  MAAD Stall
-                </RouterLink>
-              </li>
-            </ul>
-          </div>
-
-          <!-- HELP -->
-          <div>
-            <h3
-              class="text-xs font-semibold uppercase tracking-[0.25em] text-[#e4aab5]"
-            >
-              Help
-            </h3>
-
-            <ul class="mt-5 space-y-3 text-sm text-white/60">
-              <li>
-                <RouterLink to="/" class="transition hover:text-white">
-                  Shipping & Delivery
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/" class="transition hover:text-white">
-                  Returns & Exchanges
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/" class="transition hover:text-white">
-                  Privacy Policy
-                </RouterLink>
-              </li>
-
-              <li>
-                <RouterLink to="/" class="transition hover:text-white">
-                  Terms & Conditions
-                </RouterLink>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="my-10 h-px bg-white/10"></div>
-
-        <!-- BOTTOM -->
-        <div
-          class="flex flex-col gap-4 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <p>
-            © {{ new Date().getFullYear() }} MAAD Fashions. All rights reserved.
-          </p>
-
-          <div class="flex flex-wrap items-center gap-4">
-            <span>Secure Payments</span>
-            <span class="h-1 w-1 rounded-full bg-white/30"></span>
-            <span>Made for your moments.</span>
-          </div>
-        </div>
-      </div>
-    </footer>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import StyleStoriesSection from "../components/StyleStoriesSection.vue";
 import { useCart } from "../context/CartContext.js";
@@ -1330,6 +1158,12 @@ import { useWishlist } from "../context/WishlistContext.js";
 import { catalogService } from "../services/catalog.js";
 import { stallsService } from "../services/stalls.js";
 import { API_BASE_URL } from "../services/api.js";
+import { storefront } from "../services/storefrontState.js";
+import { offeredSizes, sizeChartRows } from "../services/productSizes.js";
+
+// Categories hidden by an admin are left out of the home page and footer.
+const shown = (slug) => storefront.isCategoryShown(slug);
+storefront.loadCategories();
 
 /* ROUTER / CONTEXT */
 const router = useRouter();
@@ -1376,7 +1210,7 @@ async function loadActiveStall() {
     stall.location = data.location || "";
 
     stallPlanned.value = true;
-  } catch (error) {
+  } catch {
     console.error("Unable to load active stall");
 
     stallPlanned.value = false;
@@ -1471,7 +1305,7 @@ async function loadLargeCollectionImages() {
         title: item.title || "",
         subtitle: item.subtitle || "",
       }));
-  } catch (error) {
+  } catch {
     console.error("Unable to load large collection images");
 
     largeCollectionImages.value = [];
@@ -1491,35 +1325,11 @@ const selectedSize = ref("");
 const sizeError = ref(false);
 const showSizeChart = ref(false);
 
-const sizes = ["S", "M", "L", "XL"];
+// Only the sizes the selected product is offered in.
+const sizes = computed(() => offeredSizes(selectedProduct.value));
 
 /* SIZE CHART */
-const sizeChart = [
-  {
-    size: "S",
-    bust: '34"',
-    waist: '28"',
-    hip: '36"',
-  },
-  {
-    size: "M",
-    bust: '36"',
-    waist: '30"',
-    hip: '38"',
-  },
-  {
-    size: "L",
-    bust: '38"',
-    waist: '32"',
-    hip: '40"',
-  },
-  {
-    size: "XL",
-    bust: '40"',
-    waist: '34"',
-    hip: '42"',
-  },
-];
+const sizeChart = computed(() => sizeChartRows(selectedProduct.value));
 
 /* IMAGE HELPERS */
 function getImageUrl(image) {
@@ -1562,6 +1372,8 @@ function getProductImage(product) {
   return "";
 }
 
+// Kept for the product quick-view modal, which currently has no trigger.
+// eslint-disable-next-line no-unused-vars -- pending decision on quick view
 function getAllProductImages(product) {
   const result = [];
 
@@ -1805,6 +1617,8 @@ function getHomeProductLink(product) {
 }
 
 /* OPEN PRODUCT */
+// Opens the quick-view modal above. Nothing calls it yet (see audit notes).
+// eslint-disable-next-line no-unused-vars -- pending decision on quick view
 function openProduct(product) {
   selectedProduct.value = product;
 
@@ -1834,7 +1648,7 @@ function selectSize(size) {
 
 /* VALIDATE SIZE */
 function validateSize() {
-  if (!selectedSize.value) {
+  if (sizes.value.length && !sizes.value.includes(selectedSize.value)) {
     sizeError.value = true;
     return false;
   }
@@ -1867,7 +1681,8 @@ function handleProductAddToCart() {
 
   addToCart(cartProduct);
 
-  alert(`${selectedProduct.value.name} (${selectedSize.value}) added to cart`);
+  const sizeLabel = selectedSize.value ? ` (${selectedSize.value})` : "";
+  alert(`${selectedProduct.value.name}${sizeLabel} added to cart`);
 }
 
 /* BUY NOW */
@@ -1954,6 +1769,23 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* HERO TYPOGRAPHY - fluid sizes (about 15-18% smaller than before) */
+.hero-title {
+  font-size: clamp(2.25rem, 1.65rem + 2.4vw, 2.6rem);
+  line-height: 0.95;
+}
+
+@media (min-width: 1024px) {
+  .hero-title {
+    font-size: clamp(3.25rem, 0.6rem + 3.9vw, 4.1rem);
+  }
+}
+
+.hero-copy {
+  font-size: clamp(0.8125rem, 0.75rem + 0.25vw, 0.9375rem);
+  line-height: 1.75;
+}
+
 /* HERO */
 .carousel-slide {
   position: absolute;

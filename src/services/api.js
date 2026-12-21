@@ -1,5 +1,4 @@
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
-const PLACEHOLDER_API_URL = "https://api-url-not-set.example.com";
 
 export function normalizeBaseUrl(value) {
   const normalized = (typeof value === "string" ? value.trim() : "").replace(
@@ -28,12 +27,6 @@ export const API_BASE_URL = resolveApiBaseUrl(
   import.meta.env?.VITE_API_URL,
 );
 
-if (API_BASE_URL === PLACEHOLDER_API_URL) {
-  console.warn(
-    "[maad-fashions] VITE_API_URL is not configured; using placeholder. Set VITE_API_URL in the deploy environment to connect the storefront to the real API.",
-  );
-}
-
 export class ApiError extends Error {
   constructor(status, serverMessage) {
     super(`Request failed (${status}): ${serverMessage}`);
@@ -44,10 +37,66 @@ export class ApiError extends Error {
 }
 
 export class ApiNetworkError extends Error {
-  constructor() {
-    super("Network request failed. Check your connection and API URL.");
+  constructor(message = "Network request failed. Check your connection and API URL.") {
+    super(message);
     this.name = "ApiNetworkError";
   }
+}
+
+// A request that got no answer in time. It extends ApiNetworkError so that
+// existing "connection problem" handling keeps working unchanged.
+export class ApiTimeoutError extends ApiNetworkError {
+  constructor(timeoutMs) {
+    super(`The server did not respond within ${Math.round(timeoutMs / 1000)} seconds.`);
+    this.name = "ApiTimeoutError";
+    this.timeoutMs = timeoutMs;
+  }
+}
+
+// GET requests stop waiting after this long. Other methods (uploads, orders)
+// have no default timeout and only use one when a caller passes timeoutMs.
+export const DEFAULT_GET_TIMEOUT_MS = 20_000;
+export const DEFAULT_RETRY_DELAYS_MS = [1_000, 3_000];
+
+// Statuses a sleeping or restarting backend returns while it comes up.
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+export function isRetryableApiError(error) {
+  return (
+    error instanceof ApiNetworkError ||
+    (error instanceof ApiError && RETRYABLE_STATUSES.has(error.status))
+  );
+}
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resolveTimeout(method, options) {
+  if (options.timeoutMs === undefined) {
+    return method === "GET" ? DEFAULT_GET_TIMEOUT_MS : 0;
+  }
+  const timeoutMs = Number(options.timeoutMs);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    throw new TypeError("timeoutMs must be a non-negative number.");
+  }
+  return timeoutMs;
+}
+
+function resolveRetries(method, options) {
+  if (options.retries === undefined) {
+    return 0;
+  }
+  const retries = Number(options.retries);
+  if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
+    throw new TypeError("retries must be an integer from 0 to 5.");
+  }
+  // Only GET is retried: repeating a POST, PATCH or DELETE could place an
+  // order or change data twice.
+  if (retries > 0 && method !== "GET") {
+    throw new TypeError("Only GET requests can be retried.");
+  }
+  return retries;
 }
 
 function isFormData(value) {
@@ -73,6 +122,8 @@ function getServerMessage(body, statusText) {
     : typeof message === "string"
       ? message
       : "";
+  // Intentionally strips control characters from server-provided messages.
+  // eslint-disable-next-line no-control-regex
   const safeMessage = text.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 
   return (safeMessage || statusText || "Request failed").slice(0, 500);
@@ -97,7 +148,12 @@ function resolveAuthHeader(auth) {
   return `Bearer ${auth.token.trim()}`;
 }
 
-export function createApiClient({ baseUrl, fetchImpl } = {}) {
+export function createApiClient({
+  baseUrl,
+  fetchImpl,
+  sleep = defaultSleep,
+  retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+} = {}) {
   const apiBaseUrl = resolveApiBaseUrl(
     baseUrl ?? import.meta.env?.VITE_API_URL,
   );
@@ -132,30 +188,93 @@ export function createApiClient({ baseUrl, fetchImpl } = {}) {
       ? String(path)
       : `/${path}`;
     const url = `${apiBaseUrl}${normalizedPath}`;
-    let response;
+    const timeoutMs = resolveTimeout(method, options);
+    const retries = resolveRetries(method, options);
+
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await attemptRequest({
+          method,
+          url,
+          headers,
+          requestBody,
+          timeoutMs,
+          options,
+        });
+      } catch (error) {
+        if (attempt >= retries || !isRetryableApiError(error)) {
+          throw error;
+        }
+        const delays = retryDelaysMs.length ? retryDelaysMs : [0];
+        await sleep(delays[Math.min(attempt, delays.length - 1)]);
+      }
+    }
+  }
+
+  async function attemptRequest({
+    method,
+    url,
+    headers,
+    requestBody,
+    timeoutMs,
+    options,
+  }) {
+    const controller =
+      timeoutMs > 0 && typeof AbortController === "function"
+        ? new AbortController()
+        : undefined;
+    let timer;
+    let timedOut = false;
+    const timeout =
+      timeoutMs > 0
+        ? new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              timedOut = true;
+              controller?.abort();
+              reject(new ApiTimeoutError(timeoutMs));
+            }, timeoutMs);
+          })
+        : undefined;
+    // Keep an unobserved timeout rejection from being reported as unhandled.
+    timeout?.catch(() => {});
+
+    const withTimeout = (promise) =>
+      timeout ? Promise.race([promise, timeout]) : promise;
 
     try {
-      const requestFetch = fetchImpl ?? globalThis.fetch;
-      if (typeof requestFetch !== "function") {
-        throw new Error("Fetch is unavailable");
+      let response;
+      try {
+        const requestFetch = fetchImpl ?? globalThis.fetch;
+        if (typeof requestFetch !== "function") {
+          throw new Error("Fetch is unavailable");
+        }
+
+        response = await withTimeout(
+          requestFetch(url, {
+            method,
+            headers,
+            ...(requestBody === undefined ? {} : { body: requestBody }),
+            ...(controller ? { signal: controller.signal } : {}),
+          }),
+        );
+      } catch {
+        throw timedOut ? new ApiTimeoutError(timeoutMs) : new ApiNetworkError();
       }
 
-      response = await requestFetch(url, {
-        method,
-        headers,
-        ...(requestBody === undefined ? {} : { body: requestBody }),
-      });
-    } catch {
-      throw new ApiNetworkError();
-    }
+      let text;
+      try {
+        text = await withTimeout(response.text());
+      } catch {
+        throw timedOut ? new ApiTimeoutError(timeoutMs) : new ApiNetworkError();
+      }
 
-    let text;
-    try {
-      text = await response.text();
-    } catch {
-      throw new ApiNetworkError();
+      return handleResponse(response, text, options);
+    } finally {
+      clearTimeout(timer);
     }
+  }
 
+  function handleResponse(response, text, options) {
     const data = parseResponseText(text);
     if (!response.ok) {
       const error = new ApiError(

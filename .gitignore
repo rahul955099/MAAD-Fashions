@@ -31,3 +31,7 @@ dist-ssr
 .env.*
 !.env.example
 /MAAD-Fashions/
+
+# Local development uploads (MEDIA_STORAGE=local); never commit user files
+backend/uploads/
+backend/.local-dev-credentials.json

@@ -1,0 +1,58 @@
+# LOCAL DEVELOPMENT ONLY - isolated PostgreSQL and Redis for MAAD Fashions.
+#
+# This stack uses its own project name, container names, volumes and ports so
+# it never touches other databases on this machine. Ports are bound to
+# 127.0.0.1 only. Passwords are read from backend/.env.local (untracked),
+# which `npm run local:env` in backend/ generates.
+#
+# Start:  docker compose -p maad-local --env-file backend/.env.local -f docker-compose.local.yml up -d
+# Stop:   docker compose -p maad-local --env-file backend/.env.local -f docker-compose.local.yml stop
+
+name: maad-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: maad-local-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: maad_local
+      POSTGRES_USER: maad_local_app
+      POSTGRES_PASSWORD: ${MAAD_LOCAL_DB_PASSWORD:?Run "npm run local:env" in backend/ first}
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - maad_local_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maad_local_app -d maad_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: maad-local-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --requirepass
+      - ${MAAD_LOCAL_REDIS_PASSWORD:?Run "npm run local:env" in backend/ first}
+      - --appendonly
+      - "yes"
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - maad_local_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDISCLI_AUTH\" ping | grep PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    environment:
+      REDISCLI_AUTH: ${MAAD_LOCAL_REDIS_PASSWORD}
+
+volumes:
+  maad_local_pg_data:
+    name: maad_local_pg_data
+  maad_local_redis_data:
+    name: maad_local_redis_data

@@ -3,6 +3,8 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { AuthController } from './auth.controller';
+import { SuperAdminSetupController } from './super-admin-setup.controller';
+import { SuperAdminSetupService } from './super-admin-setup.service';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
@@ -33,8 +35,8 @@ import { PrismaModule } from '../prisma/prisma.module';
       },
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard],
+  controllers: [AuthController, SuperAdminSetupController],
+  providers: [AuthService, SuperAdminSetupService, JwtAuthGuard, RolesGuard],
   exports: [JwtModule, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

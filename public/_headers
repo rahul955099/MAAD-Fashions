@@ -1,0 +1,23 @@
+# Netlify response headers for every page and file of the storefront and
+# admin panel (copied into dist/ by Vite).
+#
+# Enforced now (cannot break loading): clickjacking protection, no MIME
+# sniffing, no <base>/<object> injection, referrer and feature limits, HSTS.
+#
+# The full Content-Security-Policy is REPORT-ONLY until it has been checked
+# on the live site: open the storefront and admin panel with the browser
+# console open and confirm there are no "[Report Only]" violations, then
+# rename the header to Content-Security-Policy (merging it with the
+# enforced one below).
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://api.maadfashions.com; media-src 'self' blob: https://res.cloudinary.com https://api.maadfashions.com; connect-src 'self' https://api.maadfashions.com; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# The Vue app shell must never be cached stale after a deploy.
+/index.html
+  Cache-Control: no-cache

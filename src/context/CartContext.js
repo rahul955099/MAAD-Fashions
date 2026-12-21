@@ -103,43 +103,90 @@ function saveCart() {
 }
 
 /* =========================================
+   CART LINES (pure helpers, exported for tests)
+   A line is one product in one size: the same product in two sizes is two
+   lines, each keeping its own size and quantity.
+========================================= */
+
+const MAX_LINE_QUANTITY = 99;
+
+const sizeKey = (size) => (typeof size === "string" ? size.trim() : "");
+
+/** Index of the line for this product and size, or -1. */
+export function findLineIndex(items, productId, size) {
+  return items.findIndex(
+    (item) =>
+      String(item.id) === String(productId) && sizeKey(item.size) === sizeKey(size),
+  );
+}
+
+/** Adds one unit of `product` (in product.size) to `items`. */
+export function addLine(items, product) {
+  const index = findLineIndex(items, product.id, product.size);
+  if (index !== -1) {
+    const quantity = Number(items[index].quantity);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity >= MAX_LINE_QUANTITY) {
+      return false;
+    }
+    items[index].quantity = quantity + 1;
+    return true;
+  }
+  items.push({ ...product, quantity: 1, size: sizeKey(product.size) });
+  return true;
+}
+
+/**
+ * Changes the size of one line. If the product is already in the bag in the
+ * new size, the two lines are merged (up to the quantity limit).
+ */
+export function changeLineSize(items, productId, fromSize, toSize) {
+  const index = findLineIndex(items, productId, fromSize);
+  if (index === -1) return false;
+  const target = sizeKey(toSize);
+  if (target === sizeKey(fromSize)) return true;
+
+  const existing = findLineIndex(items, productId, target);
+  if (existing === -1) {
+    items[index].size = target;
+    return true;
+  }
+  const merged = Number(items[existing].quantity) + Number(items[index].quantity);
+  if (!Number.isSafeInteger(merged) || merged > MAX_LINE_QUANTITY) return false;
+  items[existing].quantity = merged;
+  items.splice(index, 1);
+  return true;
+}
+
+/** Records the sizes a product is offered in on every line of it. */
+export function setOfferedSizes(items, productId, sizes) {
+  let changed = false;
+  for (const item of items) {
+    if (String(item.id) === String(productId)) {
+      item.sizes = Array.isArray(sizes) ? [...sizes] : [];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/* =========================================
    ADD TO CART
 ========================================= */
 
 const addToCart = (product) => {
   if (cart.recoveryRequired) return false;
-
-  const existingItem = cart.items.find(
-    (item) => String(item.id) === String(product.id),
-  );
-
-  if (existingItem) {
-    const quantity = Number(existingItem.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity >= 99) {
-      return false;
-    }
-    existingItem.quantity = quantity + 1;
-  } else {
-    cart.items.push({
-      ...product,
-      quantity: 1,
-      size: product.size || "",
-    });
-  }
-
+  if (!addLine(cart.items, product)) return false;
   return saveCart();
 };
 
 /* =========================================
-   REMOVE FROM CART
+   REMOVE FROM CART (one line: product + size)
 ========================================= */
 
-const removeFromCart = (productId) => {
+const removeFromCart = (productId, size) => {
   if (cart.recoveryRequired) return false;
 
-  const index = cart.items.findIndex(
-    (item) => String(item.id) === String(productId),
-  );
+  const index = findLineIndex(cart.items, productId, size);
 
   if (index !== -1) {
     cart.items.splice(index, 1);
@@ -152,14 +199,14 @@ const removeFromCart = (productId) => {
    INCREASE QUANTITY
 ========================================= */
 
-const increaseQuantity = (productId) => {
+const increaseQuantity = (productId, size) => {
   if (cart.recoveryRequired) return false;
 
-  const item = cart.items.find((item) => String(item.id) === String(productId));
+  const item = cart.items[findLineIndex(cart.items, productId, size)];
 
   if (item) {
     const quantity = Number(item.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity >= 99) {
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity >= MAX_LINE_QUANTITY) {
       return false;
     }
     item.quantity = quantity + 1;
@@ -172,10 +219,10 @@ const increaseQuantity = (productId) => {
    DECREASE QUANTITY
 ========================================= */
 
-const decreaseQuantity = (productId) => {
+const decreaseQuantity = (productId, size) => {
   if (cart.recoveryRequired) return false;
 
-  const item = cart.items.find((item) => String(item.id) === String(productId));
+  const item = cart.items[findLineIndex(cart.items, productId, size)];
 
   if (!item) return false;
 
@@ -187,7 +234,7 @@ const decreaseQuantity = (productId) => {
   if (quantity > 1) {
     item.quantity = quantity - 1;
   } else {
-    removeFromCart(productId);
+    removeFromCart(productId, size);
     return true;
   }
 
@@ -195,18 +242,22 @@ const decreaseQuantity = (productId) => {
 };
 
 /* =========================================
-   SET PRODUCT SIZE
+   SET PRODUCT SIZE (of one line)
 ========================================= */
 
-const setItemSize = (productId, size) => {
+const setItemSize = (productId, fromSize, toSize) => {
   if (cart.recoveryRequired) return false;
+  if (!changeLineSize(cart.items, productId, fromSize, toSize)) return false;
+  return saveCart();
+};
 
-  const item = cart.items.find((item) => String(item.id) === String(productId));
+/* =========================================
+   OFFERED SIZES (from the server quote)
+========================================= */
 
-  if (!item) return false;
-
-  item.size = size;
-
+const updateOfferedSizes = (productId, sizes) => {
+  if (cart.recoveryRequired) return false;
+  if (!setOfferedSizes(cart.items, productId, sizes)) return false;
   return saveCart();
 };
 
@@ -275,6 +326,7 @@ export function useCart() {
     increaseQuantity,
     decreaseQuantity,
     setItemSize,
+    updateOfferedSizes,
     clearCart,
   };
 }
