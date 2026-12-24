@@ -56,7 +56,11 @@ export class ApiTimeoutError extends ApiNetworkError {
 // GET requests stop waiting after this long. Other methods (uploads, orders)
 // have no default timeout and only use one when a caller passes timeoutMs.
 export const DEFAULT_GET_TIMEOUT_MS = 20_000;
-export const DEFAULT_RETRY_DELAYS_MS = [1_000, 3_000];
+// Pauses between retries. The backend runs on a plan that sleeps when idle
+// and needs up to about a minute to wake, answering 502/503 or not at all
+// meanwhile, so the later pauses are longer.
+export const DEFAULT_RETRY_DELAYS_MS = [1_000, 3_000, 5_000, 5_000, 8_000, 8_000, 10_000, 10_000];
+export const MAX_RETRIES = 10;
 
 // Statuses a sleeping or restarting backend returns while it comes up.
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
@@ -83,13 +87,23 @@ function resolveTimeout(method, options) {
   return timeoutMs;
 }
 
+// Optional cap on the total time spent retrying (milliseconds).
+function resolveRetryBudget(options) {
+  if (options.retryBudgetMs === undefined) return Infinity;
+  const budget = Number(options.retryBudgetMs);
+  if (!Number.isFinite(budget) || budget < 0) {
+    throw new TypeError("retryBudgetMs must be a non-negative number.");
+  }
+  return budget;
+}
+
 function resolveRetries(method, options) {
   if (options.retries === undefined) {
     return 0;
   }
   const retries = Number(options.retries);
-  if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
-    throw new TypeError("retries must be an integer from 0 to 5.");
+  if (!Number.isSafeInteger(retries) || retries < 0 || retries > MAX_RETRIES) {
+    throw new TypeError(`retries must be an integer from 0 to ${MAX_RETRIES}.`);
   }
   // Only GET is retried: repeating a POST, PATCH or DELETE could place an
   // order or change data twice.
@@ -153,6 +167,7 @@ export function createApiClient({
   fetchImpl,
   sleep = defaultSleep,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+  now = () => Date.now(),
 } = {}) {
   const apiBaseUrl = resolveApiBaseUrl(
     baseUrl ?? import.meta.env?.VITE_API_URL,
@@ -190,6 +205,8 @@ export function createApiClient({
     const url = `${apiBaseUrl}${normalizedPath}`;
     const timeoutMs = resolveTimeout(method, options);
     const retries = resolveRetries(method, options);
+    const retryBudgetMs = resolveRetryBudget(options);
+    const startedAt = now();
 
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -202,11 +219,16 @@ export function createApiClient({
           options,
         });
       } catch (error) {
-        if (attempt >= retries || !isRetryableApiError(error)) {
+        const delays = retryDelaysMs.length ? retryDelaysMs : [0];
+        const delay = delays[Math.min(attempt, delays.length - 1)];
+        if (
+          attempt >= retries ||
+          !isRetryableApiError(error) ||
+          now() - startedAt + delay > retryBudgetMs
+        ) {
           throw error;
         }
-        const delays = retryDelaysMs.length ? retryDelaysMs : [0];
-        await sleep(delays[Math.min(attempt, delays.length - 1)]);
+        await sleep(delay);
       }
     }
   }
@@ -294,7 +316,26 @@ export function createApiClient({
     return data;
   }
 
+  /**
+   * Starts waking a sleeping backend without waiting for it. Called once
+   * when the site opens so the server is (nearly) ready by the time pages
+   * ask for products. Never throws.
+   */
+  function wake() {
+    try {
+      const requestFetch = fetchImpl ?? globalThis.fetch;
+      const pending = requestFetch?.(`${apiBaseUrl}/health/live`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      pending?.catch?.(() => {});
+    } catch {
+      // Waking is only a head start; pages still retry on their own.
+    }
+  }
+
   return {
+    wake,
     get: (path, options) => request("GET", path, undefined, options),
     post: (path, body, options) => request("POST", path, body, options),
     patch: (path, body, options) => request("PATCH", path, body, options),

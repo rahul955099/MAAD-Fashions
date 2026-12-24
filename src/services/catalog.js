@@ -119,7 +119,11 @@ export function filterCatalogItems(
 
 // Public catalogue reads are safe to repeat, so they ride out a backend that
 // is waking up or briefly unavailable (network error, timeout, 502/503/504).
-export const CATALOG_REQUEST_OPTIONS = Object.freeze({ retries: 2 });
+// Catalog reads keep retrying while a sleeping backend wakes (up to ~75 s).
+export const CATALOG_REQUEST_OPTIONS = Object.freeze({
+  retries: 8,
+  retryBudgetMs: 75_000,
+});
 
 export function createCatalogService(apiClient = api) {
   const pendingRequests = new Map();

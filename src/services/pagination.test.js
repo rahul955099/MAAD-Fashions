@@ -242,7 +242,7 @@ describe("product paginated lists", () => {
 
     assert.equal(calls[0].path, "/products?page=1&limit=20&search=silk");
     // Public read: no auth, and safe to retry while the backend wakes up.
-    assert.deepEqual(calls[0].options, { retries: 2 });
+    assert.deepEqual(calls[0].options, { retries: 8, retryBudgetMs: 75_000 });
     assert.equal(result.items[0].id, 5);
     assert.equal(result.items[0].price, 1499);
     assert.equal(result.totalPages, 2);

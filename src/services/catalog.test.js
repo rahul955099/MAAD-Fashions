@@ -54,7 +54,7 @@ describe("catalog service", () => {
 
     assert.equal(calls[0].path, "/products");
     // Public read: no auth, and safe to retry while the backend wakes up.
-    assert.deepEqual(calls[0].options, { retries: 2 });
+    assert.deepEqual(calls[0].options, { retries: 8, retryBudgetMs: 75_000 });
     assert.equal(products[0].id, 8);
     assert.equal(products[0].price, 2499.5);
     assert.equal(products[0].images[0].url, product.images[0].url);

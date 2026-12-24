@@ -451,6 +451,73 @@ describe("API client timeouts and retries", () => {
     assert.equal(calls.length, 0);
   });
 
+  it("waits through a ~minute-long backend wake-up (502s) within the budget", async () => {
+    // Nine 502 answers while the server boots, then success.
+    const answers = [...Array(8).fill(status(502)), ok()];
+    const { calls, fetchImpl } = sequenceFetch(answers);
+    let clock = 0;
+    const delays = [];
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl,
+      now: () => clock,
+      sleep: async (ms) => {
+        delays.push(ms);
+        clock += ms;
+      },
+    });
+
+    assert.deepEqual(
+      await client.get("/products", { retries: 8, retryBudgetMs: 75_000 }),
+      { ok: true },
+    );
+    assert.equal(calls.length, 9);
+    assert.equal(delays.reduce((a, b) => a + b, 0), 50_000);
+  });
+
+  it("stops retrying when the time budget would be exceeded", async () => {
+    const { calls, fetchImpl } = sequenceFetch([status(503)]);
+    let clock = 0;
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      retryDelaysMs: [4_000],
+    });
+
+    await assert.rejects(
+      client.get("/products", { retries: 10, retryBudgetMs: 10_000 }),
+      (error) => error instanceof ApiError && error.status === 503,
+    );
+    // Tries at 0 s, 4 s and 8 s; a fourth (12 s) would pass the 10 s budget.
+    assert.equal(calls.length, 3);
+  });
+
+  it("wake() pings the health endpoint once and never throws", async () => {
+    const urls = [];
+    const client = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl: async (url) => {
+        urls.push(url);
+        throw new TypeError("still asleep");
+      },
+    });
+    assert.doesNotThrow(() => client.wake());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(urls, ["https://api.test/health/live"]);
+
+    const broken = createApiClient({
+      baseUrl: "https://api.test",
+      fetchImpl: () => {
+        throw new Error("sync failure");
+      },
+    });
+    assert.doesNotThrow(() => broken.wake());
+  });
+
   it("rejects invalid timeout and retry options", async () => {
     const { fetchImpl } = sequenceFetch([ok()]);
     const client = createApiClient({ baseUrl: "https://api.test", fetchImpl });
@@ -458,6 +525,7 @@ describe("API client timeouts and retries", () => {
     await assert.rejects(client.get("/x", { timeoutMs: -1 }), TypeError);
     await assert.rejects(client.get("/x", { retries: 1.5 }), TypeError);
     await assert.rejects(client.get("/x", { retries: 99 }), TypeError);
+    await assert.rejects(client.get("/x", { retries: 1, retryBudgetMs: -5 }), TypeError);
   });
 
   it("classifies which errors are worth retrying", () => {
